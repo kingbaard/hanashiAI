@@ -1,0 +1,453 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import axe from "axe-core";
+import { SessionWorkspace } from "@/features/sessions/SessionWorkspace";
+import { duration, learnerReplies, overview } from "@/features/workspace/aggregate";
+import type { Turn, TurnAnalysis } from "@/lib/api/client";
+import { SCENARIOS, mockApi, reply, session, turn } from "./apiMock";
+
+const SID = session().id;
+const T1 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const T2 = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const TEXT1 = "昨日、友達に映画を見ました。";
+const TEXT2 = "マンションに住んでいます。";
+
+const TURNS = [
+  turn({ id: T1, sequence_no: 1, status: "completed", text: TEXT1 }),
+  reply({ id: "a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1", in_reply_to_turn_id: T1, audio: null }),
+  turn({
+    id: T2,
+    sequence_no: 3,
+    status: "completed",
+    text: TEXT2,
+    created_at: "2026-12-02T10:12:00Z",
+  }),
+  reply({
+    id: "a2a2a2a2-a2a2-4a2a-8a2a-a2a2a2a2a2a2",
+    sequence_no: 4,
+    in_reply_to_turn_id: T2,
+    audio: null,
+  }),
+] as Turn[];
+
+const OK = { status: "ok", rationale: "fine" };
+
+function item(o: Record<string, unknown>) {
+  return {
+    id: crypto.randomUUID(),
+    key: "k",
+    category: "grammar",
+    disposition: "correction",
+    verification_state: "accepted",
+    start_cp: 0,
+    end_cp: 1,
+    original_text: "",
+    suggestion: null,
+    explanation: "why",
+    lexical_kind: null,
+    usage_status: null,
+    dictionary_refs: [],
+    verification_note: null,
+    ...o,
+  };
+}
+
+const NI = item({
+  id: "11111111-0000-4000-8000-000000000001",
+  start_cp: 5,
+  end_cp: 6,
+  original_text: "に",
+  suggestion: "と",
+  explanation: "Use と for doing something together with someone.",
+});
+const MANSHON = item({
+  id: "11111111-0000-4000-8000-000000000002",
+  category: "loanword_usage",
+  disposition: "correct",
+  start_cp: 0,
+  end_cp: 5,
+  original_text: "マンション",
+  explanation: "Normal Japanese for an apartment building.",
+  lexical_kind: "established_loanword",
+  usage_status: "appropriate",
+});
+
+function analysis(turnId: string, text: string, items: unknown[], o: Record<string, unknown> = {}) {
+  return {
+    turn_id: turnId,
+    revision_no: 1,
+    state: "completed",
+    text,
+    assessments: {
+      grammar:
+        items.length && turnId === T1 ? { status: "issues_found", rationale: "particle" } : OK,
+      naturalness: OK,
+      register: OK,
+      loanword_usage: OK,
+    },
+    items,
+    withheld: [],
+    provenance: {
+      provider: "fake",
+      model_id: "fake-analysis-v1",
+      prompt_version: "fake-prompt-0",
+      schema_version: "reply-analysis-1",
+      dictionary_version: "fixture-1",
+      is_fixture: true,
+      analyzed_at: "2026-12-02T10:01:00Z",
+    },
+    error_code: null,
+    ...o,
+  };
+}
+
+const occ = (turnId: string, start: number, end: number, surface: string, revision_no = 1) => ({
+  turn_id: turnId,
+  revision_no,
+  start_cp: start,
+  end_cp: end,
+  surface,
+});
+
+const sense = (glosses: string[]) => ({
+  entry_id: "fixture:x",
+  writing: null,
+  reading: "x",
+  senses: [{ sense_index: 1, glosses, part_of_speech: [], usage_tags: [] }],
+  match_type: "lemma",
+});
+
+const VOCABULARY = {
+  session_id: SID,
+  tokenizer: "sudachipy",
+  items: [
+    {
+      lemma: "映画",
+      reading: "えいが",
+      pos: ["名詞"],
+      occurrences: [occ(T1, 6, 8, "映画")],
+      entry: sense(["movie", "film"]),
+      other_candidates: 0,
+    },
+    {
+      lemma: "マンション",
+      reading: "まんしょん",
+      pos: ["名詞"],
+      occurrences: [occ(T2, 0, 5, "マンション")],
+      entry: sense(["apartment building"]),
+      other_candidates: 0,
+    },
+  ],
+  provenance: {
+    name: "fixture",
+    dataset_version: "fixture-1",
+    license_name: "x",
+    license_url: "https://example.org",
+    attribution: "x",
+    is_fixture: true,
+  },
+};
+
+const GRAMMAR = {
+  session_id: SID,
+  tokenizer: "sudachipy",
+  detector: "grammar-patterns-1",
+  patterns: [
+    {
+      id: "masu-past",
+      label: "Polite past",
+      label_ja: "～ました",
+      explanation: "Polite past tense.",
+      occurrences: [occ(T1, 9, 13, "見ました")],
+    },
+    {
+      id: "te-iru",
+      label: "Ongoing action or state",
+      label_ja: "～ている",
+      explanation: "て form + いる.",
+      occurrences: [occ(T2, 6, 10, "住んでい")],
+    },
+  ],
+};
+
+function routes(o: { analyses?: unknown[]; turns?: Turn[]; vocabulary?: unknown } = {}) {
+  const analyses = o.analyses ?? [analysis(T1, TEXT1, [NI]), analysis(T2, TEXT2, [MANSHON])];
+  const ok = (body: unknown) => () => ({ status: 200, body });
+  return {
+    "GET /api/v1/scenarios": ok(SCENARIOS),
+    [`GET /api/v1/sessions/${SID}`]: ok(session({ turn_count: 4 })),
+    [`GET /api/v1/sessions/${SID}/turns`]: ok({ items: o.turns ?? TURNS }),
+    [`GET /api/v1/sessions/${SID}/analyses`]: ok({ session_id: SID, replies: analyses }),
+    [`GET /api/v1/turns/${T1}/analysis`]: ok(analyses[0]),
+    [`GET /api/v1/turns/${T2}/analysis`]: ok(analyses[1]),
+    [`GET /api/v1/sessions/${SID}/vocabulary`]: ok(o.vocabulary ?? VOCABULARY),
+    [`GET /api/v1/sessions/${SID}/grammar`]: ok(GRAMMAR),
+  };
+}
+
+async function workspace(o: Parameters<typeof routes>[0] = {}) {
+  const calls = mockApi(routes(o));
+  const user = userEvent.setup();
+  const view = render(<SessionWorkspace sessionId={SID} />);
+  const panel = await screen.findByRole("region", { name: "Analysis" });
+  await within(panel).findByRole("heading", { name: /Reply 2 of 2/ });
+  return { user, panel, calls, ...view };
+}
+
+const tab = (name: string) => screen.getByRole("tab", { name });
+
+describe("Analysis workspace (M7)", () => {
+  it("shows the conversation and the analysis side by side, following the latest reply", async () => {
+    const { panel } = await workspace();
+    expect(screen.getByRole("region", { name: "Conversation" })).toBeInTheDocument();
+    expect(tab("Reply Analysis")).toHaveAttribute("aria-selected", "true");
+    expect(within(panel).getByRole("combobox", { name: "Reply" })).toHaveValue(T2);
+    expect(await within(panel).findByText("Feedback: no problems found")).toBeInTheDocument();
+    // In the conversation, the shown reply is marked and every reply links to its feedback.
+    const turns = screen.getByRole("list", { name: "Conversation turns" });
+    const current = within(turns)
+      .getAllByRole("listitem")
+      .find((li) => li.getAttribute("aria-current"));
+    expect(current).toHaveTextContent(TEXT2);
+    expect(
+      await within(turns).findByRole("button", { name: "Feedback: 1 correction" }),
+    ).toBeInTheDocument();
+  });
+
+  it("a weakness in Conversation Analysis opens exactly its reply with the finding selected", async () => {
+    const { user, panel } = await workspace();
+    await user.click(tab("Conversation Analysis"));
+    const practice = await within(panel).findByRole("heading", { name: "Practice next" });
+    expect(practice.nextElementSibling).toHaveTextContent("Grammar: 1 correction");
+    await user.click(within(panel).getByRole("button", { name: "Reply 1: に → と" }));
+
+    expect(tab("Reply Analysis")).toHaveAttribute("aria-selected", "true");
+    expect(within(panel).getByRole("heading", { name: /Reply 1 of 2/ })).toBeInTheDocument();
+    expect(within(panel).getByRole("combobox", { name: "Reply" })).toHaveValue(T1);
+    const finding = await within(panel).findByRole("button", {
+      name: /^Point 1: Correction, Grammar$/,
+    });
+    expect(finding).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(finding).toHaveFocus());
+    // The matching span in the transcript is marked as selected, with its numbered marker.
+    const marker = within(panel).getByRole("button", {
+      name: "Point 1 in the transcript: Correction, Grammar",
+    });
+    expect(marker).toHaveAttribute("aria-pressed", "true");
+    expect(panel.querySelector("mark.hl-selected")!.textContent).toBe("に");
+    // And the conversation on the left marks that reply.
+    const turns = screen.getByRole("list", { name: "Conversation turns" });
+    const current = within(turns)
+      .getAllByRole("listitem")
+      .find((li) => li.getAttribute("aria-current"));
+    expect(current).toHaveTextContent(TEXT1);
+  });
+
+  it("selecting in the transcript selects the finding and the reverse", async () => {
+    const { user, panel } = await workspace();
+    await user.click(within(panel).getByRole("button", { name: "Previous reply" }));
+    const marker = await within(panel).findByRole("button", {
+      name: "Point 1 in the transcript: Correction, Grammar",
+    });
+    expect(marker).toHaveAttribute("aria-pressed", "false");
+    await user.click(marker);
+    const finding = within(panel).getByRole("button", { name: /^Point 1: Correction, Grammar$/ });
+    expect(finding).toHaveAttribute("aria-pressed", "true");
+    expect(finding).toHaveFocus();
+    await user.click(finding); // toggles off
+    expect(marker).toHaveAttribute("aria-pressed", "false");
+    expect(panel.querySelector("mark.hl-selected")).toBeNull();
+  });
+
+  it("switching scope updates vocabulary and grammar without mixing replies", async () => {
+    const { user, panel } = await workspace();
+    await user.click(tab("Vocabulary"));
+    const table = await within(panel).findByRole("table", { name: "Words you used" });
+    expect(within(table).getByRole("rowheader", { name: /^映画/ })).toBeInTheDocument();
+    expect(within(table).getByRole("rowheader", { name: /^マンション/ })).toBeInTheDocument();
+
+    await user.click(within(panel).getByRole("radio", { name: "Reply 2 only" }));
+    expect(within(table).queryByRole("rowheader", { name: /^映画/ })).not.toBeInTheDocument();
+    expect(within(table).getByRole("rowheader", { name: /^マンション/ })).toBeInTheDocument();
+
+    await user.selectOptions(within(panel).getByRole("combobox", { name: "Reply" }), T1);
+    expect(within(panel).getByRole("radio", { name: "Reply 1 only" })).toBeChecked();
+    const words = within(panel).getByRole("table", { name: "Words you used" });
+    expect(within(words).getByRole("rowheader", { name: /^映画/ })).toBeInTheDocument();
+    expect(within(words).queryByRole("rowheader", { name: /^マンション/ })).not.toBeInTheDocument();
+
+    // The scope is shared with Grammar: only reply 1's constructions and points.
+    await user.click(tab("Grammar"));
+    expect(
+      await within(panel).findByRole("button", { name: "Reply 1: 見ました" }),
+    ).toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: /住んでい/ })).not.toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Reply 1: に → と" })).toBeInTheDocument();
+    expect(within(panel).getByText("(no grammar point found)")).toBeInTheDocument();
+
+    await user.click(within(panel).getByRole("radio", { name: "Whole session" }));
+    expect(within(panel).getByRole("button", { name: "Reply 2: 住んでい" })).toBeInTheDocument();
+  });
+
+  it("a word links to its reply with the word marked there", async () => {
+    const { user, panel } = await workspace();
+    await user.click(tab("Vocabulary"));
+    await user.click(await within(panel).findByRole("button", { name: "Reply 1: 映画" }));
+    expect(tab("Reply Analysis")).toHaveAttribute("aria-selected", "true");
+    expect(within(panel).getByRole("heading", { name: /Reply 1 of 2/ })).toHaveFocus();
+    expect(panel.querySelector("mark.hl-linked")!.textContent).toBe("映画");
+  });
+
+  it("never counts or links feedback and words of an older revision", async () => {
+    const edited = TURNS.map((t) =>
+      t.id === T1 ? { ...t, revision_no: 2, text: "昨日、友達と映画を見ました。" } : t,
+    );
+    const { user, panel } = await workspace({
+      turns: edited,
+      // The session still has the revision-1 analysis and word positions.
+      analyses: [analysis(T1, TEXT1, [NI]), analysis(T2, TEXT2, [MANSHON])],
+    });
+    await user.click(tab("Conversation Analysis"));
+    expect(await within(panel).findByText(/1 still being checked/)).toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: /に → と/ })).not.toBeInTheDocument();
+    await user.click(tab("Vocabulary"));
+    const table = await within(panel).findByRole("table", { name: "Words you used" });
+    expect(within(table).queryByRole("rowheader", { name: /^映画/ })).not.toBeInTheDocument();
+  });
+
+  it("with word annotations, the mark covers the word and the word still opens the dictionary", async () => {
+    const word = (start: number, end: number, surface: string, lookup = true) => ({
+      start_cp: start,
+      end_cp: end,
+      surface,
+      lemma: surface,
+      reading: "",
+      pos: ["名詞"],
+      lookup,
+      ruby: [{ text: surface, reading: null }],
+      components: [],
+    });
+    const calls = mockApi({
+      ...routes(),
+      [`GET /api/v1/turns/${T1}/tokens`]: () => ({
+        status: 200,
+        body: {
+          turn_id: T1,
+          revision_no: 1,
+          current: true,
+          text: TEXT1,
+          tokenizer: "sudachipy",
+          words: [
+            word(0, 2, "昨日"),
+            word(2, 3, "、", false),
+            word(3, 5, "友達"),
+            word(5, 6, "に"),
+            word(6, 8, "映画"),
+            word(8, 9, "を"),
+            word(9, 13, "見ました"),
+            word(13, 14, "。", false),
+          ],
+        },
+      }),
+    });
+    const user = userEvent.setup();
+    render(<SessionWorkspace sessionId={SID} />);
+    const panel = await screen.findByRole("region", { name: "Analysis" });
+    await user.click(await within(panel).findByRole("button", { name: "Previous reply" }));
+    const ni = await within(panel).findByRole("button", { name: "に" });
+    expect(ni.querySelector("mark.hl-correction")).not.toBeNull();
+    expect(within(panel).getByRole("button", { name: "映画" }).querySelector("mark")).toBeNull();
+    // The marker follows the marked word.
+    expect(ni.nextElementSibling).toHaveAccessibleName(
+      "Point 1 in the transcript: Correction, Grammar",
+    );
+    expect(calls.some((c) => c.path.endsWith(`${T1}/tokens`))).toBe(true);
+  });
+
+  it("tabs follow the keyboard pattern: arrows, Home and End move and select", async () => {
+    const { user } = await workspace();
+    tab("Reply Analysis").focus();
+    await user.keyboard("{ArrowRight}");
+    expect(tab("Vocabulary")).toHaveFocus();
+    expect(tab("Vocabulary")).toHaveAttribute("aria-selected", "true");
+    expect(tab("Vocabulary")).toHaveAttribute("tabindex", "0");
+    expect(tab("Reply Analysis")).toHaveAttribute("tabindex", "-1");
+    await user.keyboard("{End}");
+    expect(tab("Grammar")).toHaveFocus();
+    await user.keyboard("{ArrowRight}");
+    expect(tab("Conversation Analysis")).toHaveFocus();
+    await user.keyboard("{ArrowLeft}{Home}");
+    expect(tab("Conversation Analysis")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("previous/next move through the replies in order", async () => {
+    const { user, panel } = await workspace();
+    const next = within(panel).getByRole("button", { name: "Next reply" });
+    const prev = within(panel).getByRole("button", { name: "Previous reply" });
+    expect(next).toBeDisabled();
+    await user.click(prev);
+    expect(within(panel).getByRole("heading", { name: /Reply 1 of 2/ })).toBeInTheDocument();
+    expect(prev).toBeDisabled();
+    await user.click(next);
+    const heading = within(panel).getByRole("heading", { name: /Reply 2 of 2/ });
+    // Moving between replies (and loading the page) keeps focus where it is.
+    expect(heading).not.toHaveFocus();
+    expect(next).toHaveFocus();
+  });
+
+  it("has no automatically detectable accessibility problems in any tab", async () => {
+    const { user, container } = await workspace();
+    for (const name of ["Reply Analysis", "Conversation Analysis", "Vocabulary", "Grammar"]) {
+      await user.click(tab(name));
+      await screen.findAllByRole("tabpanel");
+      await waitFor(() => expect(screen.queryByText(/Loading/)).not.toBeInTheDocument());
+      const result = await axe.run(container, {
+        rules: { "color-contrast": { enabled: false } }, // jsdom has no layout or colours
+      });
+      expect(result.violations.map((v) => `${name}: ${v.id} ${v.nodes[0]?.html}`)).toEqual([]);
+    }
+  });
+});
+
+describe("overview counts", () => {
+  const turns = TURNS.filter((t) => t.speaker === "learner");
+  const replies = learnerReplies(TURNS);
+
+  it("counts only verified findings of current analyses and keeps their sources", () => {
+    const map = new Map<string, TurnAnalysis>([
+      [T1, analysis(T1, TEXT1, [NI]) as TurnAnalysis],
+      [T2, analysis(T2, TEXT2, [MANSHON]) as TurnAnalysis],
+    ]);
+    const o = overview(replies, map);
+    expect([o.replies, o.analyzed, o.waiting]).toEqual([2, 2, 0]);
+    const grammar = o.categories.find((c) => c.category === "grammar")!;
+    expect(grammar.corrections.map((f) => [f.reply.turn.id, f.item.id])).toEqual([[T1, NI.id]]);
+    expect(o.practice.map((c) => c.category)).toEqual(["grammar"]);
+    // マンション is accepted as correct: the loanword category has nothing to point out.
+    expect(o.clear).toEqual(["naturalness", "register", "loanword_usage"]);
+    expect(turns).toHaveLength(2);
+  });
+
+  it("ignores failed and outdated analyses and caps practice areas at three", () => {
+    const many = ["grammar", "naturalness", "register", "loanword_usage"].map((category) =>
+      item({ category, disposition: "suggestion" }),
+    );
+    const map = new Map<string, TurnAnalysis>([
+      [T1, analysis(T1, TEXT1, many) as TurnAnalysis],
+      [T2, analysis(T2, "別の文", [NI]) as TurnAnalysis],
+    ]);
+    const o = overview(replies, map);
+    expect([o.analyzed, o.waiting]).toEqual([1, 1]);
+    expect(o.practice).toHaveLength(3);
+    const failed = new Map<string, TurnAnalysis>([
+      [T1, analysis(T1, TEXT1, [], { state: "failed", assessments: null }) as TurnAnalysis],
+    ]);
+    expect(overview(replies, failed)).toMatchObject({ analyzed: 0, failed: 1, waiting: 1 });
+  });
+
+  it("formats durations", () => {
+    expect(duration("2026-12-02T10:00:00Z", "2026-12-02T10:00:20Z")).toBe("under a minute");
+    expect(duration("2026-12-02T10:00:00Z", "2026-12-02T10:12:00Z")).toBe("12 min");
+    expect(duration("2026-12-02T10:00:00Z", "2026-12-02T11:05:00Z")).toBe("1 h 5 min");
+  });
+});

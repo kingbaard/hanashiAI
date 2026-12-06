@@ -6,7 +6,7 @@ info:
     Authoritative external API contract for hanashiAI (see docs/TECHNICAL_DESIGN.md §8).
 
     This file is grown milestone by milestone (ADR 001). It currently contains
-    the M0–M6 surface. `backend/tests/test_openapi_contract.py` fails if the
+    the M0–M7 surface. `backend/tests/test_openapi_contract.py` fails if the
     FastAPI-generated OpenAPI diverges from the `paths` and `components.schemas`
     below (descriptions, summaries and titles are ignored by the comparison).
 
@@ -216,6 +216,140 @@ paths:
         '409': {$ref: '#/components/responses/InvalidTransition'}
         '422': {$ref: '#/components/responses/ValidationFailed'}
         '503': {$ref: '#/components/responses/NotReady'}
+  /api/v1/sessions/{session_id}/analyses:
+    get:
+      tags:
+      - sessions
+      summary: Get Session Analyses
+      description: 'Every learner reply''s current-revision analysis, in order (M7;
+        FR-042). Same rules as
+
+        getTurnAnalysis: findings of replaced revisions are never returned; poll while
+        any reply is
+
+        ``pending`` or ``stale``.'
+      operationId: getSessionAnalyses
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Session Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionAnalyses'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sessions/{session_id}/vocabulary:
+    get:
+      tags:
+      - sessions
+      summary: Get Session Vocabulary
+      description: 'Content words of the learner''s replies with dictionary form, reading,
+        part of speech and
+
+        the first local dictionary candidate; each occurrence links to its reply span
+        (M7; FR-050).'
+      operationId: getSessionVocabulary
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Session Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionVocabulary'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sessions/{session_id}/grammar:
+    get:
+      tags:
+      - sessions
+      summary: Get Session Grammar
+      description: 'Grammar constructions found in the learner''s replies by fixed tokenizer
+        rules, each linked
+
+        to its spans (M7; FR-060). Use is not a correctness judgement; see the reply
+        analyses.'
+      operationId: getSessionGrammar
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Session Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionGrammar'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/sessions/{session_id}/turns:
     get:
       tags: [turns]
@@ -1676,3 +1810,176 @@ components:
         ``failed``: analysis failed (the conversation is unaffected). ``not_applicable``: AI replies
 
         and turns without text.'
+    SessionAnalyses:
+      properties:
+        session_id:
+          type: string
+          format: uuid
+          title: Session Id
+        replies:
+          items:
+            $ref: '#/components/schemas/TurnAnalysis'
+          type: array
+          title: Replies
+          description: One per learner turn that has a transcript; same rules as getTurnAnalysis.
+      type: object
+      required:
+      - session_id
+      - replies
+      title: SessionAnalyses
+      description: The current-revision analysis of every learner reply, in conversation
+        order.
+    Occurrence:
+      properties:
+        turn_id:
+          type: string
+          format: uuid
+          title: Turn Id
+        revision_no:
+          type: integer
+          title: Revision No
+          description: The revision the offsets refer to.
+        start_cp:
+          type: integer
+          minimum: 0.0
+          title: Start Cp
+          description: Unicode code-point offset (inclusive).
+        end_cp:
+          type: integer
+          minimum: 0.0
+          title: End Cp
+          description: Unicode code-point offset (exclusive).
+        surface:
+          type: string
+          title: Surface
+      type: object
+      required:
+      - turn_id
+      - revision_no
+      - start_cp
+      - end_cp
+      - surface
+      title: Occurrence
+      description: 'Where something occurs: a span of one learner reply''s current transcript
+        revision.'
+    VocabularyItem:
+      properties:
+        lemma:
+          type: string
+          title: Lemma
+          description: Dictionary form from the tokenizer (食べる for 食べました).
+        reading:
+          type: string
+          title: Reading
+          description: Hiragana of the first occurrence; empty when unknown.
+        pos:
+          items:
+            type: string
+          type: array
+          title: Pos
+          description: Tokenizer part of speech of the first occurrence.
+        occurrences:
+          items:
+            $ref: '#/components/schemas/Occurrence'
+          type: array
+          title: Occurrences
+        entry:
+          anyOf:
+          - $ref: '#/components/schemas/DictionaryCandidate'
+          - type: 'null'
+          description: First dictionary candidate, or null when the dictionary has no
+            entry (which does not mean the word is wrong).
+        other_candidates:
+          type: integer
+          minimum: 0.0
+          title: Other Candidates
+          description: 'Further candidates: more than zero means the choice shown is tentative.'
+      type: object
+      required:
+      - lemma
+      - reading
+      - pos
+      - occurrences
+      - entry
+      - other_candidates
+      title: VocabularyItem
+    SessionVocabulary:
+      properties:
+        session_id:
+          type: string
+          format: uuid
+          title: Session Id
+        tokenizer:
+          type: string
+          title: Tokenizer
+        items:
+          items:
+            $ref: '#/components/schemas/VocabularyItem'
+          type: array
+          title: Items
+          description: Content words of the learner's replies, by first use.
+        provenance:
+          $ref: '#/components/schemas/DictionaryProvenance'
+      type: object
+      required:
+      - session_id
+      - tokenizer
+      - items
+      - provenance
+      title: SessionVocabulary
+    GrammarPatternUse:
+      properties:
+        id:
+          type: string
+          title: Id
+          description: Stable pattern id, e.g. masu-past.
+        label:
+          type: string
+          title: Label
+        label_ja:
+          type: string
+          title: Label Ja
+        explanation:
+          type: string
+          title: Explanation
+        occurrences:
+          items:
+            $ref: '#/components/schemas/Occurrence'
+          type: array
+          title: Occurrences
+      type: object
+      required:
+      - id
+      - label
+      - label_ja
+      - explanation
+      - occurrences
+      title: GrammarPatternUse
+    SessionGrammar:
+      properties:
+        session_id:
+          type: string
+          format: uuid
+          title: Session Id
+        tokenizer:
+          type: string
+          title: Tokenizer
+        detector:
+          type: string
+          title: Detector
+          description: Version of the rule-based pattern detector.
+        patterns:
+          items:
+            $ref: '#/components/schemas/GrammarPatternUse'
+          type: array
+          title: Patterns
+          description: 'Constructions found in the learner''s replies by fixed rules.
+            Use is not a judgement of correctness: grammar findings come from the reply
+            analysis.'
+      type: object
+      required:
+      - session_id
+      - tokenizer
+      - detector
+      - patterns
+      title: SessionGrammar

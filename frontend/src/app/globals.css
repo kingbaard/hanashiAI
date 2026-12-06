@@ -1096,3 +1096,310 @@ button:disabled {
     transform: translate(4px, -6px);
   }
 }
+
+/* --- Four-tab workspace (M7; PRD §3.3) ---------------------------------------- */
+
+/* Two columns from 1100 px: the conversation on the left, the analysis on the right. Each
+   column scrolls with the page; the analysis stays in view (sticky) and scrolls on its own. */
+.workspace:has(.session-grid) {
+  max-width: 1600px;
+}
+
+.session-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  margin-bottom: 16px;
+}
+
+@media (min-width: 1100px) {
+  .session-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .session-grid .analysis-panel {
+    position: sticky;
+    top: 12px;
+    max-height: calc(100vh - 24px);
+    overflow-y: auto;
+  }
+}
+
+.workspace .session-grid .conversation {
+  margin-bottom: 0;
+}
+
+.analysis-panel h3 {
+  font-size: 1.02rem;
+  margin: 18px 0 8px;
+}
+
+.analysis-panel h3:focus {
+  outline: none;
+}
+
+.analysis-panel h3:focus-visible {
+  outline: 3px solid var(--focus);
+}
+
+.analysis-panel h4 {
+  font-size: 0.95rem;
+  margin: 14px 0 4px;
+}
+
+.analysis-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 8px;
+}
+
+.analysis-head h2 {
+  margin: 0;
+}
+
+.reply-selector {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.reply-selector button {
+  padding: 4px 10px;
+}
+
+.reply-selector select {
+  font: inherit;
+  padding: 4px 6px;
+  max-width: 22rem;
+}
+
+.tablist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  border-bottom: 2px solid var(--border);
+}
+
+.tablist [role="tab"] {
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  padding: 8px 10px;
+  font-size: 0.95rem;
+  margin-bottom: -2px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.tablist [role="tab"][aria-selected="true"] {
+  background: var(--panel);
+  border-color: var(--border);
+  border-bottom: 2px solid var(--panel);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.tabpanel {
+  padding-top: 8px;
+}
+
+.reply-tab .turn-text {
+  font-size: 1.25rem;
+  line-height: 2.2;
+}
+
+.hint {
+  font-size: 0.85rem;
+  margin: 2px 0 0;
+}
+
+.analysis-summary {
+  font-weight: 600;
+  margin: 4px 0;
+}
+
+/* Marks in a transcript: feedback points (by disposition) and spans linked from other tabs. */
+mark.hl {
+  background: rgba(230, 170, 40, 0.3);
+  color: inherit;
+  border-radius: 2px;
+}
+
+mark.hl-suggestion {
+  background: rgba(47, 109, 181, 0.16);
+}
+
+mark.hl-uncertain,
+mark.hl-correct {
+  background: rgba(120, 120, 120, 0.15);
+}
+
+mark.hl-linked {
+  background: rgba(46, 125, 79, 0.2);
+}
+
+mark.hl-selected {
+  outline: 2px solid var(--fg);
+  outline-offset: 1px;
+}
+
+.hl-marker {
+  font-size: 0.7rem;
+  line-height: 1;
+  padding: 2px 5px;
+  margin: 0 2px;
+  vertical-align: super;
+  border-radius: 999px;
+  border-color: #b3541e;
+  color: #b3541e;
+}
+
+.hl-marker-suggestion {
+  border-color: #2f6db5;
+  color: #2f6db5;
+}
+
+.hl-marker[aria-pressed="true"] {
+  background: var(--fg);
+  border-color: var(--fg);
+  color: #fff;
+}
+
+.finding-select {
+  border: none;
+  background: none;
+  padding: 2px 4px;
+  margin-left: -4px;
+  text-align: left;
+}
+
+.finding-number {
+  display: inline-block;
+  min-width: 1.4em;
+  margin-right: 6px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: center;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+}
+
+.finding-selected {
+  background: #fff8e6;
+  box-shadow: inset 3px 0 0 var(--fg);
+  padding-left: 8px;
+}
+
+.finding-selected .finding-number {
+  background: var(--fg);
+  color: #fff;
+}
+
+/* The reply shown on the right, in the conversation on the left. */
+.turn-selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.feedback-link {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.88rem;
+}
+
+.scope-switch {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  border: none;
+  padding: 0;
+  margin: 4px 0 8px;
+}
+
+.scope-switch legend {
+  float: left;
+  margin-right: 8px;
+  font-weight: 600;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 8px 16px;
+  margin: 0 0 8px;
+}
+
+.facts dt {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.category-table,
+.vocab-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.category-table th,
+.category-table td,
+.vocab-table th,
+.vocab-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.vocab-table th[scope="row"] {
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.vocab-word {
+  font-size: 1.1rem;
+}
+
+.finding-links,
+.use-links,
+.patterns,
+.practice {
+  margin: 4px 0 8px;
+  padding-left: 1.2rem;
+}
+
+.use-links {
+  list-style: none;
+  padding: 0;
+}
+
+.use-links button {
+  white-space: nowrap;
+}
+
+.patterns {
+  list-style: none;
+  padding: 0;
+}
+
+.pattern {
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+
+.pattern p {
+  margin: 2px 0;
+}
+
+.check-flagged {
+  color: #b3541e;
+}

@@ -205,6 +205,70 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/sessions/{session_id}/analyses": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Session Analyses
+     * @description Every learner reply's current-revision analysis, in order (M7; FR-042). Same rules as
+     *     getTurnAnalysis: findings of replaced revisions are never returned; poll while any reply is
+     *     ``pending`` or ``stale``.
+     */
+    get: operations["getSessionAnalyses"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/sessions/{session_id}/vocabulary": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Session Vocabulary
+     * @description Content words of the learner's replies with dictionary form, reading, part of speech and
+     *     the first local dictionary candidate; each occurrence links to its reply span (M7; FR-050).
+     */
+    get: operations["getSessionVocabulary"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/sessions/{session_id}/grammar": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Session Grammar
+     * @description Grammar constructions found in the learner's replies by fixed tokenizer rules, each linked
+     *     to its spans (M7; FR-060). Use is not a correctness judgement; see the reply analyses.
+     */
+    get: operations["getSessionGrammar"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/sessions/{session_id}/turns": {
     parameters: {
       query?: never;
@@ -994,6 +1058,129 @@ export interface components {
       provenance: components["schemas"]["AnalysisProvenance"] | null;
       error_code: string | null;
     };
+    /**
+     * SessionAnalyses
+     * @description The current-revision analysis of every learner reply, in conversation order.
+     */
+    SessionAnalyses: {
+      /**
+       * Session Id
+       * Format: uuid
+       */
+      session_id: string;
+      /**
+       * Replies
+       * @description One per learner turn that has a transcript; same rules as getTurnAnalysis.
+       */
+      replies: components["schemas"]["TurnAnalysis"][];
+    };
+    /**
+     * Occurrence
+     * @description Where something occurs: a span of one learner reply's current transcript revision.
+     */
+    Occurrence: {
+      /**
+       * Turn Id
+       * Format: uuid
+       */
+      turn_id: string;
+      /**
+       * Revision No
+       * @description The revision the offsets refer to.
+       */
+      revision_no: number;
+      /**
+       * Start Cp
+       * @description Unicode code-point offset (inclusive).
+       */
+      start_cp: number;
+      /**
+       * End Cp
+       * @description Unicode code-point offset (exclusive).
+       */
+      end_cp: number;
+      /** Surface */
+      surface: string;
+    };
+    /** VocabularyItem */
+    VocabularyItem: {
+      /**
+       * Lemma
+       * @description Dictionary form from the tokenizer (食べる for 食べました).
+       */
+      lemma: string;
+      /**
+       * Reading
+       * @description Hiragana of the first occurrence; empty when unknown.
+       */
+      reading: string;
+      /**
+       * Pos
+       * @description Tokenizer part of speech of the first occurrence.
+       */
+      pos: string[];
+      /** Occurrences */
+      occurrences: components["schemas"]["Occurrence"][];
+      /** @description First dictionary candidate, or null when the dictionary has no entry (which does not mean the word is wrong). */
+      entry: components["schemas"]["DictionaryCandidate"] | null;
+      /**
+       * Other Candidates
+       * @description Further candidates: more than zero means the choice shown is tentative.
+       */
+      other_candidates: number;
+    };
+    /** SessionVocabulary */
+    SessionVocabulary: {
+      /**
+       * Session Id
+       * Format: uuid
+       */
+      session_id: string;
+      /** Tokenizer */
+      tokenizer: string;
+      /**
+       * Items
+       * @description Content words of the learner's replies, by first use.
+       */
+      items: components["schemas"]["VocabularyItem"][];
+      provenance: components["schemas"]["DictionaryProvenance"];
+    };
+    /** GrammarPatternUse */
+    GrammarPatternUse: {
+      /**
+       * Id
+       * @description Stable pattern id, e.g. masu-past.
+       */
+      id: string;
+      /** Label */
+      label: string;
+      /** Label Ja */
+      label_ja: string;
+      /** Explanation */
+      explanation: string;
+      /** Occurrences */
+      occurrences: components["schemas"]["Occurrence"][];
+    };
+    /** SessionGrammar */
+    SessionGrammar: {
+      /**
+       * Session Id
+       * Format: uuid
+       */
+      session_id: string;
+      /** Tokenizer */
+      tokenizer: string;
+      /**
+       * Detector
+       * @description Version of the rule-based pattern detector.
+       */
+      detector: string;
+      /**
+       * Patterns
+       * @description Constructions found in the learner's replies by fixed rules. Use is not a judgement of correctness: grammar findings come from the reply analysis.
+       */
+      patterns: components["schemas"]["GrammarPatternUse"][];
+    };
   };
   responses: {
     /** @description Origin not allowed */
@@ -1324,6 +1511,153 @@ export interface operations {
       409: components["responses"]["InvalidTransition"];
       422: components["responses"]["ValidationFailed"];
       503: components["responses"]["NotReady"];
+    };
+  };
+  getSessionAnalyses: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SessionAnalyses"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Not ready */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  getSessionVocabulary: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SessionVocabulary"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Not ready */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  getSessionGrammar: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SessionGrammar"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Not ready */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
     };
   };
   listTurns: {

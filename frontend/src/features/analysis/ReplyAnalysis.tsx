@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { api, type FeedbackItem, type TurnAnalysis } from "@/lib/api/client";
 import { cpSlice } from "@/features/dictionary/AnnotatedJapaneseText";
 
 const POLL_MS = 1500;
 const MAX_POLLS = 80; // about two minutes, then the learner can check again
 
-const CATEGORY_LABELS = {
+export const CATEGORY_LABELS = {
   grammar: "Grammar",
   naturalness: "Naturalness",
   register: "Politeness level",
@@ -21,7 +21,7 @@ const STATUS_LABELS = {
   not_assessed: "Not assessed",
 } as const;
 
-const DISPOSITION_LABELS = {
+export const DISPOSITION_LABELS = {
   correction: "Correction",
   suggestion: "Suggestion",
   uncertain: "Unsure",
@@ -45,24 +45,29 @@ const USAGE_LABELS = {
 
 type Answer = { key: string; data?: TurnAnalysis; failed?: boolean; gaveUp?: boolean };
 
+export type AnalysisState = {
+  /** The response for this turn and revision, if any (it may describe other text: see matches). */
+  data?: TurnAnalysis;
+  /** The data is an analysis of exactly the displayed text and revision. */
+  matches: boolean;
+  /** Completed analysis of exactly the displayed text: the only one whose findings are shown. */
+  completed: TurnAnalysis | null;
+  failed: boolean;
+  gaveUp: boolean;
+  retry: () => void;
+};
+
 /**
- * Feedback on one learner reply (M6; FR-032–034, FR-039, FR-066). Shows only an analysis of
- * exactly the displayed text: after an edit the old findings disappear and "updating" is shown
- * until the new revision is analyzed (never stale feedback). Polls while the analysis runs; it
- * runs in the background, so a slow or failed analysis never holds up the conversation.
+ * Loads (and polls) the analysis of one learner reply (M6; FR-032–034). Findings count only for
+ * exactly the displayed text and revision: after an edit the old findings disappear until the
+ * new revision is analyzed (never stale feedback).
  */
-export function ReplyAnalysis({
-  turnId,
-  revisionNo,
-  text,
+export function useTurnAnalysis(
+  turnId: string,
+  revisionNo: number | null,
+  text: string,
   pollMs = POLL_MS,
-}: {
-  turnId: string;
-  revisionNo: number | null;
-  text: string;
-  pollMs?: number;
-}) {
-  const id = useId();
+): AnalysisState {
   const key = `${turnId}:${revisionNo}`;
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -100,33 +105,93 @@ export function ReplyAnalysis({
 
   const current = answer?.key === key ? answer : null;
   const data = current?.data;
-  if (data?.state === "not_applicable") return null;
-  // Findings count only for exactly this text and revision.
-  const matches = data && data.text === text && data.revision_no === revisionNo;
+  const matches = !!data && data.text === text && data.revision_no === revisionNo;
+  return {
+    data,
+    matches,
+    completed: matches && data.state === "completed" ? data : null,
+    failed: !!current?.failed,
+    gaveUp: !!current?.gaveUp,
+    retry: () => setAttempt((n) => n + 1),
+  };
+}
 
-  let summary: string;
-  if (current?.failed) summary = "Feedback could not be loaded.";
-  else if (!data || !matches || data.state === "pending")
-    summary = current?.gaveUp ? "Feedback is taking a while." : "Checking your Japanese…";
-  else if (data.state === "stale") summary = "Updating feedback for your edit…";
-  else if (data.state === "failed")
-    summary = "Feedback is not available for this reply. The conversation is not affected.";
-  else summary = summarize(data);
+/** One line saying where the feedback on a reply stands. */
+export function analysisSummary(state: AnalysisState): string {
+  const { data, matches } = state;
+  if (state.failed) return "Feedback could not be loaded.";
+  if (!data || !matches || data.state === "pending")
+    return state.gaveUp ? "Feedback is taking a while." : "Checking your Japanese…";
+  if (data.state === "stale") return "Updating feedback for your edit…";
+  if (data.state === "failed")
+    return "Feedback is not available for this reply. The conversation is not affected.";
+  return summarize(data);
+}
 
-  const completed = matches && data.state === "completed";
-  const waiting = !current?.failed && !completed && data?.state !== "failed";
+type Selection = {
+  /** The finding selected in the transcript (M7, FR-034), if any. */
+  selectedItemId?: string | null;
+  onSelectItem?: (itemId: string | null) => void;
+};
+
+/**
+ * Feedback on one learner reply (M6; FR-032–034, FR-039, FR-066): a one-line summary that opens
+ * to the assessments and findings. It runs in the background, so a slow or failed analysis
+ * never holds up the conversation.
+ */
+export function ReplyAnalysis({
+  turnId,
+  revisionNo,
+  text,
+  pollMs = POLL_MS,
+}: {
+  turnId: string;
+  revisionNo: number | null;
+  text: string;
+  pollMs?: number;
+}) {
+  const state = useTurnAnalysis(turnId, revisionNo, text, pollMs);
+  return <ReplyAnalysisView state={state} />;
+}
+
+/** The feedback for a loaded analysis state; ``expanded`` shows it open (Reply Analysis tab). */
+export function ReplyAnalysisView({
+  state,
+  expanded = false,
+  selectedItemId = null,
+  onSelectItem,
+}: { state: AnalysisState; expanded?: boolean } & Selection) {
+  const id = useId();
+  if (state.data?.state === "not_applicable") return null;
+  const summary = analysisSummary(state);
+  const completed = state.completed;
+  const waiting = !state.failed && !completed && state.data?.state !== "failed";
+  const body = completed && (
+    <AnalysisBody
+      analysis={completed}
+      selectedItemId={selectedItemId}
+      onSelectItem={onSelectItem}
+    />
+  );
   return (
     <div className="reply-analysis" aria-labelledby={`${id}-s`}>
-      {completed ? (
+      {completed && expanded ? (
+        <>
+          <p id={`${id}-s`} className="analysis-summary">
+            {summary}
+          </p>
+          {body}
+        </>
+      ) : completed ? (
         <details>
           <summary id={`${id}-s`}>{summary}</summary>
-          <AnalysisBody analysis={data} />
+          {body}
         </details>
       ) : (
         <p id={`${id}-s`} className="muted turn-state" role={waiting ? "status" : undefined}>
           {summary}{" "}
-          {(current?.gaveUp || current?.failed) && (
-            <button type="button" className="link-button" onClick={() => setAttempt((n) => n + 1)}>
+          {(state.gaveUp || state.failed) && (
+            <button type="button" className="link-button" onClick={state.retry}>
               Check again
             </button>
           )}
@@ -136,7 +201,7 @@ export function ReplyAnalysis({
   );
 }
 
-function summarize(analysis: TurnAnalysis): string {
+export function summarize(analysis: TurnAnalysis): string {
   const count = (d: FeedbackItem["disposition"]) =>
     analysis.items.filter((i) => i.disposition === d).length;
   const parts = [
@@ -151,7 +216,11 @@ function plural(n: number, word: string): string {
   return n === 0 ? "" : `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
-function AnalysisBody({ analysis }: { analysis: TurnAnalysis }) {
+function AnalysisBody({
+  analysis,
+  selectedItemId,
+  onSelectItem,
+}: { analysis: TurnAnalysis } & Selection) {
   const text = analysis.text ?? "";
   const assessments = analysis.assessments;
   const prov = analysis.provenance;
@@ -172,8 +241,15 @@ function AnalysisBody({ analysis }: { analysis: TurnAnalysis }) {
       )}
       {analysis.items.length > 0 && (
         <ul className="findings">
-          {analysis.items.map((item) => (
-            <Finding key={item.id} item={item} text={text} />
+          {analysis.items.map((item, index) => (
+            <Finding
+              key={item.id}
+              item={item}
+              number={index + 1}
+              text={text}
+              selected={item.id === selectedItemId}
+              onSelect={onSelectItem}
+            />
           ))}
         </ul>
       )}
@@ -204,13 +280,52 @@ function AnalysisBody({ analysis }: { analysis: TurnAnalysis }) {
   );
 }
 
-function Finding({ item, text }: { item: FeedbackItem; text: string }) {
+function Finding({
+  item,
+  number,
+  text,
+  selected,
+  onSelect,
+}: {
+  item: FeedbackItem;
+  number: number;
+  text: string;
+  selected: boolean;
+  onSelect?: (itemId: string | null) => void;
+}) {
   const { start_cp: start, end_cp: end } = item;
+  const ref = useRef<HTMLLIElement>(null);
+  // Selected from elsewhere (the transcript or the conversation overview): bring it into view.
+  useEffect(() => {
+    if (selected) ref.current?.scrollIntoView?.({ block: "nearest" });
+  }, [selected]);
+  const head = (
+    <>
+      {onSelect && <span className="finding-number">{number}</span>}
+      <span className="badge">{DISPOSITION_LABELS[item.disposition]}</span>{" "}
+      <span className="muted">{CATEGORY_LABELS[item.category]}</span>
+    </>
+  );
   return (
-    <li className={`finding finding-${item.disposition}`}>
+    <li
+      ref={ref}
+      id={`finding-${item.id}`}
+      className={`finding finding-${item.disposition}${selected ? " finding-selected" : ""}`}
+    >
       <p className="finding-head">
-        <span className="badge">{DISPOSITION_LABELS[item.disposition]}</span>{" "}
-        <span className="muted">{CATEGORY_LABELS[item.category]}</span>
+        {onSelect ? (
+          <button
+            type="button"
+            className="finding-select"
+            aria-pressed={selected}
+            aria-label={`Point ${number}: ${DISPOSITION_LABELS[item.disposition]}, ${CATEGORY_LABELS[item.category]}${selected ? "" : ". Show in the transcript"}`}
+            onClick={() => onSelect(selected ? null : item.id)}
+          >
+            {head}
+          </button>
+        ) : (
+          head
+        )}
       </p>
       <p lang="ja" className="finding-text">
         {start !== null && end !== null ? (

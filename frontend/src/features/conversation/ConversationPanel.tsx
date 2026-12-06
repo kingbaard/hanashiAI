@@ -6,8 +6,10 @@ import {
   useId,
   useRef,
   useState,
+  type Dispatch,
   type FormEvent,
   type KeyboardEvent,
+  type SetStateAction,
 } from "react";
 import {
   api,
@@ -84,6 +86,64 @@ function withReply(turns: Turn[], learnerId: string, replyId: string | null) {
   );
 }
 
+/** Furigana on or off (FR-031): the profile's preference unless switched here (kept in the
+ * browser). Shared by the conversation and the analysis tabs. */
+export function useFuriganaPreference(): [boolean, (on: boolean) => void] {
+  const [furigana, setFurigana] = useState(
+    () => typeof window === "undefined" || window.localStorage.getItem(FURIGANA_KEY) !== "0",
+  );
+  useEffect(() => {
+    if (window.localStorage.getItem(FURIGANA_KEY) !== null) return;
+    let cancelled = false;
+    api
+      .GET("/api/v1/me")
+      .then(({ data }) => {
+        if (!cancelled && data) setFurigana(data.preferences.display.furigana ?? true);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const set = useCallback((on: boolean) => {
+    setFurigana(on);
+    window.localStorage.setItem(FURIGANA_KEY, on ? "1" : "0");
+  }, []);
+  return [furigana, set];
+}
+
+/** The displayed turn after a transcript edit, confirmation or revert (M4). */
+export function applyTranscript(turns: Turn[] | null, transcript: Transcript): Turn[] {
+  const current = transcript.revisions.find(
+    (r) => r.revision_no === transcript.current_revision_no,
+  );
+  return (turns ?? []).map((t) =>
+    t.id === transcript.turn_id && current
+      ? {
+          ...t,
+          text: current.text,
+          revision_no: current.revision_no,
+          confirmed: transcript.confirmed,
+          original_text: transcript.original_text,
+        }
+      : t,
+  );
+}
+
+/** Connects the conversation to the analysis workspace (M7). */
+export type WorkspaceLink = {
+  turns: Turn[] | null;
+  setTurns: Dispatch<SetStateAction<Turn[] | null>>;
+  furigana: boolean;
+  setFurigana: (on: boolean) => void;
+  /** The learner reply shown in the analysis panel. */
+  selectedTurnId: string | null;
+  /** Opens a learner reply's feedback in the analysis panel. */
+  onOpenFeedback: (turnId: string) => void;
+  /** One line on the reply's feedback, for its button. */
+  feedbackLabel: (turn: Turn) => string;
+};
+
 /**
  * The conversation: transcript of turns with audio replay, the recorder (voice is the main
  * input) and an optional typed mode. Every submission keeps its client_turn_id and
@@ -92,12 +152,18 @@ function withReply(turns: Turn[], learnerId: string, replyId: string | null) {
 export function ConversationPanel({
   sessionId,
   sessionStatus,
+  workspace,
 }: {
   sessionId: string;
   sessionStatus: SessionStatus;
+  /** In the session workspace: turns and settings shared with the analysis panel. Without it
+   * (standalone), feedback is shown under each reply. */
+  workspace?: WorkspaceLink;
 }) {
   const id = useId();
-  const [turns, setTurns] = useState<Turn[] | null>(null);
+  const [ownTurns, setOwnTurns] = useState<Turn[] | null>(null);
+  const turns = workspace ? workspace.turns : ownTurns;
+  const setTurns = workspace ? workspace.setTurns : setOwnTurns;
   const [loadError, setLoadError] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>(() => ({ text: "", ...newIds() }));
   const [failedVoice, setFailedVoice] = useState<PendingVoice | null>(null);
@@ -117,23 +183,9 @@ export function ConversationPanel({
   );
   // The turn whose <audio> element is playing (a whole reply or a replay), if any.
   const [playingAudioId, setPlayingAudioId] = useState<string | null>(null);
-  // Furigana (FR-031): the profile's preference unless switched here (remembered in the browser).
-  const [furigana, setFurigana] = useState(
-    () => typeof window === "undefined" || window.localStorage.getItem(FURIGANA_KEY) !== "0",
-  );
-  useEffect(() => {
-    if (window.localStorage.getItem(FURIGANA_KEY) !== null) return;
-    let cancelled = false;
-    api
-      .GET("/api/v1/me")
-      .then(({ data }) => {
-        if (!cancelled && data) setFurigana(data.preferences.display.furigana ?? true);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const [ownFurigana, setOwnFurigana] = useFuriganaPreference();
+  const furigana = workspace ? workspace.furigana : ownFurigana;
+  const setFurigana = workspace ? workspace.setFurigana : setOwnFurigana;
   const [avatar, setAvatar] = useState(
     () => typeof window === "undefined" || window.localStorage.getItem(AVATAR_KEY) !== "0",
   );
@@ -178,28 +230,14 @@ export function ConversationPanel({
         return [...byId.values()].sort((a, b) => a.sequence_no - b.sequence_no);
       });
     },
-    [],
+    [setTurns],
   );
 
   /** A transcript edit, confirmation or revert (M4): the turn shows the current revision. */
-  const onTranscript = useCallback((transcript: Transcript) => {
-    const current = transcript.revisions.find(
-      (r) => r.revision_no === transcript.current_revision_no,
-    );
-    setTurns((turns) =>
-      (turns ?? []).map((t) =>
-        t.id === transcript.turn_id && current
-          ? {
-              ...t,
-              text: current.text,
-              revision_no: current.revision_no,
-              confirmed: transcript.confirmed,
-              original_text: transcript.original_text,
-            }
-          : t,
-      ),
-    );
-  }, []);
+  const onTranscript = useCallback(
+    (transcript: Transcript) => setTurns((turns) => applyTranscript(turns, transcript)),
+    [setTurns],
+  );
 
   const applyEvents = useCallback(
     (data: TurnEvents, { live }: { live: boolean }) => {
@@ -563,10 +601,7 @@ export function ConversationPanel({
           <input
             type="checkbox"
             checked={furigana}
-            onChange={(e) => {
-              setFurigana(e.target.checked);
-              window.localStorage.setItem(FURIGANA_KEY, e.target.checked ? "1" : "0");
-            }}
+            onChange={(e) => setFurigana(e.target.checked)}
           />
           <span>Furigana</span>
         </label>
@@ -614,6 +649,7 @@ export function ConversationPanel({
               onRetry={() => void retry(t)}
               onTranscript={onTranscript}
               furigana={furigana}
+              workspace={workspace}
             />
           ))}
           {thinking && lastTurn?.speaker === "learner" && (
@@ -729,6 +765,7 @@ function TurnItem({
   onRetry,
   onTranscript,
   furigana,
+  workspace,
 }: {
   turn: Turn;
   autoPlay: boolean;
@@ -737,9 +774,11 @@ function TurnItem({
   onRetry: () => void;
   onTranscript: (transcript: Transcript) => void;
   furigana: boolean;
+  workspace?: WorkspaceLink;
 }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const learner = turn.speaker === "learner";
+  const selected = learner && workspace?.selectedTurnId === turn.id;
   const who = learner ? "You" : "AI";
   // Barge-in: the part of the reply the learner heard, and the rest they cut off.
   const cut = !learner ? turn.interruption : null;
@@ -760,7 +799,10 @@ function TurnItem({
   }, [autoPlay, onAutoplay, onPlaying, turn.id]);
 
   return (
-    <li className={`turn turn-${turn.speaker} turn-${turn.status}`}>
+    <li
+      className={`turn turn-${turn.speaker} turn-${turn.status}${selected ? " turn-selected" : ""}`}
+      aria-current={selected ? "true" : undefined}
+    >
       <span className="turn-speaker">
         {who}
         {transcriptLabel(turn) && <span className="muted"> · {transcriptLabel(turn)}</span>}
@@ -856,9 +898,22 @@ function TurnItem({
           )}
         </span>
       )}
-      {learner && turn.text && turn.revision_no !== null && (
-        <ReplyAnalysis turnId={turn.id} revisionNo={turn.revision_no} text={turn.text} />
-      )}
+      {learner &&
+        turn.text &&
+        turn.revision_no !== null &&
+        (workspace ? (
+          <button
+            type="button"
+            className="link-button feedback-link"
+            aria-pressed={selected}
+            onClick={() => workspace.onOpenFeedback(turn.id)}
+          >
+            {workspace.feedbackLabel(turn)}
+            {selected ? " (shown)" : ""}
+          </button>
+        ) : (
+          <ReplyAnalysis turnId={turn.id} revisionNo={turn.revision_no} text={turn.text} />
+        ))}
     </li>
   );
 }

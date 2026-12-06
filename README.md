@@ -2,7 +2,7 @@
 
 hanashiAI is a **desktop-browser-first** Japanese conversation practice application. Spoken turns use a hosted Japanese ASR → fast conversation LLM → hosted TTS pipeline. Reply and conversation analysis use a separate, stronger hosted LLM asynchronously. Learners can correct ASR transcriptions and inspect version-matched feedback, including whether English-derived expressions actually fit conversational Japanese. Vocabulary lookups use a local, licensed JMdict dictionary adapter.
 
-## Status: milestones M0–M3 complete; M3.5 (live conversation) in progress
+## Status: milestones M0–M5 and M7 implemented; M6 pipeline done (quality gate open); M3.5 (live conversation) in progress
 
 What exists:
 - **M0:** Compose stack (Caddy, Next.js, FastAPI, worker, PostgreSQL), validated settings, Alembic migrations, health endpoints, provider interfaces with **deterministic fake (mock) adapters only**, OpenAPI contract-drift test, browser-bundle secret scan, CI.
@@ -15,7 +15,9 @@ What exists:
 
 No authentication by design: the MVP demo runs as a single built-in demo user and is meant for localhost or a private network ([ADR 002](docs/adr/002-defer-authentication-for-mvp-demo.md)).
 
-What does **not** exist yet: a measured real analysis model (M6's pipeline, prompt and adapter exist, but only the fake fixture analyzer has been run; no quality figures) and the four-tab workspace (M7). Apart from the dated, single-machine measurements in ADR 004, latency, cost and correction-quality figures in the docs are targets, not measurements.
+- **M7:** the session page is a two-column workspace: the conversation on the left, an analysis panel on the right with a reply selector and four tabs: Conversation Analysis (verified counts by category, up to three practice areas, each linked to its reply), Reply Analysis (recording, editable transcript with furigana, numbered feedback markers linked to the findings), Vocabulary and Grammar (whole session or one reply; every entry links to where it was used). Grammar patterns are found by fixed tokenizer rules, not a model.
+
+What does **not** exist yet: a measured real analysis model (M6's pipeline, prompt and adapter exist, but only the fake fixture analyzer has been run; no quality figures) and session summaries, history, export and deletion (M8). Apart from the dated, single-machine measurements in ADR 004, latency, cost and correction-quality figures in the docs are targets, not measurements.
 
 ## Quick start
 

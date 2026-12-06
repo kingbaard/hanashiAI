@@ -3,12 +3,14 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Query, Request, status
 
 from app.api.deps import CurrentUser, DbSession
 from app.api.errors import error_responses
+from app.providers.protocols import DictionaryProvider
+from app.schemas.insights import SessionAnalyses, SessionGrammar, SessionVocabulary
 from app.schemas.sessions import Session, SessionCreate, SessionList
-from app.services import sessions
+from app.services import session_insights, sessions
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
@@ -59,3 +61,43 @@ def _lifecycle(action: sessions.Action, summary: str) -> None:
 _lifecycle("pause", "Pause an active session. Repeating on a paused session is a no-op.")
 _lifecycle("resume", "Resume a paused session. Repeating on an active session is a no-op.")
 _lifecycle("end", "End an active or paused session. Ended sessions stay readable; repeating is a no-op.")
+
+
+@router.get(
+    "/{session_id}/analyses",
+    response_model=SessionAnalyses,
+    operation_id="getSessionAnalyses",
+    responses=error_responses(404, 503),
+)
+async def get_session_analyses(session_id: uuid.UUID, db: DbSession, user: CurrentUser) -> SessionAnalyses:
+    """Every learner reply's current-revision analysis, in order (M7; FR-042). Same rules as
+    getTurnAnalysis: findings of replaced revisions are never returned; poll while any reply is
+    ``pending`` or ``stale``."""
+    return await session_insights.session_analyses(db, user, session_id)
+
+
+@router.get(
+    "/{session_id}/vocabulary",
+    response_model=SessionVocabulary,
+    operation_id="getSessionVocabulary",
+    responses=error_responses(404, 503),
+)
+async def get_session_vocabulary(
+    request: Request, session_id: uuid.UUID, db: DbSession, user: CurrentUser
+) -> SessionVocabulary:
+    """Content words of the learner's replies with dictionary form, reading, part of speech and
+    the first local dictionary candidate; each occurrence links to its reply span (M7; FR-050)."""
+    dictionary: DictionaryProvider = request.app.state.providers.dictionary
+    return await session_insights.session_vocabulary(db, user, session_id, dictionary)
+
+
+@router.get(
+    "/{session_id}/grammar",
+    response_model=SessionGrammar,
+    operation_id="getSessionGrammar",
+    responses=error_responses(404, 503),
+)
+async def get_session_grammar(session_id: uuid.UUID, db: DbSession, user: CurrentUser) -> SessionGrammar:
+    """Grammar constructions found in the learner's replies by fixed tokenizer rules, each linked
+    to its spans (M7; FR-060). Use is not a correctness judgement; see the reply analyses."""
+    return await session_insights.session_grammar(db, user, session_id)

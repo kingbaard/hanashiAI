@@ -10,24 +10,47 @@ export function cpSlice(text: string, start: number, end?: number): string {
 }
 
 /**
+ * A span to mark in the text: a feedback point (numbered, with a button that selects it) or a
+ * place linked from another tab (no number). Offsets are code points into exactly this text.
+ */
+export type Highlight = {
+  id: string;
+  start_cp: number;
+  end_cp: number;
+  /** Shown after the span as a button; null for an unnumbered mark. */
+  number: number | null;
+  /** Accessible name of the marker button. */
+  label: string;
+  kind: string;
+  selected: boolean;
+};
+
+/**
  * Japanese text with optional furigana and clickable words (M5; FR-031, FR-075, AT-05).
  *
  * Annotations are fetched for this exact text (a transcript revision or a reply). They are shown
  * only if their text is identical to what is displayed; otherwise, while loading, or if the
  * tokenizer is unavailable, the plain text is shown, so a highlight can never point into an
  * outdated transcript.
+ *
+ * Highlights (M7) mark whole words: a word is marked when it overlaps a highlight (the exact
+ * span is quoted in the finding itself). Without tokens they mark the exact characters.
  */
 export function AnnotatedJapaneseText({
   turnId,
   text,
   revisionNo,
   furigana,
+  highlights = [],
+  onSelectHighlight,
 }: {
   turnId: string;
   text: string;
   /** Learner turns: the transcript revision being displayed. */
   revisionNo: number | null;
   furigana: boolean;
+  highlights?: Highlight[];
+  onSelectHighlight?: (id: string) => void;
 }) {
   const [tokens, setTokens] = useState<TurnTokens | null>(null);
   // The open word, for this exact text only: an edit closes it without an effect.
@@ -53,10 +76,24 @@ export function AnnotatedJapaneseText({
     };
   }, [turnId, revisionNo, text]);
 
+  const marker = (h: Highlight) =>
+    h.number !== null && (
+      <button
+        key={`m-${h.id}`}
+        type="button"
+        className={`hl-marker hl-marker-${h.kind}`}
+        aria-pressed={h.selected}
+        aria-label={h.label}
+        onClick={() => onSelectHighlight?.(h.id)}
+      >
+        {h.number}
+      </button>
+    );
+
   if (!tokens || tokens.text !== text) {
     return (
       <p className="turn-text" lang="ja">
-        {text}
+        {highlights.length ? plainWithHighlights(text, highlights, marker) : text}
       </p>
     );
   }
@@ -69,10 +106,13 @@ export function AnnotatedJapaneseText({
 
   const parts: React.ReactNode[] = [];
   let cursor = 0;
+  const placed = new Set<string>();
   tokens.words.forEach((word, index) => {
     if (word.start_cp > cursor) parts.push(cpSlice(text, cursor, word.start_cp));
     cursor = word.end_cp;
-    const content = <Furigana word={word} show={furigana} />;
+    const over = highlights.filter((h) => h.start_cp < word.end_cp && h.end_cp > word.start_cp);
+    const plain = <Furigana word={word} show={furigana} />;
+    const content = over.length ? <mark className={markClass(over)}>{plain}</mark> : plain;
     parts.push(
       word.lookup ? (
         <button
@@ -94,8 +134,16 @@ export function AnnotatedJapaneseText({
         <Fragment key={index}>{content}</Fragment>
       ),
     );
+    // A point's marker follows the last word it covers.
+    for (const h of over) {
+      if (h.end_cp <= word.end_cp && !placed.has(h.id)) {
+        placed.add(h.id);
+        parts.push(marker(h));
+      }
+    }
   });
   if (cursor < Array.from(text).length) parts.push(cpSlice(text, cursor));
+  highlights.filter((h) => !placed.has(h.id)).forEach((h) => parts.push(marker(h)));
 
   const word = open !== null ? tokens.words[open] : undefined;
   return (
@@ -126,4 +174,41 @@ function Furigana({ word, show }: { word: Word; show: boolean }) {
       )}
     </>
   );
+}
+
+function markClass(over: Highlight[]): string {
+  const selected = over.some((h) => h.selected);
+  return `hl hl-${over[0]!.kind}${selected ? " hl-selected" : ""}`;
+}
+
+/** Exact-character marks on plain text (no tokens yet). Overlapping highlights merge. */
+function plainWithHighlights(
+  text: string,
+  highlights: Highlight[],
+  marker: (h: Highlight) => React.ReactNode,
+): React.ReactNode[] {
+  const chars = Array.from(text);
+  const cuts = new Set([0, chars.length]);
+  for (const h of highlights) {
+    cuts.add(Math.max(0, Math.min(h.start_cp, chars.length)));
+    cuts.add(Math.max(0, Math.min(h.end_cp, chars.length)));
+  }
+  const points = [...cuts].sort((a, b) => a - b);
+  const out: React.ReactNode[] = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const [a, b] = [points[i]!, points[i + 1]!];
+    const over = highlights.filter((h) => h.start_cp < b && h.end_cp > a);
+    const piece = chars.slice(a, b).join("");
+    out.push(
+      over.length ? (
+        <mark key={`s-${a}`} className={markClass(over)}>
+          {piece}
+        </mark>
+      ) : (
+        piece
+      ),
+    );
+    for (const h of highlights) if (h.end_cp === b) out.push(marker(h));
+  }
+  return out;
 }

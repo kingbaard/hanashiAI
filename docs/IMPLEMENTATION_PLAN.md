@@ -229,6 +229,8 @@ The sequence below is optimized for testability, not strict prerequisites: M4 ca
 
 ## M7 — Four-tab desktop workspace
 
+**Status (2026-12-06): implemented on the fake analyzer and fixture dictionary.** Two-column workspace, reply selector (select + Prev/Next), ARIA tabs (arrows/Home/End), Reply Analysis (recording, transcript editor, furigana and word inspector, numbered finding markers linked both ways), Conversation Analysis (facts, verified counts by category with links, ≤3 practice areas), Vocabulary and Grammar with whole-session / selected-reply scope; new read endpoints `GET /sessions/{id}/analyses|vocabulary|grammar` and rule-based grammar patterns (TDD §6.5). Exit tests automated in `frontend/tests/workspace.test.tsx` (including an axe-core scan of each tab in jsdom, colour contrast excluded) and `backend/tests/test_session_insights.py`. Checked in headless Chromium at 1280×720 and 1440×900 (no horizontal overflow; screenshots reviewed). **Not done:** manual keyboard-only pass in real Chrome, Firefox and Edge; colour-contrast check in a real browser; no written conversation summary, topics or conversational-ability descriptions (M8 summary job); content quality depends on the analysis model, which is still the fixture analyzer.
+
 **PRD trace:** §3, FR-018, FR-030–039, FR-040–043, FR-050–052, FR-060–061, NFR-06/NFR-12.  
 **Deliver:** Conversation Analysis, Reply Analysis, Vocabulary, Grammar tabs; left conversation/turn selection and right context-sensitive analysis; linked spans, transcript editor, pending states.
 

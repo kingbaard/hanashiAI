@@ -41,3 +41,10 @@ export function errorMessage(error: unknown, fallback = "Something went wrong.")
   if (Array.isArray(body?.detail) && body.detail[0]?.msg) return body.detail[0].msg;
   return fallback;
 }
+
+export type SessionAnalyses = components["schemas"]["SessionAnalyses"];
+export type SessionVocabulary = components["schemas"]["SessionVocabulary"];
+export type VocabularyItem = components["schemas"]["VocabularyItem"];
+export type SessionGrammar = components["schemas"]["SessionGrammar"];
+export type GrammarPatternUse = components["schemas"]["GrammarPatternUse"];
+export type Occurrence = components["schemas"]["Occurrence"];
