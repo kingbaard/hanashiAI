@@ -1,0 +1,5098 @@
+{
+  "mode": "beginner",
+  "description": "One conversation per scenario in evals/scenarios.json, in the app's beginner mode: the partner (the AI's role) uses short, simple sentences and common words in the scenario's register, and never corrects the learner explicitly (it reacts naturally or rephrases). Learner lines are kept simple and contain the scenario's learner_error once; learner_error_detail gives the turn index (0-based), the erroneous text, a correction and a note. Hand-written reference data, not model output.",
+  "conversations": [
+    {
+      "id": "sc001",
+      "setting": "cafe",
+      "relationship": "coworker",
+      "learner_level": "N3",
+      "partner_personality": "formal",
+      "partner_mood": "excited",
+      "learner_error": "none",
+      "speech_register": "polite",
+      "target_behavior": "make_request",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "田中さん、ちょっといいですか。"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、どうぞ！何ですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "来週の会議の資料を、いっしょに見てくれませんか。"
+        },
+        {
+          "speaker": "partner",
+          "text": "もちろんです！いつがいいですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "明日の午後はどうですか。"
+        },
+        {
+          "speaker": "partner",
+          "text": "明日の三時なら大丈夫です。楽しみです！"
+        },
+        {
+          "speaker": "learner",
+          "text": "ありがとうございます。じゃあ、三時にここで。"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、三時にここで会いましょう。"
+        }
+      ],
+      "learner_error_detail": null
+    },
+    {
+      "id": "sc002",
+      "setting": "restaurant",
+      "relationship": "stranger",
+      "learner_level": "N4",
+      "partner_personality": "sarcastic",
+      "partner_mood": "relaxed",
+      "learner_error": "verb_conjugation",
+      "speech_register": "polite",
+      "target_behavior": "confirm_details",
+      "target_turns": 4,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "ご注文は以上でよろしいですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい。ラーメンとギョーザを頼むましたね？"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、ラーメン一つとギョーザ一つです。ギョーザ、一つで足りますか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい、一つで大丈夫です。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 1,
+        "original": "頼むました",
+        "correction": "頼みました",
+        "note": "The ます-form is built on the stem: 頼む → 頼み + ました."
+      }
+    },
+    {
+      "id": "sc003",
+      "setting": "gym",
+      "relationship": "stranger",
+      "learner_level": "N4",
+      "partner_personality": "warm",
+      "partner_mood": "tired",
+      "learner_error": "false_friend_loanword",
+      "speech_register": "formal",
+      "target_behavior": "small_talk",
+      "target_turns": 4,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "こんにちは。よくここに来ますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "ええ、ほぼ毎日来ております。今日は少し疲れましたが。"
+        },
+        {
+          "speaker": "learner",
+          "text": "私は仕事でテンションが高いですから、運動したいです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "そうですか、お元気ですね。無理をしないでくださいね。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 2,
+        "original": "テンションが高い",
+        "correction": "ストレスがたまっている",
+        "note": "テンション in Japanese means energy or excitement, not stress; テンションが高い means 'in high spirits'. The partner understands it that way."
+      }
+    },
+    {
+      "id": "sc004",
+      "setting": "izakaya",
+      "relationship": "friend",
+      "learner_level": "N3",
+      "partner_personality": "warm",
+      "partner_mood": "tired",
+      "learner_error": "counter_error",
+      "speech_register": "casual",
+      "target_behavior": "decline_politely",
+      "target_turns": 6,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "もう一杯飲む？"
+        },
+        {
+          "speaker": "learner",
+          "text": "ううん、もうビールを三個飲んだから、大丈夫。"
+        },
+        {
+          "speaker": "partner",
+          "text": "そっか。じゃあ、お茶にする？"
+        },
+        {
+          "speaker": "learner",
+          "text": "うん、お茶がいい。ありがとう。"
+        },
+        {
+          "speaker": "partner",
+          "text": "私もちょっと疲れたし、そろそろ帰ろうか。"
+        },
+        {
+          "speaker": "learner",
+          "text": "そうだね。今日は楽しかった。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 1,
+        "original": "三個",
+        "correction": "三杯",
+        "note": "Drinks served in glasses or mugs are counted with 杯."
+      }
+    },
+    {
+      "id": "sc005",
+      "setting": "apartment_building",
+      "relationship": "landlord",
+      "learner_level": "N4",
+      "partner_personality": "formal",
+      "partner_mood": "relaxed",
+      "learner_error": "particle_error",
+      "speech_register": "formal",
+      "target_behavior": "recover_from_misunderstanding",
+      "target_turns": 4,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "大家さん、すみません。部屋の鍵を友だちが貸しました。"
+        },
+        {
+          "speaker": "partner",
+          "text": "そうですか。お友だちから鍵を借りたのですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "いいえ、ちがいます。私が友だちに鍵を貸しました。今、鍵がありません。"
+        },
+        {
+          "speaker": "partner",
+          "text": "わかりました。では、予備の鍵をお貸ししますね。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 0,
+        "original": "友だちが貸しました",
+        "correction": "友だちに貸しました",
+        "note": "The person you lend to takes に. With が the friend becomes the lender, which is how the landlord understands it."
+      }
+    },
+    {
+      "id": "sc006",
+      "setting": "gym",
+      "relationship": "stranger",
+      "learner_level": "N4",
+      "partner_personality": "curious",
+      "partner_mood": "neutral",
+      "learner_error": "transitive_intransitive_confusion",
+      "speech_register": "polite",
+      "target_behavior": "make_request",
+      "target_turns": 4,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "すみません、エアコンを消えてもいいですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "エアコンですか？寒いですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい、ちょっと寒いです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "いいですよ。私が消しますね。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 0,
+        "original": "消えても",
+        "correction": "消しても",
+        "note": "消える is intransitive (something goes off); to turn something off is 消す, which takes を."
+      }
+    },
+    {
+      "id": "sc007",
+      "setting": "real_estate_agency",
+      "relationship": "stranger",
+      "learner_level": "N3",
+      "partner_personality": "curious",
+      "partner_mood": "neutral",
+      "learner_error": "word_order",
+      "speech_register": "polite",
+      "target_behavior": "negotiate",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "この部屋はいかがですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "きれいですね。でも、家賃が高いちょっとです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "そうですか。予算はいくらですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "七万円ぐらいがいいです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "この部屋は七万五千円です。どうして七万円がいいんですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "学生ですから。五千円安くなりませんか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "大家さんに聞いてみますね。礼金なしならどうですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "それならいいです。お願いします。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 1,
+        "original": "高いちょっと",
+        "correction": "ちょっと高い",
+        "note": "Adverbs such as ちょっと come before the word they modify."
+      }
+    },
+    {
+      "id": "sc008",
+      "setting": "train_station",
+      "relationship": "stranger",
+      "learner_level": "N2",
+      "partner_personality": "patient",
+      "partner_mood": "excited",
+      "learner_error": "counter_error",
+      "speech_register": "polite",
+      "target_behavior": "explain_problem",
+      "target_turns": 12,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "すみません、ちょっと困っています。"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、どうしましたか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "切符を二本買いましたが、一枚なくしました。"
+        },
+        {
+          "speaker": "partner",
+          "text": "そうですか。どこでなくしましたか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "たぶん電車の中です。"
+        },
+        {
+          "speaker": "partner",
+          "text": "どの電車ですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "十時の新宿行きです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "わかりました。忘れ物センターに電話しますね。"
+        },
+        {
+          "speaker": "learner",
+          "text": "ありがとうございます。見つかりますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "見つかるといいですね！少し待ってください。"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい、ここで待ちます。"
+        },
+        {
+          "speaker": "partner",
+          "text": "あ、見つかりました！よかったですね！"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 2,
+        "original": "二本",
+        "correction": "二枚",
+        "note": "Tickets are flat, so they are counted with 枚 (the learner uses 一枚 correctly later)."
+      }
+    },
+    {
+      "id": "sc009",
+      "setting": "university",
+      "relationship": "teacher",
+      "learner_level": "N4",
+      "partner_personality": "cheerful",
+      "partner_mood": "bored",
+      "learner_error": "incorrect_vocabulary",
+      "speech_register": "formal",
+      "target_behavior": "apologize",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "先生、すみません。宿題を忘れてしまいました。"
+        },
+        {
+          "speaker": "partner",
+          "text": "あら、そうですか。どうしたんですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "昨日、熱がありました。病院で薬を食べました。"
+        },
+        {
+          "speaker": "partner",
+          "text": "大変でしたね。もう大丈夫ですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい、もう元気です。明日、宿題を出してもよろしいですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "いいですよ。明日の授業の前に出してくださいね。"
+        },
+        {
+          "speaker": "learner",
+          "text": "ありがとうございます。本当に申し訳ありません。"
+        },
+        {
+          "speaker": "partner",
+          "text": "いいえ。無理しないでくださいね。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 2,
+        "original": "薬を食べました",
+        "correction": "薬を飲みました",
+        "note": "Medicine is 'drunk' in Japanese: 薬を飲む, even for tablets."
+      }
+    },
+    {
+      "id": "sc010",
+      "setting": "office",
+      "relationship": "coworker",
+      "learner_level": "N5",
+      "partner_personality": "sarcastic",
+      "partner_mood": "busy",
+      "learner_error": "word_order",
+      "speech_register": "polite",
+      "target_behavior": "express_opinion",
+      "target_turns": 6,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "新しいソフト、どう思いますか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "私は、むずかしいとてもと思います。"
+        },
+        {
+          "speaker": "partner",
+          "text": "そうですね。私も毎日、困っていますよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "でも、画面はきれいです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "画面だけはね。じゃあ、今いそがしいので、またあとで。"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい、またあとで。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 1,
+        "original": "むずかしいとても",
+        "correction": "とてもむずかしい",
+        "note": "とても comes before the adjective it modifies."
+      }
+    },
+    {
+      "id": "sc011",
+      "setting": "gym",
+      "relationship": "acquaintance",
+      "learner_level": "N4",
+      "partner_personality": "reserved",
+      "partner_mood": "excited",
+      "learner_error": "unnatural_phrasing",
+      "speech_register": "polite",
+      "target_behavior": "request_clarification",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "来週から、新しいヨガのクラスが始まりますよ！"
+        },
+        {
+          "speaker": "learner",
+          "text": "そうですか。クラスは何時に始まることですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "朝の七時です。"
+        },
+        {
+          "speaker": "learner",
+          "text": "すみません、七時ですか、それとも一時ですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "七時です。朝の七時。"
+        },
+        {
+          "speaker": "learner",
+          "text": "わかりました。場所はどこですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "二階のスタジオです。"
+        },
+        {
+          "speaker": "learner",
+          "text": "二階ですね。ありがとうございます。行ってみます。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 1,
+        "original": "始まることですか",
+        "correction": "始まりますか",
+        "note": "Nominalising with こと is unnecessary and unnatural here; ask with the verb directly."
+      }
+    },
+    {
+      "id": "sc012",
+      "setting": "online_meeting",
+      "relationship": "boss",
+      "learner_level": "N5",
+      "partner_personality": "blunt",
+      "partner_mood": "tired",
+      "learner_error": "counter_error",
+      "speech_register": "polite",
+      "target_behavior": "interrupt_politely",
+      "target_turns": 4,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "では、次の資料ですが……"
+        },
+        {
+          "speaker": "learner",
+          "text": "すみません、ちょっといいですか。スライドが二個見えません。"
+        },
+        {
+          "speaker": "partner",
+          "text": "二枚？どのスライドですか。"
+        },
+        {
+          "speaker": "learner",
+          "text": "五番と六番です。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 1,
+        "original": "二個",
+        "correction": "二枚",
+        "note": "Slides and sheets are counted with 枚."
+      }
+    },
+    {
+      "id": "sc013",
+      "setting": "taxi",
+      "relationship": "stranger",
+      "learner_level": "N2",
+      "partner_personality": "patient",
+      "partner_mood": "neutral",
+      "learner_error": "keigo_misuse",
+      "speech_register": "polite",
+      "target_behavior": "recover_from_misunderstanding",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "どちらまでですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "東京駅の南口でお降りしたいです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "東京駅の北口ですね。"
+        },
+        {
+          "speaker": "learner",
+          "text": "いいえ、北じゃなくて、南です。南口。"
+        },
+        {
+          "speaker": "partner",
+          "text": "あ、南口ですね。すみません。"
+        },
+        {
+          "speaker": "learner",
+          "text": "いいえ、大丈夫です。どのくらいかかりますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "二十分ぐらいです。"
+        },
+        {
+          "speaker": "learner",
+          "text": "わかりました。ありがとうございます。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 1,
+        "original": "お降りしたいです",
+        "correction": "降りたいです",
+        "note": "お〜する is humble language for an action done for someone else; getting out of a taxi is not, so plain 降りたい (or 降ろしてください) is right."
+      }
+    },
+    {
+      "id": "sc014",
+      "setting": "airport",
+      "relationship": "stranger",
+      "learner_level": "N4",
+      "partner_personality": "sarcastic",
+      "partner_mood": "worried",
+      "learner_error": "incorrect_vocabulary",
+      "speech_register": "formal",
+      "target_behavior": "recover_from_misunderstanding",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "すみません、私のかばんが来ませんでした。"
+        },
+        {
+          "speaker": "partner",
+          "text": "お荷物が出てこなかったんですね。どの便ですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "ソウルからの便です。かばんは黒くて、足があります。"
+        },
+        {
+          "speaker": "partner",
+          "text": "足、ですか？かばんに足が……？"
+        },
+        {
+          "speaker": "learner",
+          "text": "あ、すみません。足じゃなくて、車輪です。"
+        },
+        {
+          "speaker": "partner",
+          "text": "ああ、キャスターですね。黒いキャスター付きのかばんですね。"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい、そうです。見つかりますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "今、お調べしますので、少々お待ちください。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 2,
+        "original": "足があります",
+        "correction": "キャスターがついています",
+        "note": "足 means legs; a suitcase's wheels are キャスター (or 車輪). The misunderstanding is then repaired."
+      }
+    },
+    {
+      "id": "sc015",
+      "setting": "clothing_store",
+      "relationship": "stranger",
+      "learner_level": "N3",
+      "partner_personality": "warm",
+      "partner_mood": "tired",
+      "learner_error": "wrong_register",
+      "speech_register": "formal",
+      "target_behavior": "express_opinion",
+      "target_turns": 10,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "いかがですか、そのシャツ？"
+        },
+        {
+          "speaker": "learner",
+          "text": "うーん、ちょっと派手だね。"
+        },
+        {
+          "speaker": "partner",
+          "text": "そうですね。こちらの青いのはいかがですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "これはいいと思います。色がきれいです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "ありがとうございます。サイズはいかがでしょうか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "少し大きいと思います。"
+        },
+        {
+          "speaker": "partner",
+          "text": "では、ひとつ小さいサイズをお持ちしますね。"
+        },
+        {
+          "speaker": "learner",
+          "text": "お願いします。"
+        },
+        {
+          "speaker": "partner",
+          "text": "こちらです。どうぞ、着てみてください。"
+        },
+        {
+          "speaker": "learner",
+          "text": "ちょうどいいです。これにします。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 1,
+        "original": "派手だね",
+        "correction": "派手ですね",
+        "note": "Plain form with ね is too casual for a shop assistant; use です/ます."
+      }
+    },
+    {
+      "id": "sc016",
+      "setting": "city_hall",
+      "relationship": "stranger",
+      "learner_level": "N2",
+      "partner_personality": "formal",
+      "partner_mood": "tired",
+      "learner_error": "wrong_register",
+      "speech_register": "polite",
+      "target_behavior": "ask_for_help",
+      "target_turns": 10,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "すみません、住所変更ってどこでやるの？"
+        },
+        {
+          "speaker": "partner",
+          "text": "住所の変更ですね。二番の窓口です。"
+        },
+        {
+          "speaker": "learner",
+          "text": "ありがとうございます。何が必要ですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "在留カードとパスポートをお願いします。"
+        },
+        {
+          "speaker": "learner",
+          "text": "在留カードはありますが、パスポートを忘れました。"
+        },
+        {
+          "speaker": "partner",
+          "text": "在留カードだけでも大丈夫です。"
+        },
+        {
+          "speaker": "learner",
+          "text": "よかったです。この紙に書きますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、こちらに新しい住所を書いてください。"
+        },
+        {
+          "speaker": "learner",
+          "text": "書き方がよくわかりません。手伝っていただけますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、いいですよ。ここに名前、ここに住所です。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 0,
+        "original": "どこでやるの",
+        "correction": "どこでしますか",
+        "note": "Casual question form to a city-hall clerk; the polite form is expected."
+      }
+    },
+    {
+      "id": "sc017",
+      "setting": "train_station",
+      "relationship": "stranger",
+      "learner_level": "N3",
+      "partner_personality": "impatient",
+      "partner_mood": "relaxed",
+      "learner_error": "none",
+      "speech_register": "formal",
+      "target_behavior": "ask_for_help",
+      "target_turns": 6,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "すみません、京都行きの電車は何番線ですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "三番線です。あと五分で出ますよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "切符はどこで買えますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "あちらの券売機です。急いでください。"
+        },
+        {
+          "speaker": "learner",
+          "text": "わかりました。ありがとうございます。"
+        },
+        {
+          "speaker": "partner",
+          "text": "いえいえ。お気をつけて。"
+        }
+      ],
+      "learner_error_detail": null
+    },
+    {
+      "id": "sc018",
+      "setting": "language_exchange_event",
+      "relationship": "stranger",
+      "learner_level": "N2",
+      "partner_personality": "blunt",
+      "partner_mood": "distracted",
+      "learner_error": "keigo_misuse",
+      "speech_register": "polite",
+      "target_behavior": "make_plans",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "来週もこのイベントに来ますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "来週？うーん、たぶん来ます。"
+        },
+        {
+          "speaker": "learner",
+          "text": "じゃあ、イベントのあと、一緒にカフェにいらっしゃいましょう。"
+        },
+        {
+          "speaker": "partner",
+          "text": "カフェ、いいですね。何時ですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "八時はどうですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "八時……あ、すみません、何でしたっけ？"
+        },
+        {
+          "speaker": "learner",
+          "text": "八時に、駅の前のカフェです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "わかりました。八時に駅前ですね。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 2,
+        "original": "いらっしゃいましょう",
+        "correction": "行きましょう",
+        "note": "いらっしゃる is honorific for someone else's action; it cannot be used in a let's-form that includes the speaker."
+      }
+    },
+    {
+      "id": "sc019",
+      "setting": "apartment_building",
+      "relationship": "neighbor",
+      "learner_level": "N4",
+      "partner_personality": "talkative",
+      "partner_mood": "irritated",
+      "learner_error": "particle_error",
+      "speech_register": "polite",
+      "target_behavior": "complain",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "すみません、ちょっといいですか。夜、音が大きいです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "え、音ですか？うちの音ですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい。毎晩、十二時を音楽が聞こえます。"
+        },
+        {
+          "speaker": "partner",
+          "text": "ああ、すみません。最近、仕事で帰りが遅くて、つい音楽を聞いちゃうんです。"
+        },
+        {
+          "speaker": "learner",
+          "text": "わかります。でも、私は朝が早いです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "そうですか。じゃあ、ヘッドホンを使いますね。"
+        },
+        {
+          "speaker": "learner",
+          "text": "ありがとうございます。助かります。"
+        },
+        {
+          "speaker": "partner",
+          "text": "いえいえ。何かあったら、また言ってくださいね。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 2,
+        "original": "十二時を",
+        "correction": "十二時に",
+        "note": "A point in time takes に."
+      }
+    },
+    {
+      "id": "sc020",
+      "setting": "host_family_home",
+      "relationship": "host_family",
+      "learner_level": "N3",
+      "partner_personality": "cheerful",
+      "partner_mood": "neutral",
+      "learner_error": "verb_conjugation",
+      "speech_register": "polite",
+      "target_behavior": "small_talk",
+      "target_turns": 10,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "おかえりなさい！今日の学校はどうでしたか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "楽しかったです。友だちと公園に行きました。"
+        },
+        {
+          "speaker": "partner",
+          "text": "いいですね！何をしましたか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "サッカーをしました。たくさん走りって、疲れました。"
+        },
+        {
+          "speaker": "partner",
+          "text": "それは疲れましたね。おなか、すいたでしょう？"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい、すきました。今日の晩ご飯は何ですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "今日はカレーですよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "やった！カレーが大好きです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "よかった。手を洗ってきてくださいね。"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい、すぐ来ます。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 3,
+        "original": "走りって",
+        "correction": "走って",
+        "note": "走る is a godan verb: its て-form is 走って."
+      }
+    },
+    {
+      "id": "sc021",
+      "setting": "airport",
+      "relationship": "stranger",
+      "learner_level": "N4",
+      "partner_personality": "patient",
+      "partner_mood": "happy",
+      "learner_error": "tense_error",
+      "speech_register": "formal",
+      "target_behavior": "request_clarification",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "搭乗券を拝見します。……お客様、この便はゲートが変わりました。"
+        },
+        {
+          "speaker": "learner",
+          "text": "すみません、さっきのアナウンスが聞こえません。ゲートは何番ですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "十二番から二十番に変わりました。"
+        },
+        {
+          "speaker": "learner",
+          "text": "二十番ですか？十二番じゃないですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、二十番です。にじゅう番です。"
+        },
+        {
+          "speaker": "learner",
+          "text": "わかりました。何時までに行けばいいですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "三時半までにお願いします。"
+        },
+        {
+          "speaker": "learner",
+          "text": "三時半ですね。ありがとうございます。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 1,
+        "original": "聞こえません",
+        "correction": "聞こえませんでした",
+        "note": "さっき places the announcement in the past, so the past negative is needed."
+      }
+    },
+    {
+      "id": "sc022",
+      "setting": "doctor_reception",
+      "relationship": "stranger",
+      "learner_level": "N3",
+      "partner_personality": "impatient",
+      "partner_mood": "tired",
+      "learner_error": "verb_conjugation",
+      "speech_register": "polite",
+      "target_behavior": "confirm_details",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "お名前と生年月日をお願いします。"
+        },
+        {
+          "speaker": "learner",
+          "text": "リー・ミンです。二〇〇〇年五月三日です。"
+        },
+        {
+          "speaker": "partner",
+          "text": "今日は初めてですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "いいえ、先月も来ました。予約は十時に取りったと思います。"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、十時ですね。保険証はありますか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい、これです。診察は何時ごろになりますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "三十分ぐらい待ちます。"
+        },
+        {
+          "speaker": "learner",
+          "text": "三十分ですね。わかりました。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 3,
+        "original": "取りった",
+        "correction": "取った",
+        "note": "取る is a godan verb: its た-form is 取った."
+      }
+    },
+    {
+      "id": "sc023",
+      "setting": "online_meeting",
+      "relationship": "coworker",
+      "learner_level": "N4",
+      "partner_personality": "talkative",
+      "partner_mood": "bored",
+      "learner_error": "tense_error",
+      "speech_register": "casual",
+      "target_behavior": "express_opinion",
+      "target_turns": 6,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "昨日の新しい企画、どう思った？"
+        },
+        {
+          "speaker": "learner",
+          "text": "うーん、いいと思う。でも、昨日のミーティングは長いね。"
+        },
+        {
+          "speaker": "partner",
+          "text": "だよね。二時間もあったよ。私、途中で眠くなっちゃった。"
+        },
+        {
+          "speaker": "learner",
+          "text": "私も。でも、アイデアはおもしろかった。"
+        },
+        {
+          "speaker": "partner",
+          "text": "そうそう。特にポスターの話、よかったよね。"
+        },
+        {
+          "speaker": "learner",
+          "text": "うん、ポスターがいちばんいいと思う。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 1,
+        "original": "長いね",
+        "correction": "長かったね",
+        "note": "The meeting was yesterday, so the adjective must be past: 長かった."
+      }
+    },
+    {
+      "id": "sc024",
+      "setting": "electronics_store",
+      "relationship": "stranger",
+      "learner_level": "N2",
+      "partner_personality": "talkative",
+      "partner_mood": "irritated",
+      "learner_error": "false_friend_loanword",
+      "speech_register": "polite",
+      "target_behavior": "ask_for_recommendation",
+      "target_turns": 6,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "すみません、料理に使うストーブを探しています。おすすめはありますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "ストーブですか？こちらのストーブは暖かいですよ。部屋が暖かくなります。"
+        },
+        {
+          "speaker": "learner",
+          "text": "あ、部屋じゃなくて、料理をしたいです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "ああ、それならコンロですね。こちらの電気コンロがおすすめです。"
+        },
+        {
+          "speaker": "learner",
+          "text": "小さくていいですね。いくらですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "八千円です。今日は安いですよ。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 0,
+        "original": "ストーブ",
+        "correction": "コンロ",
+        "note": "In Japanese ストーブ is a room heater; a cooking stove or hob is コンロ."
+      }
+    },
+    {
+      "id": "sc025",
+      "setting": "izakaya",
+      "relationship": "boss",
+      "learner_level": "N4",
+      "partner_personality": "shy",
+      "partner_mood": "worried",
+      "learner_error": "unnatural_phrasing",
+      "speech_register": "formal",
+      "target_behavior": "decline_politely",
+      "target_turns": 6,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "もう一軒、行きませんか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "すみません、明日は早いですから、帰ることがしたいです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "そうですか……。残念ですね。"
+        },
+        {
+          "speaker": "learner",
+          "text": "本当にすみません。今日はごちそうさまでした。"
+        },
+        {
+          "speaker": "partner",
+          "text": "いえいえ。気をつけて帰ってくださいね。"
+        },
+        {
+          "speaker": "learner",
+          "text": "ありがとうございます。お先に失礼します。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 1,
+        "original": "帰ることがしたいです",
+        "correction": "そろそろ失礼します",
+        "note": "〜ことがしたい is unnatural here; to a boss, そろそろ失礼します (or 帰りたいと思います) is the natural way to leave."
+      }
+    },
+    {
+      "id": "sc026",
+      "setting": "park",
+      "relationship": "friend",
+      "learner_level": "N1",
+      "partner_personality": "patient",
+      "partner_mood": "tired",
+      "learner_error": "wasei_eigo",
+      "speech_register": "casual",
+      "target_behavior": "change_topic",
+      "target_turns": 10,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "疲れたね。ちょっと休もうか。"
+        },
+        {
+          "speaker": "learner",
+          "text": "うん、休もう。あのベンチ、空いてるよ。"
+        },
+        {
+          "speaker": "partner",
+          "text": "今日、仕事大変だったんだ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "そうなんだ。お疲れさま。ねえ、話は変わるけど、週末ドライブしない？"
+        },
+        {
+          "speaker": "partner",
+          "text": "いいね。どこ行く？"
+        },
+        {
+          "speaker": "learner",
+          "text": "海はどう？でも、まずガスステーションに行かないと。"
+        },
+        {
+          "speaker": "partner",
+          "text": "ああ、ガソリンスタンドね。うん、途中にあるよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "よかった。お弁当も持っていこうか。"
+        },
+        {
+          "speaker": "partner",
+          "text": "いいね。おにぎり作るよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "やった。楽しみ！"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 5,
+        "original": "ガスステーション",
+        "correction": "ガソリンスタンド",
+        "note": "Japanese uses the Japanese-made English term ガソリンスタンド for a petrol/gas station."
+      }
+    },
+    {
+      "id": "sc027",
+      "setting": "tourist_information",
+      "relationship": "stranger",
+      "learner_level": "N5",
+      "partner_personality": "sarcastic",
+      "partner_mood": "excited",
+      "learner_error": "incorrect_vocabulary",
+      "speech_register": "polite",
+      "target_behavior": "ask_for_help",
+      "target_turns": 4,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "すみません、この町の絵がほしいです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "絵……あ、地図ですね！はい、どうぞ。無料ですよ！"
+        },
+        {
+          "speaker": "learner",
+          "text": "ありがとうございます。お寺はどこですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "ここです。歩いて十分です。楽しんでくださいね！"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 0,
+        "original": "絵",
+        "correction": "地図",
+        "note": "絵 is a picture or painting; a map is 地図."
+      }
+    },
+    {
+      "id": "sc028",
+      "setting": "university",
+      "relationship": "classmate",
+      "learner_level": "N4",
+      "partner_personality": "patient",
+      "partner_mood": "relaxed",
+      "learner_error": "false_friend_loanword",
+      "speech_register": "polite",
+      "target_behavior": "make_plans",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "土曜日、いっしょに買い物に行きませんか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "いいですね。何を買いますか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "走るときのトレーナーがほしいです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "トレーナーですか。服の店に行きましょうか。"
+        },
+        {
+          "speaker": "learner",
+          "text": "あ、服じゃなくて、くつです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "ああ、ランニングシューズですね。じゃあ、駅前のスポーツ店はどうですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "いいですね。何時に会いますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "十一時に駅の前で会いましょう。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 2,
+        "original": "トレーナー",
+        "correction": "ランニングシューズ",
+        "note": "In Japanese トレーナー is a sweatshirt, not trainers (shoes); running shoes are ランニングシューズ or スニーカー."
+      }
+    },
+    {
+      "id": "sc029",
+      "setting": "gym",
+      "relationship": "acquaintance",
+      "learner_level": "N2",
+      "partner_personality": "playful",
+      "partner_mood": "relaxed",
+      "learner_error": "particle_error",
+      "speech_register": "polite",
+      "target_behavior": "request_clarification",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "来月から、プールが使えなくなるそうですよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "え、そうなんですか。毎週プールに泳いでいますから、困ります。"
+        },
+        {
+          "speaker": "partner",
+          "text": "工事があるんです。二か月ぐらいです。"
+        },
+        {
+          "speaker": "learner",
+          "text": "すみません、二か月ですか、二週間ですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "二か月です。夏まで、ですね。"
+        },
+        {
+          "speaker": "learner",
+          "text": "夏まで……。その間、ほかのプールは使えますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "駅の近くの市民プールが使えますよ。私も行きます。いっしょに泳ぎますか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "いいですね。場所をもう一度教えてもらえますか？"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 1,
+        "original": "プールに泳いでいます",
+        "correction": "プールで泳いでいます",
+        "note": "The place where an action happens takes で."
+      }
+    },
+    {
+      "id": "sc030",
+      "setting": "hair_salon",
+      "relationship": "acquaintance",
+      "learner_level": "N2",
+      "partner_personality": "shy",
+      "partner_mood": "excited",
+      "learner_error": "wasei_eigo",
+      "speech_register": "polite",
+      "target_behavior": "small_talk",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "今日はどうしますか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "少し短くしてください。あの、スマホの電池がないので、ソケットはありますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "あ、コンセントですね。こちらにありますよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "ありがとうございます。今日はお客さんが多いですね。"
+        },
+        {
+          "speaker": "partner",
+          "text": "そうなんです！週末はいつも忙しいんですよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "休みの日は何をしますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "最近、ダンスを習っています。楽しいですよ！"
+        },
+        {
+          "speaker": "learner",
+          "text": "すごいですね。どんなダンスですか？"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 1,
+        "original": "ソケット",
+        "correction": "コンセント",
+        "note": "A wall socket is コンセント, a Japanese-made English term."
+      }
+    },
+    {
+      "id": "sc031",
+      "setting": "language_exchange_event",
+      "relationship": "acquaintance",
+      "learner_level": "N2",
+      "partner_personality": "cheerful",
+      "partner_mood": "tired",
+      "learner_error": "transitive_intransitive_confusion",
+      "speech_register": "polite",
+      "target_behavior": "change_topic",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "先週、パソコンが壊しました。"
+        },
+        {
+          "speaker": "partner",
+          "text": "えっ、大変でしたね。直りましたか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい、もう大丈夫です。ところで、来月の旅行はどうなりましたか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "あ、沖縄ですね！行くことになりました。"
+        },
+        {
+          "speaker": "learner",
+          "text": "いいですね。何日ぐらいですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "三日です。ちょっと疲れていますけど、楽しみです。"
+        },
+        {
+          "speaker": "learner",
+          "text": "沖縄で何をしたいですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "海で泳ぎたいです！"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 0,
+        "original": "壊しました",
+        "correction": "壊れました",
+        "note": "With が (the computer broke by itself) the intransitive 壊れる is needed; 壊す means to break something."
+      }
+    },
+    {
+      "id": "sc032",
+      "setting": "part_time_job",
+      "relationship": "boss",
+      "learner_level": "N4",
+      "partner_personality": "curious",
+      "partner_mood": "irritated",
+      "learner_error": "incorrect_vocabulary",
+      "speech_register": "formal",
+      "target_behavior": "explain_problem",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "店長、すみません。ちょっとよろしいでしょうか。"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、何ですか。"
+        },
+        {
+          "speaker": "learner",
+          "text": "レジのお金が千円少ないです。さっき、お客さんに千円多く借りてしまいました。"
+        },
+        {
+          "speaker": "partner",
+          "text": "借りた？お客さんに多く渡したということですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい、そうです。おつりを多く渡しました。"
+        },
+        {
+          "speaker": "partner",
+          "text": "どのお客さんか、覚えていますか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "青い服の男の人です。本当に申し訳ございません。"
+        },
+        {
+          "speaker": "partner",
+          "text": "わかりました。次から気をつけてくださいね。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 2,
+        "original": "借りてしまいました",
+        "correction": "渡してしまいました",
+        "note": "借りる means to borrow; giving too much change is 渡す (or 多く返す)."
+      }
+    },
+    {
+      "id": "sc033",
+      "setting": "language_exchange_event",
+      "relationship": "acquaintance",
+      "learner_level": "N3",
+      "partner_personality": "cheerful",
+      "partner_mood": "neutral",
+      "learner_error": "none",
+      "speech_register": "polite",
+      "target_behavior": "recover_from_misunderstanding",
+      "target_turns": 10,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "週末、何をしましたか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "友だちとはしを見に行きました。"
+        },
+        {
+          "speaker": "partner",
+          "text": "はし？お箸ですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "いいえ、橋です。川の上の。"
+        },
+        {
+          "speaker": "partner",
+          "text": "ああ、橋ですね！どこの橋ですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "隅田川の橋です。夜はとてもきれいでした。"
+        },
+        {
+          "speaker": "partner",
+          "text": "いいですね！写真はありますか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい、これです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "わあ、きれい！私も行きたいです。"
+        },
+        {
+          "speaker": "learner",
+          "text": "今度、いっしょに行きましょう。"
+        }
+      ],
+      "learner_error_detail": null
+    },
+    {
+      "id": "sc034",
+      "setting": "clothing_store",
+      "relationship": "stranger",
+      "learner_level": "N3",
+      "partner_personality": "warm",
+      "partner_mood": "excited",
+      "learner_error": "keigo_misuse",
+      "speech_register": "polite",
+      "target_behavior": "express_opinion",
+      "target_turns": 10,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "こちら、新しいシャツです。いかがですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "きれいですね。私はこの色がお好きです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "ありがとうございます！この緑、人気なんですよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "でも、ちょっと長いと思います。"
+        },
+        {
+          "speaker": "partner",
+          "text": "そうですか。こちらの短いのはどうですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "こっちのほうがいいと思います。"
+        },
+        {
+          "speaker": "partner",
+          "text": "私もそう思います！とても似合いますよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "本当ですか？じゃあ、これにします。"
+        },
+        {
+          "speaker": "partner",
+          "text": "ありがとうございます！レジへどうぞ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 1,
+        "original": "お好きです",
+        "correction": "好きです",
+        "note": "Honorific お〜 is for other people; speakers do not use it for their own likes."
+      }
+    },
+    {
+      "id": "sc035",
+      "setting": "apartment_building",
+      "relationship": "landlord",
+      "learner_level": "N2",
+      "partner_personality": "impatient",
+      "partner_mood": "worried",
+      "learner_error": "keigo_misuse",
+      "speech_register": "formal",
+      "target_behavior": "explain_problem",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "大家さん、お忙しいところすみません。"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、何ですか。"
+        },
+        {
+          "speaker": "learner",
+          "text": "台所の水が止まらないんです。部屋に参ってください。"
+        },
+        {
+          "speaker": "partner",
+          "text": "水が止まらない？いつからですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "今朝からです。床がぬれています。"
+        },
+        {
+          "speaker": "partner",
+          "text": "それは大変だ。すぐ行きます。"
+        },
+        {
+          "speaker": "learner",
+          "text": "ありがとうございます。よろしくお願いいたします。"
+        },
+        {
+          "speaker": "partner",
+          "text": "水の元栓は閉めましたか？"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 2,
+        "original": "参ってください",
+        "correction": "来ていただけますか",
+        "note": "参る is humble and describes the speaker's own coming or going; for the landlord's action use 来ていただけますか or いらしてください."
+      }
+    },
+    {
+      "id": "sc036",
+      "setting": "office",
+      "relationship": "coworker",
+      "learner_level": "N4",
+      "partner_personality": "warm",
+      "partner_mood": "happy",
+      "learner_error": "wasei_eigo",
+      "speech_register": "polite",
+      "target_behavior": "interrupt_politely",
+      "target_turns": 6,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "それで、来週のイベントは……"
+        },
+        {
+          "speaker": "learner",
+          "text": "すみません、ちょっといいですか。ペンのインクがないので、ボールポイントペンを貸してくれませんか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "ボールペンですね。はい、どうぞ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "ありがとうございます。すみません、どうぞ続けてください。"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい。来週のイベントは金曜日の六時からです。"
+        },
+        {
+          "speaker": "learner",
+          "text": "わかりました。楽しみです。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 1,
+        "original": "ボールポイントペン",
+        "correction": "ボールペン",
+        "note": "Japanese uses the shortened Japanese-made English term ボールペン."
+      }
+    },
+    {
+      "id": "sc037",
+      "setting": "friends_home",
+      "relationship": "close_friend",
+      "learner_level": "N1",
+      "partner_personality": "shy",
+      "partner_mood": "neutral",
+      "learner_error": "unnatural_phrasing",
+      "speech_register": "casual",
+      "target_behavior": "thank",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "今日は呼んでくれてありがとう。料理、すごくおいしかった。"
+        },
+        {
+          "speaker": "partner",
+          "text": "よかった。ちょっと心配だった。"
+        },
+        {
+          "speaker": "learner",
+          "text": "あなたの料理は本当に上手だったよ。"
+        },
+        {
+          "speaker": "partner",
+          "text": "え、ありがとう……。うれしい。"
+        },
+        {
+          "speaker": "learner",
+          "text": "今度は私が作るね。何が好き？"
+        },
+        {
+          "speaker": "partner",
+          "text": "うーん、カレーかな。"
+        },
+        {
+          "speaker": "learner",
+          "text": "じゃあ、来週カレーを作るよ。本当にありがとう。"
+        },
+        {
+          "speaker": "partner",
+          "text": "こちらこそ。楽しみにしてる。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 2,
+        "original": "あなたの料理は本当に上手だったよ",
+        "correction": "料理、本当に上手だね",
+        "note": "上手 describes a person's skill (料理が上手), not the dish; あなた also sounds distant between close friends."
+      }
+    },
+    {
+      "id": "sc038",
+      "setting": "pharmacy",
+      "relationship": "stranger",
+      "learner_level": "N3",
+      "partner_personality": "cheerful",
+      "partner_mood": "happy",
+      "learner_error": "wasei_eigo",
+      "speech_register": "formal",
+      "target_behavior": "explain_problem",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "すみません、昨日からおなかが痛いです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "それは大変ですね。熱はありますか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "熱はありません。でも、食べると痛くなります。"
+        },
+        {
+          "speaker": "partner",
+          "text": "何か悪いものを食べましたか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "たぶん、古い牛乳を飲みました。"
+        },
+        {
+          "speaker": "partner",
+          "text": "では、こちらのおなかの薬がおすすめです。一日三回、食事のあとに飲んでください。"
+        },
+        {
+          "speaker": "learner",
+          "text": "ありがとうございます。あ、プラスチックバッグもお願いします。"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、ビニール袋ですね。お大事にどうぞ！"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 6,
+        "original": "プラスチックバッグ",
+        "correction": "ビニール袋",
+        "note": "A plastic shopping bag is ビニール袋 (or レジ袋) in Japanese."
+      }
+    },
+    {
+      "id": "sc039",
+      "setting": "university",
+      "relationship": "teacher",
+      "learner_level": "N3",
+      "partner_personality": "playful",
+      "partner_mood": "distracted",
+      "learner_error": "verb_conjugation",
+      "speech_register": "polite",
+      "target_behavior": "apologize",
+      "target_turns": 6,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "先生、遅れて本当にすみません。"
+        },
+        {
+          "speaker": "partner",
+          "text": "あ、おはようございます。どうしましたか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "電車が三十分止まりて、遅くなりました。"
+        },
+        {
+          "speaker": "partner",
+          "text": "それは大変でしたね。ええと、今どこまで話したかな……"
+        },
+        {
+          "speaker": "learner",
+          "text": "二十ページです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "あ、そうでした。じゃあ、二十ページを開いてください。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 2,
+        "original": "止まりて",
+        "correction": "止まって",
+        "note": "止まる is a godan verb: its て-form is 止まって."
+      }
+    },
+    {
+      "id": "sc040",
+      "setting": "host_family_home",
+      "relationship": "host_family",
+      "learner_level": "N2",
+      "partner_personality": "patient",
+      "partner_mood": "distracted",
+      "learner_error": "wrong_register",
+      "speech_register": "casual",
+      "target_behavior": "make_request",
+      "target_turns": 12,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "お母さん、ちょっといい？"
+        },
+        {
+          "speaker": "partner",
+          "text": "うん、何？"
+        },
+        {
+          "speaker": "learner",
+          "text": "明日、友だちが遊びに来るんだけど、いい？"
+        },
+        {
+          "speaker": "partner",
+          "text": "いいよ。何時ごろ？"
+        },
+        {
+          "speaker": "learner",
+          "text": "三時ごろ。それから、晩ご飯もいっしょに召し上がってもよろしいでしょうか。"
+        },
+        {
+          "speaker": "partner",
+          "text": "え？ああ、晩ご飯ね。いいよ。何人？"
+        },
+        {
+          "speaker": "learner",
+          "text": "二人。"
+        },
+        {
+          "speaker": "partner",
+          "text": "二人ね。何が食べたい？"
+        },
+        {
+          "speaker": "learner",
+          "text": "すき焼きがいいな。"
+        },
+        {
+          "speaker": "partner",
+          "text": "すき焼き？いいね。あれ、何の話だっけ？"
+        },
+        {
+          "speaker": "learner",
+          "text": "明日の晩ご飯。友だち二人と、すき焼き。"
+        },
+        {
+          "speaker": "partner",
+          "text": "そうそう。じゃあ、明日買い物に行こうね。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 4,
+        "original": "召し上がってもよろしいでしょうか",
+        "correction": "食べてもいい？",
+        "note": "Sudden formal keigo in a casual talk with the host family; 召し上がる also honours the learner's own friends."
+      }
+    },
+    {
+      "id": "sc041",
+      "setting": "restaurant",
+      "relationship": "stranger",
+      "learner_level": "N4",
+      "partner_personality": "blunt",
+      "partner_mood": "distracted",
+      "learner_error": "incorrect_vocabulary",
+      "speech_register": "polite",
+      "target_behavior": "complain",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "すみません。"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい。"
+        },
+        {
+          "speaker": "learner",
+          "text": "このスープ、ちょっと寒いです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "え？ああ、冷たいですか。"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい。それから、注文したサラダがまだ来ません。"
+        },
+        {
+          "speaker": "partner",
+          "text": "あ、忘れてました。すみません。"
+        },
+        {
+          "speaker": "learner",
+          "text": "スープを温めてもらえますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、すぐ持ってきます。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 2,
+        "original": "寒い",
+        "correction": "冷たい",
+        "note": "寒い is for weather or feeling cold; cold food or drink is 冷たい (or ぬるい if lukewarm)."
+      }
+    },
+    {
+      "id": "sc042",
+      "setting": "clinic",
+      "relationship": "stranger",
+      "learner_level": "N4",
+      "partner_personality": "warm",
+      "partner_mood": "relaxed",
+      "learner_error": "word_order",
+      "speech_register": "formal",
+      "target_behavior": "ask_for_help",
+      "target_turns": 4,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "すみません、書き方がこの紙のわかりません。"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、お手伝いしますね。ここにお名前を書いてください。"
+        },
+        {
+          "speaker": "learner",
+          "text": "ここですか？住所も書きますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、その下に住所をお願いします。ゆっくりで大丈夫ですよ。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 0,
+        "original": "書き方がこの紙の",
+        "correction": "この紙の書き方が",
+        "note": "The modifier この紙の must come before the noun it modifies."
+      }
+    },
+    {
+      "id": "sc043",
+      "setting": "host_family_home",
+      "relationship": "host_family",
+      "learner_level": "N2",
+      "partner_personality": "sarcastic",
+      "partner_mood": "tired",
+      "learner_error": "counter_error",
+      "speech_register": "casual",
+      "target_behavior": "thank",
+      "target_turns": 12,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "お父さん、お土産ありがとう！"
+        },
+        {
+          "speaker": "partner",
+          "text": "ああ、大阪のお土産。気に入った？"
+        },
+        {
+          "speaker": "learner",
+          "text": "うん、すごく！おまんじゅう、もう三本食べちゃった。"
+        },
+        {
+          "speaker": "partner",
+          "text": "三つも？晩ご飯、食べられるの？"
+        },
+        {
+          "speaker": "learner",
+          "text": "大丈夫。おなかはまだ空いてるよ。"
+        },
+        {
+          "speaker": "partner",
+          "text": "さすが。仕事で疲れたけど、買ってよかったよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "出張、大変だった？"
+        },
+        {
+          "speaker": "partner",
+          "text": "うん、毎日会議。もう眠いよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "お疲れさま。お茶いれようか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "お、ありがとう。気が利くね。"
+        },
+        {
+          "speaker": "learner",
+          "text": "いつもお世話になってるから。本当にありがとう。"
+        },
+        {
+          "speaker": "partner",
+          "text": "どういたしまして。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 2,
+        "original": "三本",
+        "correction": "三つ",
+        "note": "本 is for long thin things; round sweets are counted with つ or 個."
+      }
+    },
+    {
+      "id": "sc044",
+      "setting": "university",
+      "relationship": "teacher",
+      "learner_level": "N5",
+      "partner_personality": "formal",
+      "partner_mood": "irritated",
+      "learner_error": "tense_error",
+      "speech_register": "polite",
+      "target_behavior": "recover_from_misunderstanding",
+      "target_turns": 4,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "先生、宿題は明日出しました。"
+        },
+        {
+          "speaker": "partner",
+          "text": "明日、出しました？もう出したのですか、これから出すのですか。"
+        },
+        {
+          "speaker": "learner",
+          "text": "すみません、明日出します。"
+        },
+        {
+          "speaker": "partner",
+          "text": "わかりました。明日の朝までに出してください。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 0,
+        "original": "出しました",
+        "correction": "出します",
+        "note": "明日 needs the non-past 出します; the past tense confuses the teacher."
+      }
+    },
+    {
+      "id": "sc045",
+      "setting": "park",
+      "relationship": "acquaintance",
+      "learner_level": "N4",
+      "partner_personality": "reserved",
+      "partner_mood": "busy",
+      "learner_error": "incorrect_vocabulary",
+      "speech_register": "polite",
+      "target_behavior": "small_talk",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "こんにちは。今日はいい天気ですね。"
+        },
+        {
+          "speaker": "partner",
+          "text": "そうですね。"
+        },
+        {
+          "speaker": "learner",
+          "text": "かわいい犬ですね。とても親切ですね。"
+        },
+        {
+          "speaker": "partner",
+          "text": "ああ、人が好きなんですよ。三歳です。"
+        },
+        {
+          "speaker": "learner",
+          "text": "毎日ここに来ますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "朝だけです。仕事があるので。"
+        },
+        {
+          "speaker": "learner",
+          "text": "私もよく朝に走ります。"
+        },
+        {
+          "speaker": "partner",
+          "text": "そうですか。じゃあ、またここで。すみません、ちょっと急いでいるので。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 2,
+        "original": "親切",
+        "correction": "人なつっこい",
+        "note": "親切 means kind (of people's deeds); a friendly dog is 人なつっこい or 人が好き."
+      }
+    },
+    {
+      "id": "sc046",
+      "setting": "park",
+      "relationship": "friend",
+      "learner_level": "N4",
+      "partner_personality": "formal",
+      "partner_mood": "worried",
+      "learner_error": "counter_error",
+      "speech_register": "casual",
+      "target_behavior": "change_topic",
+      "target_turns": 6,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "ねえ、明日のテスト、大丈夫かな。心配だよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "大丈夫だよ。それより、あそこに鳥が五人いるよ。"
+        },
+        {
+          "speaker": "partner",
+          "text": "五羽？あ、本当だ。かわいいね。"
+        },
+        {
+          "speaker": "learner",
+          "text": "パンをあげようか。"
+        },
+        {
+          "speaker": "partner",
+          "text": "いいね。でも、テストの勉強もしないと……"
+        },
+        {
+          "speaker": "learner",
+          "text": "あとでいっしょにしよう。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 1,
+        "original": "五人",
+        "correction": "五羽",
+        "note": "人 counts people only; birds are counted with 羽."
+      }
+    },
+    {
+      "id": "sc047",
+      "setting": "convenience_store",
+      "relationship": "stranger",
+      "learner_level": "N4",
+      "partner_personality": "formal",
+      "partner_mood": "worried",
+      "learner_error": "wrong_register",
+      "speech_register": "formal",
+      "target_behavior": "apologize",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "あ、ごめん！コーヒー、こぼしちゃった。"
+        },
+        {
+          "speaker": "partner",
+          "text": "大丈夫ですか？おけがはありませんか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい、大丈夫です。本当にすみません。"
+        },
+        {
+          "speaker": "partner",
+          "text": "いえ、すぐにお拭きしますので。"
+        },
+        {
+          "speaker": "learner",
+          "text": "床がぬれてしまいました。申し訳ありません。"
+        },
+        {
+          "speaker": "partner",
+          "text": "大丈夫ですよ。新しいコーヒーをお入れしましょうか。"
+        },
+        {
+          "speaker": "learner",
+          "text": "いいんですか？ありがとうございます。"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、少々お待ちください。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 0,
+        "original": "ごめん！コーヒー、こぼしちゃった",
+        "correction": "すみません、コーヒーをこぼしてしまいました",
+        "note": "ごめん and 〜ちゃった are casual; an apology to shop staff needs the polite form."
+      }
+    },
+    {
+      "id": "sc048",
+      "setting": "convenience_store",
+      "relationship": "stranger",
+      "learner_level": "N4",
+      "partner_personality": "impatient",
+      "partner_mood": "neutral",
+      "learner_error": "tense_error",
+      "speech_register": "formal",
+      "target_behavior": "apologize",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "次のお客様、どうぞ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "あ、すみません。財布を忘れます。"
+        },
+        {
+          "speaker": "partner",
+          "text": "え、お財布がないんですか。"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい……。すみません、すぐ取ってきます。"
+        },
+        {
+          "speaker": "partner",
+          "text": "では、こちらの商品はお預かりしますね。"
+        },
+        {
+          "speaker": "learner",
+          "text": "ありがとうございます。五分で戻ります。"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい。後ろにお客様がいるので、お急ぎください。"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい、本当に申し訳ありません。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 1,
+        "original": "忘れます",
+        "correction": "忘れました",
+        "note": "The wallet has already been forgotten, so the past (or 忘れてしまいました) is needed."
+      }
+    },
+    {
+      "id": "sc049",
+      "setting": "post_office",
+      "relationship": "stranger",
+      "learner_level": "N3",
+      "partner_personality": "sarcastic",
+      "partner_mood": "neutral",
+      "learner_error": "transitive_intransitive_confusion",
+      "speech_register": "polite",
+      "target_behavior": "confirm_details",
+      "target_turns": 6,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "こちらの荷物、アメリカまでですね。"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい。中に本が入れています。"
+        },
+        {
+          "speaker": "partner",
+          "text": "本ですね。航空便と船便、どちらにしますか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "航空便でお願いします。何日ぐらいで着きますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "一週間ぐらいです。船便なら二か月ですけど、待ちますか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "いいえ、航空便で。一週間ですね。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 1,
+        "original": "入れています",
+        "correction": "入っています",
+        "note": "With 本が the intransitive 入る describes the state: 本が入っています. 入れる would need 本を."
+      }
+    },
+    {
+      "id": "sc050",
+      "setting": "pharmacy",
+      "relationship": "stranger",
+      "learner_level": "N5",
+      "partner_personality": "shy",
+      "partner_mood": "tired",
+      "learner_error": "false_friend_loanword",
+      "speech_register": "polite",
+      "target_behavior": "ask_for_recommendation",
+      "target_turns": 6,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "すみません、かぜのドラッグはありますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "……かぜ薬ですね。はい、ありますよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "どれがいいですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "こちらがおすすめです。ねむくなりません。"
+        },
+        {
+          "speaker": "learner",
+          "text": "じゃあ、これをください。"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい。お大事に。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 0,
+        "original": "かぜのドラッグ",
+        "correction": "かぜ薬",
+        "note": "On its own ドラッグ suggests illegal drugs (apart from ドラッグストア); medicine is 薬."
+      }
+    },
+    {
+      "id": "sc051",
+      "setting": "doctor_reception",
+      "relationship": "stranger",
+      "learner_level": "N3",
+      "partner_personality": "sarcastic",
+      "partner_mood": "relaxed",
+      "learner_error": "none",
+      "speech_register": "formal",
+      "target_behavior": "request_clarification",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "こちらの問診票にご記入ください。"
+        },
+        {
+          "speaker": "learner",
+          "text": "すみません、「もんしんひょう」は何ですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "体の調子について書く紙です。"
+        },
+        {
+          "speaker": "learner",
+          "text": "わかりました。ここの「既往歴」はどういう意味ですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "前にかかった病気のことです。"
+        },
+        {
+          "speaker": "learner",
+          "text": "前の病気ですね。ない時は、どうしますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "「なし」と書いてください。簡単でしょう？"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい、ありがとうございます。"
+        }
+      ],
+      "learner_error_detail": null
+    },
+    {
+      "id": "sc052",
+      "setting": "office",
+      "relationship": "boss",
+      "learner_level": "N3",
+      "partner_personality": "reserved",
+      "partner_mood": "irritated",
+      "learner_error": "incorrect_vocabulary",
+      "speech_register": "formal",
+      "target_behavior": "make_request",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "部長、少々よろしいでしょうか。"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい。何ですか。"
+        },
+        {
+          "speaker": "learner",
+          "text": "来週の金曜日、休みを借りてもよろしいでしょうか。"
+        },
+        {
+          "speaker": "partner",
+          "text": "休みを取りたいということですね。理由は？"
+        },
+        {
+          "speaker": "learner",
+          "text": "国から両親が来ます。空港に迎えに行きたいです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "金曜日は会議がありますが……。"
+        },
+        {
+          "speaker": "learner",
+          "text": "会議の資料は木曜日までに作ります。"
+        },
+        {
+          "speaker": "partner",
+          "text": "わかりました。では、木曜日までにお願いします。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 2,
+        "original": "休みを借りても",
+        "correction": "休みを取っても",
+        "note": "Taking a day off is 休みを取る (or 休みをいただく); 借りる means to borrow."
+      }
+    },
+    {
+      "id": "sc053",
+      "setting": "park",
+      "relationship": "friend",
+      "learner_level": "N1",
+      "partner_personality": "impatient",
+      "partner_mood": "worried",
+      "learner_error": "unnatural_phrasing",
+      "speech_register": "casual",
+      "target_behavior": "change_topic",
+      "target_turns": 10,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "ねえ、まだ来ないの？もう二十分待ってるよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "ごめん、すぐ着く。……着いた！"
+        },
+        {
+          "speaker": "partner",
+          "text": "遅いよ。映画、始まっちゃうよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "本当にごめん。電車が遅延をしたから。"
+        },
+        {
+          "speaker": "partner",
+          "text": "そっか。じゃあ、急ごう。"
+        },
+        {
+          "speaker": "learner",
+          "text": "うん。あ、そういえば、来週の旅行のホテル、予約した？"
+        },
+        {
+          "speaker": "partner",
+          "text": "まだ。心配だな、空いてるかな。"
+        },
+        {
+          "speaker": "learner",
+          "text": "今夜いっしょに探そう。"
+        },
+        {
+          "speaker": "partner",
+          "text": "うん。でも、まず映画！"
+        },
+        {
+          "speaker": "learner",
+          "text": "そうだね、走ろう！"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 3,
+        "original": "電車が遅延をしたから",
+        "correction": "電車が遅れたから",
+        "note": "遅延 is formal announcement language and is not used with を in casual speech; friends say 電車が遅れた."
+      }
+    },
+    {
+      "id": "sc054",
+      "setting": "office",
+      "relationship": "subordinate",
+      "learner_level": "N4",
+      "partner_personality": "shy",
+      "partner_mood": "relaxed",
+      "learner_error": "unnatural_phrasing",
+      "speech_register": "casual",
+      "target_behavior": "express_opinion",
+      "target_turns": 6,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "新しいポスター、見たよ。"
+        },
+        {
+          "speaker": "partner",
+          "text": "あ、ありがとうございます。どうでしたか……？"
+        },
+        {
+          "speaker": "learner",
+          "text": "色がとてもいい感じを持ってる。"
+        },
+        {
+          "speaker": "partner",
+          "text": "本当ですか。よかったです。"
+        },
+        {
+          "speaker": "learner",
+          "text": "でも、字がちょっと小さいと思う。"
+        },
+        {
+          "speaker": "partner",
+          "text": "わかりました。大きくしてみます。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 2,
+        "original": "いい感じを持ってる",
+        "correction": "いい感じだね",
+        "note": "感じ is not 'had' (持つ); say 色がいい感じだ."
+      }
+    },
+    {
+      "id": "sc055",
+      "setting": "language_exchange_event",
+      "relationship": "acquaintance",
+      "learner_level": "N3",
+      "partner_personality": "playful",
+      "partner_mood": "worried",
+      "learner_error": "wrong_register",
+      "speech_register": "polite",
+      "target_behavior": "recover_from_misunderstanding",
+      "target_turns": 10,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "来週の発表、準備できましたか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "まだだよ。テーマが決まんないんだよね。"
+        },
+        {
+          "speaker": "partner",
+          "text": "そうなんですか。私も心配です。テーマは何にしますか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "日本のかみについて話したいです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "紙ですか？折り紙とか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "いいえ、神社の神です。"
+        },
+        {
+          "speaker": "partner",
+          "text": "ああ、神様のほうですね！ごめんなさい。"
+        },
+        {
+          "speaker": "learner",
+          "text": "いいえ、言い方が難しいですね。"
+        },
+        {
+          "speaker": "partner",
+          "text": "おもしろいテーマですね。手伝いましょうか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "ありがとうございます。助かります。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 1,
+        "original": "まだだよ。テーマが決まんないんだよね",
+        "correction": "まだです。テーマが決まらないんです",
+        "note": "Very casual (決まんない, だよね) with an acquaintance who speaks politely; stay with です/ます."
+      }
+    },
+    {
+      "id": "sc056",
+      "setting": "hair_salon",
+      "relationship": "stranger",
+      "learner_level": "N1",
+      "partner_personality": "formal",
+      "partner_mood": "busy",
+      "learner_error": "transitive_intransitive_confusion",
+      "speech_register": "polite",
+      "target_behavior": "recover_from_misunderstanding",
+      "target_turns": 12,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "今日はどうなさいますか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "前髪を少し切りたいです。それから、髪の色も変わりたいです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "色を変えたいんですね。何色にしますか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "明るい茶色がいいです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "かしこまりました。前髪は眉の上まで切りますか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "いいえ、眉の上は短すぎます。少しだけです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "失礼しました。では、一センチぐらいですね。"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい、一センチでお願いします。"
+        },
+        {
+          "speaker": "partner",
+          "text": "色は明るめの茶色で、全体ですね。"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい、全体です。"
+        },
+        {
+          "speaker": "partner",
+          "text": "では、まずカラーから始めます。少々お待ちください。"
+        },
+        {
+          "speaker": "learner",
+          "text": "よろしくお願いします。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 1,
+        "original": "変わりたいです",
+        "correction": "変えたいです",
+        "note": "With 色も (the colour as object) the transitive 変える is needed; 変わる means to change by itself."
+      }
+    },
+    {
+      "id": "sc057",
+      "setting": "cafe",
+      "relationship": "friend",
+      "learner_level": "N5",
+      "partner_personality": "impatient",
+      "partner_mood": "distracted",
+      "learner_error": "transitive_intransitive_confusion",
+      "speech_register": "casual",
+      "target_behavior": "small_talk",
+      "target_turns": 4,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "ねえ、さっき、電気が消したよ。"
+        },
+        {
+          "speaker": "partner",
+          "text": "え、ほんと？停電？……あ、ごめん、何？"
+        },
+        {
+          "speaker": "learner",
+          "text": "お店の電気、少し消えた。もう大丈夫。"
+        },
+        {
+          "speaker": "partner",
+          "text": "そっか。早くコーヒー来ないかな。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 0,
+        "original": "電気が消した",
+        "correction": "電気が消えた",
+        "note": "With が the lights went off by themselves: intransitive 消える (the learner gets it right later)."
+      }
+    },
+    {
+      "id": "sc058",
+      "setting": "izakaya",
+      "relationship": "stranger",
+      "learner_level": "N3",
+      "partner_personality": "shy",
+      "partner_mood": "happy",
+      "learner_error": "false_friend_loanword",
+      "speech_register": "formal",
+      "target_behavior": "change_topic",
+      "target_turns": 10,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "ここ、よく来るんですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "いいえ、初めてです。日本に来て、まだ一か月です。"
+        },
+        {
+          "speaker": "partner",
+          "text": "そうですか。日本はどうですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "とても楽しいです。日本の人はみんなスマートですね。"
+        },
+        {
+          "speaker": "partner",
+          "text": "スマート……やせている、ということですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "あ、いいえ、頭がいい、という意味です。"
+        },
+        {
+          "speaker": "partner",
+          "text": "ああ、そうですか。ありがとうございます。"
+        },
+        {
+          "speaker": "learner",
+          "text": "ところで、この焼き鳥、おいしいですね。何という料理ですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "つくねです。この店の人気メニューなんですよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "今度また食べに来ます。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 3,
+        "original": "スマート",
+        "correction": "頭がいい",
+        "note": "In Japanese スマート usually means slim or stylish, not intelligent."
+      }
+    },
+    {
+      "id": "sc059",
+      "setting": "city_hall",
+      "relationship": "stranger",
+      "learner_level": "N5",
+      "partner_personality": "warm",
+      "partner_mood": "tired",
+      "learner_error": "particle_error",
+      "speech_register": "polite",
+      "target_behavior": "recover_from_misunderstanding",
+      "target_turns": 6,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "すみません、ゴミの日を知りたいです。私は三丁目を住んでいます。"
+        },
+        {
+          "speaker": "partner",
+          "text": "三丁目ですね。燃えるゴミは月曜日と木曜日です。"
+        },
+        {
+          "speaker": "learner",
+          "text": "水曜日と木曜日ですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "いいえ、月曜日と木曜日です。げつようびです。"
+        },
+        {
+          "speaker": "learner",
+          "text": "あ、月曜日。わかりました。"
+        },
+        {
+          "speaker": "partner",
+          "text": "この紙に書いてありますよ。どうぞ。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 0,
+        "original": "三丁目を住んでいます",
+        "correction": "三丁目に住んでいます",
+        "note": "住む takes に for the place where one lives."
+      }
+    },
+    {
+      "id": "sc060",
+      "setting": "office",
+      "relationship": "coworker",
+      "learner_level": "N2",
+      "partner_personality": "sarcastic",
+      "partner_mood": "neutral",
+      "learner_error": "wrong_register",
+      "speech_register": "polite",
+      "target_behavior": "decline_politely",
+      "target_turns": 10,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "今週の土曜日、引っ越しを手伝ってもらえませんか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "土曜日？無理。"
+        },
+        {
+          "speaker": "partner",
+          "text": "え、無理ですか。はっきりしてますね。"
+        },
+        {
+          "speaker": "learner",
+          "text": "あ、すみません。土曜日はちょっと用事があるんです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "そうですか。じゃあ、日曜日は？"
+        },
+        {
+          "speaker": "learner",
+          "text": "日曜日の午後なら、少しだけ手伝えます。"
+        },
+        {
+          "speaker": "partner",
+          "text": "助かります。お昼ごはん、おごりますよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "ありがとうございます。何時に行けばいいですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "一時ごろお願いします。"
+        },
+        {
+          "speaker": "learner",
+          "text": "わかりました。一時に行きます。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 1,
+        "original": "無理",
+        "correction": "土曜日はちょっと……",
+        "note": "A blunt plain 無理 is too casual and direct for a polite talk with a coworker; Japanese declines softly with ちょっと."
+      }
+    },
+    {
+      "id": "sc061",
+      "setting": "university",
+      "relationship": "acquaintance",
+      "learner_level": "N2",
+      "partner_personality": "blunt",
+      "partner_mood": "neutral",
+      "learner_error": "keigo_misuse",
+      "speech_register": "polite",
+      "target_behavior": "request_clarification",
+      "target_turns": 12,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "来週のゼミ、場所が変わりましたよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "そうなんですか。どちらにお変わりになりましたか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "三号館の二〇四です。"
+        },
+        {
+          "speaker": "learner",
+          "text": "すみません、二〇四ですか、二〇一ですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "二〇四。よん、です。"
+        },
+        {
+          "speaker": "learner",
+          "text": "わかりました。時間も同じですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "時間は同じ、三時からです。"
+        },
+        {
+          "speaker": "learner",
+          "text": "先生も同じですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、山田先生です。"
+        },
+        {
+          "speaker": "learner",
+          "text": "何か持っていく物はありますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "前回の資料を持ってきてください。"
+        },
+        {
+          "speaker": "learner",
+          "text": "前回の資料ですね。わかりました、ありがとうございます。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 1,
+        "original": "お変わりになりましたか",
+        "correction": "変わりましたか",
+        "note": "Honorific お〜になる is for people's actions; a room change does not take it."
+      }
+    },
+    {
+      "id": "sc062",
+      "setting": "electronics_store",
+      "relationship": "stranger",
+      "learner_level": "N4",
+      "partner_personality": "reserved",
+      "partner_mood": "worried",
+      "learner_error": "particle_error",
+      "speech_register": "polite",
+      "target_behavior": "complain",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "すみません。先週ここでこのイヤホンを買いました。"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい。どうされましたか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "昨日から右に音が出ません。"
+        },
+        {
+          "speaker": "partner",
+          "text": "そうですか。ちょっと見せてもらえますか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい、これです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "……本当ですね。レシートはありますか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい、あります。"
+        },
+        {
+          "speaker": "partner",
+          "text": "では、新しいものと交換しますね。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 2,
+        "original": "右に音が出ません",
+        "correction": "右から音が出ません",
+        "note": "Sound comes out from somewhere: から (or 右の音が出ません)."
+      }
+    },
+    {
+      "id": "sc063",
+      "setting": "hair_salon",
+      "relationship": "acquaintance",
+      "learner_level": "N4",
+      "partner_personality": "cheerful",
+      "partner_mood": "happy",
+      "learner_error": "counter_error",
+      "speech_register": "polite",
+      "target_behavior": "make_request",
+      "target_turns": 6,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "こんにちは！今日はどうしますか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "髪を三本ぐらい短くしてください。"
+        },
+        {
+          "speaker": "partner",
+          "text": "三本？あ、三センチですね！"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい、三センチです。それから、前髪もお願いします。"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、前髪も少し切りますね。"
+        },
+        {
+          "speaker": "learner",
+          "text": "お願いします。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 1,
+        "original": "三本",
+        "correction": "三センチ",
+        "note": "本 counts long objects (three hairs!); a length is given in センチ."
+      }
+    },
+    {
+      "id": "sc064",
+      "setting": "taxi",
+      "relationship": "stranger",
+      "learner_level": "N5",
+      "partner_personality": "reserved",
+      "partner_mood": "relaxed",
+      "learner_error": "false_friend_loanword",
+      "speech_register": "polite",
+      "target_behavior": "small_talk",
+      "target_turns": 4,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "今日は人が多いですね。"
+        },
+        {
+          "speaker": "partner",
+          "text": "ええ、お祭りがありますから。"
+        },
+        {
+          "speaker": "learner",
+          "text": "そうですか。あの大きいサインは何ですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "あの看板ですか。お祭りのお知らせですよ。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 2,
+        "original": "サイン",
+        "correction": "看板",
+        "note": "サイン means a signature or signal; a signboard is 看板."
+      }
+    },
+    {
+      "id": "sc065",
+      "setting": "hair_salon",
+      "relationship": "acquaintance",
+      "learner_level": "N2",
+      "partner_personality": "patient",
+      "partner_mood": "worried",
+      "learner_error": "word_order",
+      "speech_register": "polite",
+      "target_behavior": "complain",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "すみません、ちょっといいですか。"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、どうしましたか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "前髪が短いすこしです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "少し短いですか。すみません。"
+        },
+        {
+          "speaker": "learner",
+          "text": "前に、眉の下までとお願いしました。"
+        },
+        {
+          "speaker": "partner",
+          "text": "そうでしたね。本当にすみません。二、三週間で伸びますが……"
+        },
+        {
+          "speaker": "learner",
+          "text": "わかりました。次は気をつけてください。"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい。今日は料金を少し安くしますね。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 2,
+        "original": "短いすこし",
+        "correction": "すこし短い",
+        "note": "Degree adverbs such as すこし come before the adjective."
+      }
+    },
+    {
+      "id": "sc066",
+      "setting": "cafe",
+      "relationship": "coworker",
+      "learner_level": "N2",
+      "partner_personality": "reserved",
+      "partner_mood": "busy",
+      "learner_error": "verb_conjugation",
+      "speech_register": "casual",
+      "target_behavior": "recover_from_misunderstanding",
+      "target_turns": 6,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "ねえ、あとで資料を見せてくれない？"
+        },
+        {
+          "speaker": "partner",
+          "text": "資料？どの資料？"
+        },
+        {
+          "speaker": "learner",
+          "text": "部長が昨日送りた資料。"
+        },
+        {
+          "speaker": "partner",
+          "text": "ああ、会議の資料？それとも予算の？"
+        },
+        {
+          "speaker": "learner",
+          "text": "会議のほう。"
+        },
+        {
+          "speaker": "partner",
+          "text": "わかった。あとでメールするね。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 2,
+        "original": "送りた",
+        "correction": "送った",
+        "note": "送る is a godan verb: its た-form is 送った."
+      }
+    },
+    {
+      "id": "sc067",
+      "setting": "clinic",
+      "relationship": "stranger",
+      "learner_level": "N3",
+      "partner_personality": "impatient",
+      "partner_mood": "relaxed",
+      "learner_error": "wasei_eigo",
+      "speech_register": "formal",
+      "target_behavior": "explain_problem",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "今日はどうされましたか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "昨日から頭が痛くて、少し気持ちが悪いです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "熱は測りましたか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい、三十七度五分でした。昨日は外で長くサッカーをしました。"
+        },
+        {
+          "speaker": "partner",
+          "text": "水はたくさん飲みましたか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "いいえ、プラスチックボトルの水を一本だけです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "ペットボトル一本だけですか。熱中症かもしれませんね。"
+        },
+        {
+          "speaker": "learner",
+          "text": "そうですか。どうしたらいいですか？"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 5,
+        "original": "プラスチックボトル",
+        "correction": "ペットボトル",
+        "note": "A plastic drinks bottle is ペットボトル, a Japanese-made English term."
+      }
+    },
+    {
+      "id": "sc068",
+      "setting": "host_family_home",
+      "relationship": "host_family",
+      "learner_level": "N5",
+      "partner_personality": "impatient",
+      "partner_mood": "relaxed",
+      "learner_error": "wasei_eigo",
+      "speech_register": "casual",
+      "target_behavior": "thank",
+      "target_turns": 6,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "お母さん、このフーディー、ありがとう！"
+        },
+        {
+          "speaker": "partner",
+          "text": "ああ、パーカー？気に入った？"
+        },
+        {
+          "speaker": "learner",
+          "text": "うん、すごくあたたかい。"
+        },
+        {
+          "speaker": "partner",
+          "text": "よかった。早く着てみて。"
+        },
+        {
+          "speaker": "learner",
+          "text": "うん。本当にありがとう！"
+        },
+        {
+          "speaker": "partner",
+          "text": "どういたしまして。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 0,
+        "original": "フーディー",
+        "correction": "パーカー",
+        "note": "The usual word for a hoodie is パーカー; フーディー exists but is much less common and may not be understood."
+      }
+    },
+    {
+      "id": "sc069",
+      "setting": "online_meeting",
+      "relationship": "coworker",
+      "learner_level": "N2",
+      "partner_personality": "reserved",
+      "partner_mood": "happy",
+      "learner_error": "false_friend_loanword",
+      "speech_register": "polite",
+      "target_behavior": "interrupt_politely",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "それでは、次のスライドですが……"
+        },
+        {
+          "speaker": "learner",
+          "text": "すみません、少しよろしいですか。"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、どうぞ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "このグラフの数字ですが、去年のデータだとクレームしたいです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "クレーム……？あ、去年のデータだということですね。"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい、そうです。今年のデータではないと思います。"
+        },
+        {
+          "speaker": "partner",
+          "text": "確認します。ありがとうございます、気がつきませんでした。"
+        },
+        {
+          "speaker": "learner",
+          "text": "いいえ。すみません、続けてください。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 3,
+        "original": "クレームしたいです",
+        "correction": "指摘したいです",
+        "note": "クレーム in Japanese means a complaint, not a claim; to point something out is 指摘する (to assert, 主張する)."
+      }
+    },
+    {
+      "id": "sc070",
+      "setting": "part_time_job",
+      "relationship": "boss",
+      "learner_level": "N3",
+      "partner_personality": "talkative",
+      "partner_mood": "distracted",
+      "learner_error": "tense_error",
+      "speech_register": "polite",
+      "target_behavior": "decline_politely",
+      "target_turns": 6,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "来週の日曜日、シフトに入れますか？人が足りなくて、困っているんですよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "すみません、日曜日は友だちの結婚式に行きました。"
+        },
+        {
+          "speaker": "partner",
+          "text": "え、行きました？……あ、行くんですね。結婚式なら仕方ないですね。"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい、すみません。土曜日なら大丈夫です。"
+        },
+        {
+          "speaker": "partner",
+          "text": "本当？じゃあ、土曜日をお願いします。えっと、何時からでしたっけ……"
+        },
+        {
+          "speaker": "learner",
+          "text": "いつもと同じ、十時からで大丈夫です。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 1,
+        "original": "行きました",
+        "correction": "行きます",
+        "note": "Next Sunday is in the future, so the non-past 行きます is needed."
+      }
+    },
+    {
+      "id": "sc071",
+      "setting": "izakaya",
+      "relationship": "stranger",
+      "learner_level": "N3",
+      "partner_personality": "impatient",
+      "partner_mood": "bored",
+      "learner_error": "none",
+      "speech_register": "polite",
+      "target_behavior": "decline_politely",
+      "target_turns": 10,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "すみません、この席、いいですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい、どうぞ。"
+        },
+        {
+          "speaker": "partner",
+          "text": "どうも。ここ、よく来るんですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "ときどき来ます。"
+        },
+        {
+          "speaker": "partner",
+          "text": "じゃあ、二軒目、いっしょに行きませんか？いい店、知ってるんですよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "ありがとうございます。でも、今日はちょっと……。"
+        },
+        {
+          "speaker": "partner",
+          "text": "え、だめですか。すぐ近くですよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "すみません、明日は朝早いので、遠慮します。"
+        },
+        {
+          "speaker": "partner",
+          "text": "そうですか。じゃあ、また今度。"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい、また今度。"
+        }
+      ],
+      "learner_error_detail": null
+    },
+    {
+      "id": "sc072",
+      "setting": "online_meeting",
+      "relationship": "boss",
+      "learner_level": "N5",
+      "partner_personality": "patient",
+      "partner_mood": "relaxed",
+      "learner_error": "unnatural_phrasing",
+      "speech_register": "polite",
+      "target_behavior": "request_clarification",
+      "target_turns": 6,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "では、来週の月曜日までにレポートを出してください。"
+        },
+        {
+          "speaker": "learner",
+          "text": "すみません、もう一回言うことができますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい。レポートは、来週の月曜日までです。"
+        },
+        {
+          "speaker": "learner",
+          "text": "月曜日の何時までですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "午後五時までで大丈夫ですよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "わかりました。ありがとうございます。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 1,
+        "original": "もう一回言うことができますか",
+        "correction": "もう一度言っていただけますか",
+        "note": "〜ことができますか asks about ability; a request to a boss is 〜ていただけますか."
+      }
+    },
+    {
+      "id": "sc073",
+      "setting": "airport",
+      "relationship": "stranger",
+      "learner_level": "N3",
+      "partner_personality": "talkative",
+      "partner_mood": "irritated",
+      "learner_error": "false_friend_loanword",
+      "speech_register": "formal",
+      "target_behavior": "ask_for_help",
+      "target_turns": 10,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "すみません、ちょっと助けてください。"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、どうなさいましたか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "友だちとはぐれました。ゲートのフロントで会う約束でした。"
+        },
+        {
+          "speaker": "partner",
+          "text": "ゲートの前ですね。何番ゲートですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "十五番です。でも、友だちがいません。"
+        },
+        {
+          "speaker": "partner",
+          "text": "お友だちの電話番号はわかりますか？今日は人が多くて、本当に大変なんですよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "電話しましたが、出ません。"
+        },
+        {
+          "speaker": "partner",
+          "text": "では、館内放送でお呼びしましょうか。"
+        },
+        {
+          "speaker": "learner",
+          "text": "放送？……あ、アナウンスですね。お願いします。"
+        },
+        {
+          "speaker": "partner",
+          "text": "お友だちのお名前を教えてください。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 2,
+        "original": "ゲートのフロント",
+        "correction": "ゲートの前",
+        "note": "フロント means a hotel reception desk; 'in front of' is 前."
+      }
+    },
+    {
+      "id": "sc074",
+      "setting": "part_time_job",
+      "relationship": "boss",
+      "learner_level": "N2",
+      "partner_personality": "patient",
+      "partner_mood": "excited",
+      "learner_error": "wasei_eigo",
+      "speech_register": "formal",
+      "target_behavior": "decline_politely",
+      "target_turns": 10,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "来月、新しい店ができるんです！そこで働いてみませんか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "ありがとうございます。とてもうれしいお話です。"
+        },
+        {
+          "speaker": "partner",
+          "text": "場所は横浜なんですが、どうですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "横浜ですか……。少し遠いですね。"
+        },
+        {
+          "speaker": "partner",
+          "text": "交通費は出しますよ。五月の連休から始まります。"
+        },
+        {
+          "speaker": "learner",
+          "text": "スプリングホリデーからですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、ゴールデンウィークからです。"
+        },
+        {
+          "speaker": "learner",
+          "text": "すみません、その時期は大学の授業もあるので、今回はお断りさせていただきます。"
+        },
+        {
+          "speaker": "partner",
+          "text": "そうですか、残念です。でも、わかりました。"
+        },
+        {
+          "speaker": "learner",
+          "text": "誘っていただいて、ありがとうございました。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 5,
+        "original": "スプリングホリデー",
+        "correction": "ゴールデンウィーク",
+        "note": "The early-May holidays are called ゴールデンウィーク, a Japanese-made English term."
+      }
+    },
+    {
+      "id": "sc075",
+      "setting": "post_office",
+      "relationship": "stranger",
+      "learner_level": "N3",
+      "partner_personality": "warm",
+      "partner_mood": "excited",
+      "learner_error": "counter_error",
+      "speech_register": "polite",
+      "target_behavior": "confirm_details",
+      "target_turns": 10,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "すみません、このはがきを送りたいです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、どちらまでですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "イギリスです。はがきが三本あります。"
+        },
+        {
+          "speaker": "partner",
+          "text": "三枚ですね。一枚百円です。"
+        },
+        {
+          "speaker": "learner",
+          "text": "全部、航空便ですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、航空便です。三枚で三百円です。"
+        },
+        {
+          "speaker": "learner",
+          "text": "いつごろ着きますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "一週間ぐらいです。きれいなはがきですね！"
+        },
+        {
+          "speaker": "learner",
+          "text": "ありがとうございます。じゃあ、三百円ですね。"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、ありがとうございます。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 2,
+        "original": "三本",
+        "correction": "三枚",
+        "note": "Postcards are flat, so they are counted with 枚."
+      }
+    },
+    {
+      "id": "sc076",
+      "setting": "friends_home",
+      "relationship": "friend",
+      "learner_level": "N4",
+      "partner_personality": "sarcastic",
+      "partner_mood": "irritated",
+      "learner_error": "word_order",
+      "speech_register": "casual",
+      "target_behavior": "thank",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "昨日は手伝ってくれて、ありがとう。"
+        },
+        {
+          "speaker": "partner",
+          "text": "引っ越し？ほんと疲れたよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "ごめん。でも、本当に助かった。お礼に、駅の前の店おいしいでごはんをおごるよ。"
+        },
+        {
+          "speaker": "partner",
+          "text": "お、いいね。高いところね。"
+        },
+        {
+          "speaker": "learner",
+          "text": "高いところは無理だよ。"
+        },
+        {
+          "speaker": "partner",
+          "text": "冗談だよ。でも、本当に腰が痛い。"
+        },
+        {
+          "speaker": "learner",
+          "text": "ごめんね。本当にありがとう。"
+        },
+        {
+          "speaker": "partner",
+          "text": "まあ、いいよ。友だちだし。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 2,
+        "original": "店おいしいで",
+        "correction": "おいしい店で",
+        "note": "An adjective modifying a noun comes before it: おいしい店."
+      }
+    },
+    {
+      "id": "sc077",
+      "setting": "friends_home",
+      "relationship": "friend",
+      "learner_level": "N2",
+      "partner_personality": "talkative",
+      "partner_mood": "bored",
+      "learner_error": "verb_conjugation",
+      "speech_register": "casual",
+      "target_behavior": "make_plans",
+      "target_turns": 10,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "ひまだなあ。何かしない？"
+        },
+        {
+          "speaker": "learner",
+          "text": "じゃあ、来週の休み、どこか行こうよ。"
+        },
+        {
+          "speaker": "partner",
+          "text": "いいね！どこ行く？海？山？"
+        },
+        {
+          "speaker": "learner",
+          "text": "山がいいな。富士山に登りったことある？"
+        },
+        {
+          "speaker": "partner",
+          "text": "ないない。でも、富士山はまだ寒いよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "じゃあ、高尾山は？近いし。"
+        },
+        {
+          "speaker": "partner",
+          "text": "高尾山いいね！ケーブルカーもあるし、そばもおいしいんだよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "何時に会う？"
+        },
+        {
+          "speaker": "partner",
+          "text": "朝八時に新宿駅は？"
+        },
+        {
+          "speaker": "learner",
+          "text": "いいよ。八時に新宿ね。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 3,
+        "original": "登りった",
+        "correction": "登った",
+        "note": "登る is a godan verb: its た-form is 登った."
+      }
+    },
+    {
+      "id": "sc078",
+      "setting": "phone_call",
+      "relationship": "friend",
+      "learner_level": "N1",
+      "partner_personality": "formal",
+      "partner_mood": "happy",
+      "learner_error": "tense_error",
+      "speech_register": "casual",
+      "target_behavior": "recover_from_misunderstanding",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "もしもし、今、大丈夫？"
+        },
+        {
+          "speaker": "partner",
+          "text": "うん、大丈夫。どうしたの？"
+        },
+        {
+          "speaker": "learner",
+          "text": "明日の映画、もうチケットを買う。"
+        },
+        {
+          "speaker": "partner",
+          "text": "これから買うの？私が買おうか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "ううん、ちがう。もう買ったよ。二枚。"
+        },
+        {
+          "speaker": "partner",
+          "text": "あ、もう買ったんだ！ありがとう。いくらだった？"
+        },
+        {
+          "speaker": "learner",
+          "text": "一人千八百円。明日でいいよ。"
+        },
+        {
+          "speaker": "partner",
+          "text": "わかった。明日、楽しみだね！"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 2,
+        "original": "買う",
+        "correction": "買った",
+        "note": "With もう (already) the past 買った is needed; the non-past sounds like a future plan."
+      }
+    },
+    {
+      "id": "sc079",
+      "setting": "convenience_store",
+      "relationship": "stranger",
+      "learner_level": "N3",
+      "partner_personality": "shy",
+      "partner_mood": "relaxed",
+      "learner_error": "false_friend_loanword",
+      "speech_register": "polite",
+      "target_behavior": "make_request",
+      "target_turns": 6,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "すみません、このお弁当、温めてもらえますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、温めますね。"
+        },
+        {
+          "speaker": "learner",
+          "text": "それから、ナプキンもください。"
+        },
+        {
+          "speaker": "partner",
+          "text": "ええと……紙ナプキンですか？おしぼりもありますよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "あ、おしぼりがいいです。お願いします。"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、どうぞ。お弁当、熱いので気をつけてください。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 2,
+        "original": "ナプキン",
+        "correction": "紙ナプキン",
+        "note": "On its own ナプキン can also mean a sanitary pad; say 紙ナプキン or ask for おしぼり."
+      }
+    },
+    {
+      "id": "sc080",
+      "setting": "cafe",
+      "relationship": "coworker",
+      "learner_level": "N4",
+      "partner_personality": "reserved",
+      "partner_mood": "excited",
+      "learner_error": "tense_error",
+      "speech_register": "casual",
+      "target_behavior": "recover_from_misunderstanding",
+      "target_turns": 4,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "昨日の会議、行く？"
+        },
+        {
+          "speaker": "partner",
+          "text": "明日の会議？行くよ！"
+        },
+        {
+          "speaker": "learner",
+          "text": "ちがう、昨日の。昨日、行った？"
+        },
+        {
+          "speaker": "partner",
+          "text": "あ、昨日？うん、行ったよ。すごくよかった！"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 0,
+        "original": "行く？",
+        "correction": "行った？",
+        "note": "The meeting was yesterday, so the question needs the past form."
+      }
+    },
+    {
+      "id": "sc081",
+      "setting": "park",
+      "relationship": "friend",
+      "learner_level": "N3",
+      "partner_personality": "shy",
+      "partner_mood": "bored",
+      "learner_error": "tense_error",
+      "speech_register": "casual",
+      "target_behavior": "ask_for_help",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "ねえ、ちょっと手伝ってくれる？"
+        },
+        {
+          "speaker": "partner",
+          "text": "いいけど……何？"
+        },
+        {
+          "speaker": "learner",
+          "text": "さっき、ここで鍵を落とす。"
+        },
+        {
+          "speaker": "partner",
+          "text": "え、鍵？どこで？"
+        },
+        {
+          "speaker": "learner",
+          "text": "たぶん、このベンチの近く。"
+        },
+        {
+          "speaker": "partner",
+          "text": "いっしょに探そうか。……あ、これ？"
+        },
+        {
+          "speaker": "learner",
+          "text": "それ！ありがとう、助かった！"
+        },
+        {
+          "speaker": "partner",
+          "text": "よかったね。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 2,
+        "original": "落とす",
+        "correction": "落とした",
+        "note": "さっき (a moment ago) needs the past 落とした."
+      }
+    },
+    {
+      "id": "sc082",
+      "setting": "phone_call",
+      "relationship": "stranger",
+      "learner_level": "N3",
+      "partner_personality": "formal",
+      "partner_mood": "irritated",
+      "learner_error": "incorrect_vocabulary",
+      "speech_register": "formal",
+      "target_behavior": "apologize",
+      "target_turns": 6,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "はい、山田でございます。"
+        },
+        {
+          "speaker": "learner",
+          "text": "あ、すみません。田中さんのお宅ではありませんか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "いいえ、違います。"
+        },
+        {
+          "speaker": "learner",
+          "text": "申し訳ありません。電話番号を落としました。"
+        },
+        {
+          "speaker": "partner",
+          "text": "……番号を間違えたんですね。今後は気をつけてください。"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい、本当に失礼いたしました。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 3,
+        "original": "落としました",
+        "correction": "間違えました",
+        "note": "落とす means to drop or lose; dialling the wrong number is 番号を間違える."
+      }
+    },
+    {
+      "id": "sc083",
+      "setting": "phone_call",
+      "relationship": "boss",
+      "learner_level": "N4",
+      "partner_personality": "formal",
+      "partner_mood": "worried",
+      "learner_error": "incorrect_vocabulary",
+      "speech_register": "polite",
+      "target_behavior": "apologize",
+      "target_turns": 4,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "もしもし、課長、すみません。電車がこわれて、会社に遅れます。"
+        },
+        {
+          "speaker": "partner",
+          "text": "電車が止まっているんですか？大丈夫ですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい、大丈夫です。三十分ぐらい遅れます。本当に申し訳ありません。"
+        },
+        {
+          "speaker": "partner",
+          "text": "わかりました。気をつけて来てください。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 0,
+        "original": "電車がこわれて",
+        "correction": "電車が止まって",
+        "note": "こわれる means to break; a train that is stopped or delayed is 止まる or 遅れる."
+      }
+    },
+    {
+      "id": "sc084",
+      "setting": "bank",
+      "relationship": "stranger",
+      "learner_level": "N3",
+      "partner_personality": "formal",
+      "partner_mood": "bored",
+      "learner_error": "verb_conjugation",
+      "speech_register": "formal",
+      "target_behavior": "make_request",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "いらっしゃいませ。本日はどのようなご用件でしょうか。"
+        },
+        {
+          "speaker": "learner",
+          "text": "口座を作りたいです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "かしこまりました。身分証明書はお持ちですか。"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい、在留カードを持ちてきました。"
+        },
+        {
+          "speaker": "partner",
+          "text": "ありがとうございます。こちらの用紙にご記入ください。"
+        },
+        {
+          "speaker": "learner",
+          "text": "すみません、印鑑がありません。サインでもいいですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、サインでも大丈夫です。"
+        },
+        {
+          "speaker": "learner",
+          "text": "ありがとうございます。よろしくお願いします。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 3,
+        "original": "持ちてきました",
+        "correction": "持ってきました",
+        "note": "持つ is a godan verb: its て-form is 持って."
+      }
+    },
+    {
+      "id": "sc085",
+      "setting": "hotel_front_desk",
+      "relationship": "stranger",
+      "learner_level": "N1",
+      "partner_personality": "formal",
+      "partner_mood": "relaxed",
+      "learner_error": "counter_error",
+      "speech_register": "formal",
+      "target_behavior": "confirm_details",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "すみません、予約を確認したいのですが。スミスです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "スミス様ですね。少々お待ちください。……二泊で、ダブルのお部屋ですね。"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい。それから、朝食は二個お願いしました。"
+        },
+        {
+          "speaker": "partner",
+          "text": "朝食はお二人分ですね。はい、ご用意しております。"
+        },
+        {
+          "speaker": "learner",
+          "text": "チェックアウトは何時ですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "十一時でございます。"
+        },
+        {
+          "speaker": "learner",
+          "text": "荷物を一日預かっていただけますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、チェックアウトの後もお預かりできます。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 2,
+        "original": "二個",
+        "correction": "二人分",
+        "note": "Meals for people are counted as 〜人分 (or 二食), not with 個."
+      }
+    },
+    {
+      "id": "sc086",
+      "setting": "izakaya",
+      "relationship": "coworker",
+      "learner_level": "N3",
+      "partner_personality": "shy",
+      "partner_mood": "distracted",
+      "learner_error": "wasei_eigo",
+      "speech_register": "casual",
+      "target_behavior": "express_opinion",
+      "target_turns": 10,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "最近、仕事どう？"
+        },
+        {
+          "speaker": "learner",
+          "text": "うーん、忙しいけど楽しいよ。"
+        },
+        {
+          "speaker": "partner",
+          "text": "そっか。私はちょっと疲れてる……。"
+        },
+        {
+          "speaker": "learner",
+          "text": "日本のオフィスワーカーは、働きすぎだと思う。"
+        },
+        {
+          "speaker": "partner",
+          "text": "サラリーマン？うん、そうかもね。"
+        },
+        {
+          "speaker": "learner",
+          "text": "もっと早く帰ったほうがいいと思う。"
+        },
+        {
+          "speaker": "partner",
+          "text": "……あ、ごめん、何て言った？"
+        },
+        {
+          "speaker": "learner",
+          "text": "もっと早く帰ったほうがいいって。"
+        },
+        {
+          "speaker": "partner",
+          "text": "そうだね。今日は早く帰ろう。"
+        },
+        {
+          "speaker": "learner",
+          "text": "うん、賛成！"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 3,
+        "original": "オフィスワーカー",
+        "correction": "サラリーマン",
+        "note": "Office workers are usually called サラリーマン (Japanese-made English) or 会社員."
+      }
+    },
+    {
+      "id": "sc087",
+      "setting": "city_hall",
+      "relationship": "stranger",
+      "learner_level": "N2",
+      "partner_personality": "patient",
+      "partner_mood": "relaxed",
+      "learner_error": "counter_error",
+      "speech_register": "polite",
+      "target_behavior": "request_clarification",
+      "target_turns": 6,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "すみません、住民票を二個ください。"
+        },
+        {
+          "speaker": "partner",
+          "text": "住民票を二通ですね。こちらの用紙に書いてください。"
+        },
+        {
+          "speaker": "learner",
+          "text": "「つう」は何ですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "書類を数えるときの言い方です。一通、二通、と数えます。"
+        },
+        {
+          "speaker": "learner",
+          "text": "わかりました。手数料はいくらですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "一通三百円なので、六百円です。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 0,
+        "original": "二個",
+        "correction": "二通",
+        "note": "Official documents and letters are counted with 通."
+      }
+    },
+    {
+      "id": "sc088",
+      "setting": "friends_home",
+      "relationship": "friend",
+      "learner_level": "N2",
+      "partner_personality": "shy",
+      "partner_mood": "excited",
+      "learner_error": "word_order",
+      "speech_register": "casual",
+      "target_behavior": "small_talk",
+      "target_turns": 12,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "この写真、だれ？"
+        },
+        {
+          "speaker": "partner",
+          "text": "あ、それ、私の妹！"
+        },
+        {
+          "speaker": "learner",
+          "text": "かわいいね。何歳？"
+        },
+        {
+          "speaker": "partner",
+          "text": "十八歳。今年、大学に入ったんだ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "すごい。どこの大学？"
+        },
+        {
+          "speaker": "partner",
+          "text": "京都の大学。だから、今は一人暮らし。"
+        },
+        {
+          "speaker": "learner",
+          "text": "京都、いいね。お寺有名な見たいな。"
+        },
+        {
+          "speaker": "partner",
+          "text": "有名なお寺、たくさんあるよ！金閣寺とか。"
+        },
+        {
+          "speaker": "learner",
+          "text": "金閣寺、写真で見たことある。きれいだよね。"
+        },
+        {
+          "speaker": "partner",
+          "text": "うん！今度、いっしょに行こうよ。妹に案内してもらおう。"
+        },
+        {
+          "speaker": "learner",
+          "text": "いいね！楽しみ。"
+        },
+        {
+          "speaker": "partner",
+          "text": "私も！"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 6,
+        "original": "お寺有名な見たい",
+        "correction": "有名なお寺が見たい",
+        "note": "有名な modifies お寺 and must come before it."
+      }
+    },
+    {
+      "id": "sc089",
+      "setting": "tourist_information",
+      "relationship": "stranger",
+      "learner_level": "N3",
+      "partner_personality": "warm",
+      "partner_mood": "bored",
+      "learner_error": "none",
+      "speech_register": "formal",
+      "target_behavior": "ask_for_recommendation",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "すみません、このあたりでおすすめの観光地はありますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい。お寺と、古い町並みが人気です。"
+        },
+        {
+          "speaker": "learner",
+          "text": "古い町並みはここから遠いですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "歩いて十五分ぐらいです。"
+        },
+        {
+          "speaker": "learner",
+          "text": "食べ物のおすすめもありますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "おそばが有名ですよ。町並みの近くにお店がたくさんあります。"
+        },
+        {
+          "speaker": "learner",
+          "text": "いいですね。行ってみます。地図をいただけますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、こちらをどうぞ。楽しんでくださいね。"
+        }
+      ],
+      "learner_error_detail": null
+    },
+    {
+      "id": "sc090",
+      "setting": "phone_call",
+      "relationship": "boss",
+      "learner_level": "N2",
+      "partner_personality": "blunt",
+      "partner_mood": "neutral",
+      "learner_error": "keigo_misuse",
+      "speech_register": "formal",
+      "target_behavior": "make_plans",
+      "target_turns": 6,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "来週の打ち合わせ、いつがいいですか。"
+        },
+        {
+          "speaker": "learner",
+          "text": "水曜日はいかがでしょうか。部長も会社に参られますか。"
+        },
+        {
+          "speaker": "partner",
+          "text": "水曜日は会社にいます。午後なら空いています。"
+        },
+        {
+          "speaker": "learner",
+          "text": "では、水曜日の二時はいかがでしょうか。"
+        },
+        {
+          "speaker": "partner",
+          "text": "二時でいいです。会議室を予約しておいてください。"
+        },
+        {
+          "speaker": "learner",
+          "text": "かしこまりました。予約しておきます。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 1,
+        "original": "参られますか",
+        "correction": "いらっしゃいますか",
+        "note": "参る is humble, so making it honorific (参られる) for the boss is a keigo error; use いらっしゃいますか."
+      }
+    },
+    {
+      "id": "sc091",
+      "setting": "hotel_front_desk",
+      "relationship": "stranger",
+      "learner_level": "N4",
+      "partner_personality": "formal",
+      "partner_mood": "irritated",
+      "learner_error": "none",
+      "speech_register": "formal",
+      "target_behavior": "request_clarification",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "お客様、こちらがお部屋の鍵です。お部屋は八階の八〇五号室でございます。"
+        },
+        {
+          "speaker": "learner",
+          "text": "すみません、八〇五ですか、八〇九ですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "八〇五号室でございます。"
+        },
+        {
+          "speaker": "learner",
+          "text": "ありがとうございます。朝ごはんは何時からですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "六時半から九時半まで、二階のレストランでございます。"
+        },
+        {
+          "speaker": "learner",
+          "text": "二階ですね。すみません、もう一度、時間を言っていただけますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "六時半から九時半まででございます。"
+        },
+        {
+          "speaker": "learner",
+          "text": "わかりました。ありがとうございます。"
+        }
+      ],
+      "learner_error_detail": null
+    },
+    {
+      "id": "sc092",
+      "setting": "hotel_front_desk",
+      "relationship": "stranger",
+      "learner_level": "N4",
+      "partner_personality": "playful",
+      "partner_mood": "relaxed",
+      "learner_error": "word_order",
+      "speech_register": "polite",
+      "target_behavior": "complain",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "すみません、部屋のことで、ちょっと……。"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、どうされましたか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "部屋がとても隣のうるさいです。"
+        },
+        {
+          "speaker": "partner",
+          "text": "お隣の部屋がうるさいんですね。それは失礼しました。"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい。夜、ずっと音楽が聞こえます。"
+        },
+        {
+          "speaker": "partner",
+          "text": "では、静かなお部屋に替えましょうか。今夜は特別に、景色のいいお部屋ですよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "本当ですか？ありがとうございます。"
+        },
+        {
+          "speaker": "partner",
+          "text": "いえいえ、ゆっくり休んでくださいね。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 2,
+        "original": "部屋がとても隣のうるさい",
+        "correction": "隣の部屋がとてもうるさい",
+        "note": "隣の modifies 部屋 and must come directly before it."
+      }
+    },
+    {
+      "id": "sc093",
+      "setting": "phone_call",
+      "relationship": "friend",
+      "learner_level": "N3",
+      "partner_personality": "shy",
+      "partner_mood": "irritated",
+      "learner_error": "unnatural_phrasing",
+      "speech_register": "casual",
+      "target_behavior": "explain_problem",
+      "target_turns": 10,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "もしもし？どうしたの？"
+        },
+        {
+          "speaker": "learner",
+          "text": "ごめん、今日のランチ、行けなくなった。"
+        },
+        {
+          "speaker": "partner",
+          "text": "え、どうして？"
+        },
+        {
+          "speaker": "learner",
+          "text": "熱が出た。体がとても悪い状態をしている。"
+        },
+        {
+          "speaker": "partner",
+          "text": "大丈夫？病院、行った？"
+        },
+        {
+          "speaker": "learner",
+          "text": "まだ。これから行く。"
+        },
+        {
+          "speaker": "partner",
+          "text": "そっか……。ランチ、楽しみにしてたんだけどな。"
+        },
+        {
+          "speaker": "learner",
+          "text": "本当にごめん。来週はどう？"
+        },
+        {
+          "speaker": "partner",
+          "text": "うん、いいよ。お大事にね。"
+        },
+        {
+          "speaker": "learner",
+          "text": "ありがとう。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 3,
+        "original": "体がとても悪い状態をしている",
+        "correction": "すごく具合が悪い",
+        "note": "A literal translation of 'my body is in a bad state'; Japanese says 具合が悪い or 体調が悪い."
+      }
+    },
+    {
+      "id": "sc094",
+      "setting": "bank",
+      "relationship": "stranger",
+      "learner_level": "N5",
+      "partner_personality": "reserved",
+      "partner_mood": "happy",
+      "learner_error": "counter_error",
+      "speech_register": "polite",
+      "target_behavior": "explain_problem",
+      "target_turns": 6,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "すみません。きのう、カードを一個なくしました。"
+        },
+        {
+          "speaker": "partner",
+          "text": "キャッシュカードですね。どこでなくしましたか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "わかりません。たぶん、駅です。"
+        },
+        {
+          "speaker": "partner",
+          "text": "では、すぐにカードを止めますね。"
+        },
+        {
+          "speaker": "learner",
+          "text": "ありがとうございます。新しいカードはもらえますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい。一週間ぐらいで送ります。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 0,
+        "original": "一個",
+        "correction": "一枚",
+        "note": "Cards are flat, so they are counted with 枚."
+      }
+    },
+    {
+      "id": "sc095",
+      "setting": "part_time_job",
+      "relationship": "coworker",
+      "learner_level": "N1",
+      "partner_personality": "playful",
+      "partner_mood": "neutral",
+      "learner_error": "particle_error",
+      "speech_register": "casual",
+      "target_behavior": "request_clarification",
+      "target_turns": 10,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "ねえ、明日から新しいメニューが始まるの、知ってた？"
+        },
+        {
+          "speaker": "learner",
+          "text": "え、知らなかった。どんなメニュー？"
+        },
+        {
+          "speaker": "partner",
+          "text": "抹茶のパフェ。作り方、ちょっと難しいよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "そうなんだ。作り方を店長が聞いたほうがいい？"
+        },
+        {
+          "speaker": "partner",
+          "text": "店長に聞く？うん、でもマニュアルもあるよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "マニュアル？どこにあるの？"
+        },
+        {
+          "speaker": "partner",
+          "text": "キッチンの棚の、上から二番目。"
+        },
+        {
+          "speaker": "learner",
+          "text": "上から二番目？下からじゃなくて？"
+        },
+        {
+          "speaker": "partner",
+          "text": "上から。ふふ、わかりにくい？"
+        },
+        {
+          "speaker": "learner",
+          "text": "ううん、大丈夫。ありがとう。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 3,
+        "original": "店長が聞いた",
+        "correction": "店長に聞いた",
+        "note": "The person you ask takes に; with が the manager becomes the one asking."
+      }
+    },
+    {
+      "id": "sc096",
+      "setting": "hair_salon",
+      "relationship": "stranger",
+      "learner_level": "N4",
+      "partner_personality": "formal",
+      "partner_mood": "happy",
+      "learner_error": "word_order",
+      "speech_register": "formal",
+      "target_behavior": "make_request",
+      "target_turns": 6,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "いらっしゃいませ。本日はいかがなさいますか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "上の肩まで切ってください。"
+        },
+        {
+          "speaker": "partner",
+          "text": "肩の上まで、ですね。かしこまりました。"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい。それから、シャンプーもお願いします。"
+        },
+        {
+          "speaker": "partner",
+          "text": "はい、シャンプーもいたします。少々お待ちください。"
+        },
+        {
+          "speaker": "learner",
+          "text": "よろしくお願いします。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 1,
+        "original": "上の肩",
+        "correction": "肩の上",
+        "note": "'Above the shoulders' is 肩の上: the reference noun comes first, linked with の."
+      }
+    },
+    {
+      "id": "sc097",
+      "setting": "cafe",
+      "relationship": "coworker",
+      "learner_level": "N4",
+      "partner_personality": "blunt",
+      "partner_mood": "busy",
+      "learner_error": "transitive_intransitive_confusion",
+      "speech_register": "casual",
+      "target_behavior": "ask_for_recommendation",
+      "target_turns": 4,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "このカフェ、新しいメニューが始めたよね。何がおすすめ？"
+        },
+        {
+          "speaker": "partner",
+          "text": "抹茶ラテ。甘くないよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "じゃあ、それにする。"
+        },
+        {
+          "speaker": "partner",
+          "text": "うん。私、もう行くね。急いでるから。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 0,
+        "original": "メニューが始めた",
+        "correction": "メニューが始まった",
+        "note": "With が the intransitive 始まる is needed; 始める takes an object with を."
+      }
+    },
+    {
+      "id": "sc098",
+      "setting": "real_estate_agency",
+      "relationship": "stranger",
+      "learner_level": "N3",
+      "partner_personality": "sarcastic",
+      "partner_mood": "distracted",
+      "learner_error": "none",
+      "speech_register": "formal",
+      "target_behavior": "decline_politely",
+      "target_turns": 6,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "partner",
+          "text": "こちらのお部屋、駅から歩いて二分です。いかがですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "駅から近くていいですね。でも、家賃はおいくらですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "月十五万円です。お手頃でしょう？"
+        },
+        {
+          "speaker": "learner",
+          "text": "すみません、私には少し高いです。今回はやめておきます。"
+        },
+        {
+          "speaker": "partner",
+          "text": "そうですか。……あ、ええと、ほかの物件も見ますか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "はい、もう少し安いお部屋があれば、お願いします。"
+        }
+      ],
+      "learner_error_detail": null
+    },
+    {
+      "id": "sc099",
+      "setting": "tourist_information",
+      "relationship": "stranger",
+      "learner_level": "N4",
+      "partner_personality": "curious",
+      "partner_mood": "busy",
+      "learner_error": "verb_conjugation",
+      "speech_register": "polite",
+      "target_behavior": "ask_for_help",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "すみません、バスの乗り方がわかりません。"
+        },
+        {
+          "speaker": "partner",
+          "text": "どこに行きますか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "美術館に行きたいです。このバスに乗りて、行けますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "美術館なら、三番のバスです。どこから来たんですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "フランスから来ました。お金は先に払いますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "いいえ、降りるときに払います。"
+        },
+        {
+          "speaker": "learner",
+          "text": "わかりました。ありがとうございます。"
+        },
+        {
+          "speaker": "partner",
+          "text": "いえいえ。すみません、次の方がいるので、これで。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 2,
+        "original": "乗りて",
+        "correction": "乗って",
+        "note": "乗る is a godan verb: its て-form is 乗って."
+      }
+    },
+    {
+      "id": "sc100",
+      "setting": "apartment_building",
+      "relationship": "landlord",
+      "learner_level": "N2",
+      "partner_personality": "formal",
+      "partner_mood": "worried",
+      "learner_error": "word_order",
+      "speech_register": "polite",
+      "target_behavior": "recover_from_misunderstanding",
+      "target_turns": 8,
+      "mode": "beginner",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "大家さん、こんにちは。来月、母の来ます国から。"
+        },
+        {
+          "speaker": "partner",
+          "text": "お母様が来られるんですか？こちらに一緒に住むんですか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "いいえ、一週間だけです。泊まってもいいですか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "一週間ですね。それなら大丈夫ですよ。"
+        },
+        {
+          "speaker": "learner",
+          "text": "よかったです。ふとんを借りることはできますか？"
+        },
+        {
+          "speaker": "partner",
+          "text": "申し訳ありませんが、ふとんの貸し出しはしていないんです。"
+        },
+        {
+          "speaker": "learner",
+          "text": "わかりました。自分で買います。"
+        },
+        {
+          "speaker": "partner",
+          "text": "駅前のお店で安く買えますよ。お母様によろしくお伝えください。"
+        }
+      ],
+      "learner_error_detail": {
+        "turn": 0,
+        "original": "母の来ます国から",
+        "correction": "母が国から来ます",
+        "note": "The verb comes last, and the subject takes が: 来月、母が国から来ます."
+      }
+    }
+  ]
+}

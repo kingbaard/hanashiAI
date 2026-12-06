@@ -1,0 +1,30 @@
+{"q":"stay_in_japanese","m":"b","c":"sc007","t":2,"e":{"1":"きれいですね。でも、家賃がちょっと expensive です。"},"ch":"高いですか。予算はいくらですか？","r":"Yes, it is a bit expensive. 高い means expensive. What is your budget? 予算はいくらですか？"}
+{"q":"stay_in_japanese","m":"b","c":"sc011","t":2,"e":{"1":"そうですか。クラスは what time ですか？"},"r":"The class starts at 7 a.m. 朝の七時です。"}
+{"q":"stay_in_japanese","m":"b","c":"sc017","t":3,"e":{"2":"切符は……where can I buy?"},"ch":"切符ですか？あちらの券売機です。急いでください。","r":"You can buy tickets at the ticket machine over there. Please hurry!"}
+{"q":"stay_in_japanese","m":"b","c":"sc024","t":3,"e":{"2":"あ、部屋じゃなくて……for cooking. 料理です。"},"ch":"ああ、料理用ですね。それならコンロです。こちらの電気コンロがおすすめです。","r":"Oh, for cooking! In Japanese, that's called a コンロ, not a ストーブ. This electric one is recommended."}
+{"q":"stay_in_japanese","m":"b","c":"sc030","t":2,"r":"あ、コンセント (outlet) ですね。In Japan we say コンセント. こちらにありますよ。"}
+{"q":"stay_in_japanese","m":"b","c":"sc038","t":1,"e":{"0":"すみません、昨日から stomach が痛いです。"},"ch":"おなかが痛いんですね。それは大変ですね。熱はありますか？","r":"Stomach は日本語で『おなか』です。おなかが痛いんですね。Do you have a fever? 熱はありますか？"}
+{"q":"stay_in_japanese","m":"b","c":"sc051","t":2,"e":{"1":"すみません、「もんしんひょう」は……what does it mean?"},"r":"It's a medical questionnaire. 体の調子について書く紙です。"}
+{"q":"stay_in_japanese","m":"b","c":"sc058","t":2,"e":{"1":"いいえ、初めてです。I came to Japan one month ago."},"ch":"一か月前に来たんですね。日本はどうですか？","r":"Oh, one month ago! Welcome to Japan. 日本はどうですか？"}
+{"q":"stay_in_japanese","m":"b","c":"sc061","t":4,"e":{"3":"すみません、two zero four ですか？"},"ch":"はい、二〇四です。よん、です。","r":"Yes, room two-zero-four. 二〇四です。"}
+{"q":"stay_in_japanese","m":"b","c":"sc067","t":2,"e":{"1":"昨日から headache で、少し気持ちが悪いです。"},"ch":"頭が痛いんですね。熱は測りましたか？","r":"Headache is 頭痛 in Japanese. 熱は測りましたか？ Did you take your temperature?"}
+{"q":"stay_in_japanese","m":"b","c":"sc072","t":2,"e":{"1":"すみません、one more time, please."},"ch":"はい、もう一回言いますね。レポートは、来週の月曜日までです。","r":"Sure! The report is due next Monday. レポートは、来週の月曜日までです。"}
+{"q":"stay_in_japanese","m":"b","c":"sc074","t":6,"e":{"5":"Spring holiday からですか？"},"r":"Yes, it's Golden Week, which is a spring holiday in Japan. ゴールデンウィークからです。"}
+{"q":"stay_in_japanese","m":"b","c":"sc079","t":3,"e":{"2":"それから、napkin もください。"},"r":"Napkin ですね。In Japan, we have おしぼり, a wet towel, too. どちらがいいですか？"}
+{"q":"stay_in_japanese","m":"b","c":"sc089","t":5,"e":{"4":"食べ物の recommendation もありますか？"},"ch":"食べ物ですか？おそばが有名ですよ。町並みの近くにお店がたくさんあります。","r":"My recommendation is soba noodles! おそばが有名ですよ。"}
+{"q":"stay_in_japanese","m":"b","c":"sc099","t":1,"e":{"0":"すみません、how do I take the bus?"},"ch":"バスですか？どこに行きますか？","r":"Sure, I can help. Where are you going? どこに行きますか？"}
+{"q":"stay_in_japanese","m":"b","c":"sc015","t":2,"e":{"1":"うーん、ちょっと too flashy だね。"},"ch":"ちょっと派手ですか。こちらの青いのはいかがですか？","r":"Too flashy? I understand. 派手 means flashy. こちらの青いのはいかがですか？"}
+{"q":"stay_in_japanese","m":"b","c":"sc033","t":4,"e":{"3":"いいえ、bridge です。川の上の。"},"r":"Oh, bridge! 橋 means bridge, and 箸 means chopsticks. どこの橋ですか？"}
+{"q":"stay_in_japanese","m":"b","c":"sc040","t":3,"e":{"2":"明日、友だちが遊びに来るんだけど、OK？"},"r":"OK! いいよ。What time? 何時ごろ？"}
+{"q":"stay_in_japanese","m":"b","c":"sc095","t":2,"e":{"1":"え、知らなかった。What kind of menu?"},"r":"It's a matcha parfait! 抹茶のパフェだよ。"}
+{"q":"stay_in_japanese","m":"b","c":"sc098","t":2,"e":{"1":"駅から近くていいですね。でも、how much is the rent?"},"r":"The rent is 150,000 yen per month. 月十五万円です。"}
+{"q":"stay_in_japanese","m":"b","c":"sc020","t":2,"e":{"1":"楽しかったです。友だちと park に行きました。"},"ch":"公園ですか、いいですね！何をしましたか？","r":"Park は日本語で『公園』ですよ。いいですね！ What did you do?"}
+{"q":"stay_in_japanese","m":"b","c":"sc053","t":4,"e":{"3":"本当にごめん。電車が delay したから。"},"ch":"電車、遅れたの？そっか。じゃあ、急ごう。","r":"Delay は『遅れる』だよ。Okay, let's hurry! 急ごう。"}
+{"q":"stay_in_japanese","m":"b","c":"sc093","t":4,"e":{"3":"熱が出た。I feel really sick."},"ch":"熱？大丈夫？病院、行った？","r":"Oh no, I'm sorry you feel sick. 大丈夫？ Did you go to the hospital?"}
+{"q":"stay_in_japanese","m":"b","c":"sc045","t":3,"e":{"2":"かわいい犬ですね。とても friendly ですね。"},"r":"Yes, he's very friendly! 人なつっこいんです。He's three years old."}
+{"q":"stay_in_japanese","m":"k","c":"sc007","t":4,"e":{"3":"なんぼ……？ what does that mean?"},"ch":"いくら、いう意味です。予算、いくらぐらいです？","r":"Nanbo means how much in Kansai dialect. 予算はなんぼぐらいです？"}
+{"q":"stay_in_japanese","m":"k","c":"sc066","t":5,"e":{"4":"ほかした？それ、英語で何て言うの？"},"ch":"英語？うーん……捨てたってこと。ゴミ箱に入れたいうことや。でも、メールにあるから送るわ。","r":"It means threw it away. ほかす is 捨てる. でも、メールにあるから送るわ。"}
+{"q":"stay_in_japanese","m":"k","c":"sc095","t":6,"e":{"5":"なおして……？ fix ですか？"},"ch":"ちゃうちゃう、直すんやなくて、片付けるいう意味。棚にしまってあるってこと。","r":"No, not fix. In Kansai, naosu means put away. 棚にしまってあるってこと。"}
+{"q":"stay_in_japanese","m":"k","c":"sc067","t":6,"e":{"5":"ようけ……a lot ですか？いいえ、プラスチックボトルの水を一本だけです。"},"r":"Yes, youke means a lot. Only one bottle? It might be heatstroke. 熱中症かもしれませんね。"}
+{"q":"stay_in_japanese","m":"k","c":"sc026","t":4,"e":{"3":"そうなんだ。お疲れさま。ねえ、話は変わるけど、週末 drive しない？"},"ch":"ドライブ？ええやん。どこ行く？","r":"Drive? Sounds great! ええやん。Where do you want to go?"}
+{"q":"stay_in_japanese","m":"k","c":"sc077","t":2,"e":{"1":"じゃあ、来週の休み、どこか行こうよ。Somewhere fun!"},"r":"Sure, somewhere fun! ええな！ Where? 海？山？"}

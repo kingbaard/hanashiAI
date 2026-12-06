@@ -1,0 +1,27 @@
+# Local development overrides: plain HTTP on localhost; ASR/analysis/TTS/dictionary are
+# fake (mock) adapters for analysis and the dictionary. Conversation, ASR and TTS come from
+# .env: local Ollama, Whisper server and VOICEVOX on the host (ADR 003, ADR 004).
+#   docker compose -f compose.yaml -f compose.dev.yaml up --build
+#   open http://localhost:8080
+services:
+  api:
+    environment: &dev
+      APP_ENV: development
+      ANALYSIS_PROVIDER: fake
+      DICTIONARY_PROVIDER: fake
+  worker:
+    environment: *dev
+  migrate:
+    environment: *dev
+  caddy:
+    environment:
+      SITE_ADDRESS: http://localhost
+    ports: !override
+      - "127.0.0.1:${HTTP_PORT:-8080}:80"
+  postgres:
+    # Loopback-only, so host-side tools/tests can reach the dev database.
+    # Never publish Postgres in production.
+    # The base `db` network is internal (cannot publish ports), so also join `app`.
+    networks: [db, app]
+    ports:
+      - "127.0.0.1:${POSTGRES_DEV_PORT:-5432}:5432"

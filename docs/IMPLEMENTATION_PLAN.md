@@ -1,0 +1,317 @@
+# hanashiAI — Agent Implementation Plan
+
+**Version:** 0.1 | **Date:** 2026-11-23  
+**Amended by:** [ADR 002](adr/002-defer-authentication-for-mvp-demo.md): no authentication in the MVP demo (single demo user).  
+**Source of truth:** `PRODUCT_REQUIREMENTS.md` v0.4. **Design baseline:** `TECHNICAL_DESIGN.md`. **API contract:** `API_SPECIFICATION.yaml`.
+
+This plan is structured so a coding agent can complete, validate, and commit **one milestone at a time**, without trying to implement the entire application in one run. Implement P0 before P1. An incomplete milestone must not be reported as complete.
+
+## Working agreement for each milestone
+
+1. Read `AGENTS.md`, the relevant PRD requirement IDs and the matching TDD sections.
+2. State the smallest vertical slice and tests that demonstrate success; identify assumptions requiring decisions.
+3. Implement migrations, backend, client and tests together where the slice requires them. Use fake providers in CI; paid network API tests are opt-in.
+4. Run formatter, static checks, unit/integration tests and relevant E2E scenarios. If a command cannot run, record why; never fabricate a passing result.
+5. Update API specification and design docs if a deliberate contract/architecture change was made; make an ADR for consequential changes.
+6. Report files changed, tests actually run, risks/known failures, and the single most useful next step. Preserve work in meaningful git commits.
+
+## Definition of done (applies to every milestone)
+
+- Implementation meets listed exit tests; error paths are tested, not just the happy path.
+- Type checking and linting pass for modified code; migrations apply from a clean database.
+- No credentials in git/browser bundle/log output. (Cross-user access tests return with authentication; ADR 002.)
+- Data contracts match FastAPI-generated OpenAPI and `API_SPECIFICATION.yaml`.
+- Japanese text, Unicode code-point spans, and accessibility are tested where relevant.
+- No unrequested P1/P2 features have been added as prerequisites.
+
+## Dependency and priority map
+
+```text
+M0 Repo/bootstrap
+  └─ M1 Demo user + sessions + persistence
+      ├─ M2 Text conversation vertical slice
+      │   └─ M3 Voice + ASR/TTS
+      ├─ M4 Transcript revisions + job correctness
+      │   └─ M6 Reply analyzer + confidence/loanwords
+      └─ M5 Dictionary + tokenization
+          └─ M6 Reply analyzer + confidence/loanwords
+M3 + M4 + M6 ── M7 Desktop four-tab experience
+M6 + M7 ────── M8 Session aggregate + history/export/delete
+M0–M8 ──────── M9 Release hardening + live provider comparison
+P1 after release: disputes, saved vocabulary, streaming, targeted practice.
+```
+
+The sequence below is optimized for testability, not strict prerequisites: M4 can begin before M3 is finished if needed.
+
+---
+
+## M0 — Repository, local deployment, and contract scaffolding
+
+**PRD trace:** FR-110, FR-111, FR-115; §8.1–8.4; NFR-10.  
+**Deliver:** monorepo structure, `compose.yaml`, backend and frontend minimal apps, `.env.example`, Pydantic settings, Postgres, Alembic, Caddy local setup, test harness, formatting/typing scripts, and basic provider protocols.
+
+**Tasks**
+- Create `frontend/` Next.js TypeScript app, `backend/` FastAPI app and worker entrypoint.
+- Define Docker health checks and persistent Postgres, dictionary and audio mounts; do not expose Postgres to internet.
+- Provide a local-development Compose profile and documented production TLS/secret requirements.
+- Generate OpenAPI at runtime and add a contract-drift test against checked-in spec.
+- Implement fake ASR, conversation, analysis, TTS and dictionary adapters from deterministic fixtures.
+- Pin dependencies and add CI commands for Python and TypeScript formatting, linting and test execution.
+
+**Exit tests**
+- Fresh checkout can start all containers with documented commands using mock providers; backend `/health/live` and `/health/ready` and frontend load.
+- `alembic upgrade head` works on an empty Postgres volume.
+- No vendor SDK or provider key exists in the browser bundle; mock provider tests pass.
+
+**Not yet:** implementing any real Japanese analysis, user profile, or recording.
+
+## M1 — Demo user, profile, sessions
+
+**Status:** implemented 2026-12-02 (see README for verification scope).
+
+**PRD trace:** FR-002–004 (FR-001 deferred by ADR 002).  
+**Deliver:** seeded single demo user; profile preferences; create/list/detail/pause/resume/end sessions; `Origin` check on mutations; owner-scoped repositories and base user/profile/session/turn migration.
+
+**Tasks**
+- Migration creating `users` (nullable `oidc_issuer`/`oidc_subject`, `is_demo`), `profiles`, `sessions`, `turns`; seed exactly one demo user + profile.
+- One `get_current_user()` dependency returning the demo user. Every repository method still takes the owner explicitly (keeps the future auth change local).
+- Reject mutating `/api/v1` requests whose `Origin` is not in `ALLOWED_ORIGINS` (403).
+- Add session state machine `active` → `paused` → `ended` (and deletion state), scenario/register validation and chronological turn numbers.
+- Implement `GET /api/v1/me`, `PATCH /api/v1/me/preferences`, `GET /api/v1/sessions`, `POST /api/v1/sessions`, `GET /api/v1/sessions/{id}`, and session lifecycle actions; add them to `API_SPECIFICATION.yaml` and regenerate frontend types.
+- Frontend: scenario/register/level selection, session list, start/pause/resume/end.
+
+**Exit tests**
+- Open app, select register/scenario, start/pause/resume/end session; preferences persist after reload.
+- Invalid state transitions (e.g. resuming an ended session) are rejected; unknown session IDs return 404.
+- A mutating request with a foreign `Origin` is rejected.
+
+**Deferred (ADR 002):** OIDC login/logout, session cookies, CSRF tokens, two-identity cross-user tests (AT-09). See ADR 002 for re-enabling.
+
+## M2 — Hosted text conversation vertical slice
+
+**Status:** implemented 2026-12-02 with a **local** conversation model (ADR 003). Notes: typed turns are enabled for the demo (`ENABLE_TEXT_TURNS`); one exchange at a time per session; the `analyze_reply` job runs the configured analyzer and records telemetry but does **not** persist results yet (placeholder until M4/M6).
+
+**PRD trace:** FR-013–014, FR-110–113, FR-115–116, AT-14.  
+**Deliver:** text turn pipeline using a fast hosted `ConversationModel` adapter; configurable role-based model settings; immutable AI turn text; session context composition; usage events; integration tests.
+
+**Tasks**
+- Implement `ConversationModel` and provider SDK wrapper with timeout, rate-limit classification, safe retry rules and usage capture.
+- Add a `/turns` text-submission mode used internally/in development; P1 public text-only UI can remain deferred.
+- Add immutable turn ordering and a bounded conversation context builder (scenario/register/level/history).
+- Write job queue implementation and reserve a voice/conversation lane separate from analysis; handle idempotency keys.
+- Add model-config override in test environment to prove conversation model is independent from analysis model.
+
+**Exit tests**
+- Multi-turn Japanese conversation follows configured scenario, persists turn ordering, and survives reload.
+- Identical `client_turn_id`/idempotency replay does not duplicate turns; mismatched retry payload is rejected.
+- Analysis adapter unavailable does not prevent text reply.
+
+## M3 — Desktop audio: record → ASR → LLM → TTS → replay
+
+**Status:** implemented 2026-12-02 with **local** ASR (faster-whisper, kotoba-whisper-v2.0) and TTS (VOICEVOX), [ADR 004](adr/004-local-asr-tts-for-mvp-demo.md); decision-gate benchmark recorded there (synthetic speech only). Voice turns upload to `POST /sessions/{id}/turns/voice` (separate from typed `/turns`). Pipeline: `transcribe_turn` → `conversation_reply` → `synthesize_reply` jobs; safe retry per stage via `POST /turns/{id}/retry`. Verified in headless Chromium and Firefox (Playwright, fake microphone); Edge and real microphones not verified.
+
+**PRD trace:** FR-010–014, FR-017–018, FR-112–113, AT-08, AT-12–13, AT-19.  
+**Deliver:** microphone UI, safe upload, normalized provider audio, hosted Japanese ASR/TTS adapters, polling turn progress and persisted audio playback.
+
+**Tasks**
+- Build `AudioRecorder` with permission, selected mic/default, capture/stop/submit, MIME detection, keyboard shortcuts, progress and errors.
+- Validate allowed MIME, size and duration; store audio using `AudioStore` with random private keys and same-origin replay through the API (no public storage URLs).
+- Implement `POST /sessions/{id}/turns` multipart and `GET /turns/{id}/events`; `GET /turns/{id}/audio` and AI audio if available.
+- Save raw ASR and provisional transcript revision; fast conversation LLM produces AI text and hosted TTS generates corresponding audio.
+- Use per-stage timeouts/retries; allow TTS-only retry if text already succeeded; do not duplicate AI turns.
+- Instrument queue wait and time to first playable response (initially full utterance TTS).
+
+**Exit tests**
+- In current stable desktop Chrome/Firefox/Edge, 1280×720 and 1440×900: record, submit, hear AI, replay user and AI audio, and recover denied mic permissions.
+- 30-second fake analysis outage does not prevent ASR→LLM→TTS turn completion.
+- A failed provider yields meaningful UI state and a safe retry; no long-lived keys reach client.
+
+**Decision gate:** benchmark providers for Japanese speech quality, latency and estimated cost; do not assume marketing TPS equals end-to-end performance.
+
+## M3.5 — Live conversation (ADR 005)
+
+**PRD trace:** FR-010, FR-014, FR-017, FR-101, FR-117, FR-119 (P0 for the demo per ADR 005); FR-121 (P1, slice 3).
+**Deliver:** a conversation that feels live: hands-free turn-taking, then streamed spoken replies.
+
+**Status:** slices 1 (hands-free turns), 2 (streaming replies) and 3 (barge-in) implemented 2026-12-04; slice 4 (prompt `conversation-4`, thinking cue) implemented 2026-12-05; results in ADR 005. Barge-in against real echo is untested; slice 4's prompt change is not yet measured against the live model.
+
+**Slices**
+1. **Hands-free turns.** Browser Silero VAD (self-hosted assets); on / mute / end controls with an always-visible mic state; adjustable end-of-turn pause (0.8 / 1.2 / 2.0 s); mic released while a turn is processed or audio plays (half-duplex); utterance uploaded as WAV through the existing voice endpoint; push-to-talk and typing remain.
+2. **Streaming replies.** LLM token stream → Japanese sentence segmentation → per-sentence TTS → ordered audio chunks over a live connection; final text and audio persisted once; telemetry for end-of-speech → first audio. Design recorded in ADR 005 before implementation.
+3. **Barge-in (FR-121, P1).** Stop playback when the learner speaks; persist only the played part; echo testing with and without headsets.
+4. **Conversation polish.** Shorter, more conversational replies (あいづち, follow-up questions), thinking cue.
+
+**Exit tests (slice 1)**
+- With a microphone, a learner can hold a multi-turn conversation without pressing a button per turn.
+- A mid-sentence pause shorter than the chosen setting does not end the turn.
+- The AI's own reply audio never becomes a learner turn (mic released during playback).
+- Denied/absent microphone gives the same recovery messages as push-to-talk; ending hands-free releases the mic.
+
+**Exit tests (slice 2)**
+- The first sentence of a reply is audible before the whole reply has been generated and synthesized.
+- An LLM failure mid-stream leaves no partial reply, chunk or audio object; the learner turn is retryable and the retry regenerates the reply with a new id. A completed reply is never changed by a re-run.
+- A TTS failure mid-stream keeps the full reply text, marks the speech failed and offers "Retry speech".
+- The live connection resumes after a drop (`Last-Event-ID`) and falls back to polling when it cannot be used; it is not buffered by the Next proxy, Caddy or Tailscale Serve.
+- Hands-free keeps the mic released until the last streamed sentence has finished playing.
+
+**Exit tests (slice 3)**
+- Speaking over the AI stops its audio; a false start only lowers its volume briefly.
+- Only the heard sentences are history for the next reply, marked by a separate note; the full reply text is kept.
+- The interrupting utterance is accepted at once (no `turn_in_progress`), and the reply job stops generating.
+- An LLM failure or re-run after an interruption completes the heard reply instead of discarding it.
+- With barge-in switched off, the slice 1/2 half-duplex behaviour is unchanged.
+- Not automatable here: the AI's own voice through speakers does not interrupt it (manual test with and without headphones).
+
+**Exit tests (slice 4)**
+- The prompt asks for short in-scene replies (short first sentence, あいづち, questions back not every time, no assistant/teacher behaviour); measured with `scripts/eval_conversation_models.py` (assistant-like phrases, first-sentence length, question rate).
+- While the learner waits, a visible thinking indicator with a text equivalent; in hands-free a quiet sound after 1.5 s without reply audio, never during a reply and switchable off.
+
+## M4 — Transcripts, editing, reanalysis races
+
+**PRD trace:** FR-020–025, FR-114, AT-01, AT-06, AT-15, AT-18.  
+**Deliver:** untouched ASR text, editable/current transcript, confirmed state, immutable revisions, version-aware analysis job scheduling and stale-result protection.
+
+**Status:** implemented 2026-12-05 with fake providers (no GPU needed). `GET`/`PATCH /turns/{id}/transcript`, migration `0007_analysis_runs`, revision-checked `analyze_reply` (results stored as JSON until M6), `TranscriptEditor` in the conversation. All three exit tests are automated (`backend/tests/test_transcripts.py`). Not done here because their features do not exist yet: invalidating annotated spans (M5) and session summaries (M8); there is no analysis display until M6. Not tried in a real browser.
+
+**Tasks**
+- Create `TranscriptEditor` with original/current view, confirm, edit, revert, conflict UI and audio replay.
+- Implement `PATCH /turns/{id}/transcript` with expected revision and transactional row lock.
+- Add revision snapshot checks at analysis write time. Invalidate annotated spans and summary when text changes.
+- Enforce late-worker protection, deduplicated queue entries and job lease recovery.
+
+**Exit tests**
+- ASR `友達に映画` corrected to `友達と映画` preserves raw ASR but causes old particle error to disappear from current results.
+- Two concurrent edits yield a 409 for stale expected revision; no lost edits.
+- An analysis job for revision 1 completing after revision 2 never overwrites revision 2's displayed findings.
+
+## M5 — JMdict lookup, Japanese text annotations and furigana
+
+**PRD trace:** FR-031, FR-050–052, FR-060–061, FR-070–076, FR-080, AT-03–05, AT-10–11.  
+**Deliver:** pinned local Jamdict/JMdict SQLite, `DictionaryProvider`, Sudachi tokenization, bounded/code-point annotations, clickable word popovers, dictionary/sources page.
+
+**Status:** implemented 2026-12-05 ([ADR 006](adr/006-jmdict-importer-and-on-demand-tokens.md): own JMdict importer instead of Jamdict; tokens computed per request instead of stored). JMdict 2026-12-06 imported locally; `/dictionary` search page, word lookups with furigana in the conversation, `/sources` attribution. Exit tests automated in `backend/tests/test_dictionary.py` and `frontend/tests/dictionary.test.tsx` (AT-03/04 also against the real JMdict file when present). Not checked in a real browser; the Docker Compose dictionary volume has not been tried.
+
+**Tasks**
+- Pin local dictionary dataset, record checksum/version, include legal notices and exact upstream attribution.
+- Implement search by Japanese/kana/English and lookup with lemma and reading; return ranked candidates with **all legitimate senses** visible.
+- Normalize Sudachi output to exact `[start_cp,end_cp)` text offsets and safe ruby markup; test inflections and punctuation.
+- `GET /dictionary/lookup`, `/search`, `/entries/{entry_id}`, `/version`, and `/turns/{id}/tokens` (revision-aware).
+- Add lexical reference provenance; distinguish word lookup from model's sense/usage judgment.
+
+**Exit tests**
+- 食べました resolves through lemma to 食べる. はし exposes ambiguous interpretations rather than asserting one.
+- Furigana can be toggled on kanji; offsets remain correct after transcript editing and for non-BMP Unicode characters.
+- Dictionary works with internet access to third-party dictionary websites disabled.
+- EDRDG attribution/license/version is visible.
+
+## M6 — Structured Japanese reply analysis with loanword policy
+
+**PRD trace:** FR-032–034, FR-039, FR-064–067, FR-110–114, AT-02, AT-20–23, NFR-08/NFR-13.  
+**Deliver:** robust `AnalysisModel`, prompt versioning, Pydantic structured output, grammar/naturalness/register/loanword assessments, source-linked feedback, verification/abstention, background status UI.
+
+**Tasks**
+- Write a versioned Japanese analyzer policy prompt that evaluates correct usage, false corrections, register, semantic fit, and *mandatory English influence* for every learner utterance.
+- Separate grammar corrections from naturalness suggestions and contextual loanword recommendations.
+- Check for legitimate existing loanwords before flagging an English-looking word. Include dictionary-backed sense IDs only where real entries exist; no “not in JMdict ⇒ wrong” rule.
+- Validate spans against the same revision; schema-validate all model responses and bound invalid-output retries.
+- Introduce explicit `pending/complete/failed/stale` states and accepted vs abstained feedback.
+- Add deterministic fake-model tests and a manually reviewed Japanese evaluation fixture set; document precision, recall, coverage and review method.
+
+**Exit tests**
+- Accept natural アプリ and コンビニ; don't flag マンションに住んでいます solely because English *mansion* differs.
+- Provide nuanced register guidance for エビデンス versus 証拠 without automatically calling it a grammar error.
+- Genuine grammatical mistakes can produce verifiable, meaning-preserving corrections; acceptable variants yield no false negative labels.
+- Analysis provider timeout does not alter conversation response; editing a transcript invalidates previous loanword finding.
+
+**Quality gate:** target ≥90% correction precision on agreed native-reviewed benchmark **before broad beta**. Measure and report coverage/recall; do not claim achievement until measured.
+
+## M7 — Four-tab desktop workspace
+
+**PRD trace:** §3, FR-018, FR-030–039, FR-040–043, FR-050–052, FR-060–061, NFR-06/NFR-12.  
+**Deliver:** Conversation Analysis, Reply Analysis, Vocabulary, Grammar tabs; left conversation/turn selection and right context-sensitive analysis; linked spans, transcript editor, pending states.
+
+**Tasks**
+- Build accessible tablist and reply selector with consistent selected state across panels.
+- Reply Analysis includes source audio, editable transcript, safe ruby, word inspector, explicit grammar/naturalness/register/loanword assessment and optional alternatives.
+- Vocabulary and Grammar support entire-session and selected-reply scopes; facts link to source replies.
+- Conversation Analysis shows supported summary, per-category recurring findings, counts and max three recommendations.
+- Design at 1280×720 and 1440×900, scrolling instead of clipping, visible keyboard focus, no touchscreen dependency.
+
+**Exit tests**
+- Clicking a conversation weakness opens precisely the associated reply with the matching annotation selected.
+- Switching scope updates vocabulary and grammar results without mixing unrelated replies.
+- All primary actions pass manual keyboard-only and automated accessibility smoke checks.
+
+## M8 — Session aggregates, history, export and deletion
+
+**PRD trace:** FR-024, FR-040–043, FR-100–102, FR-120, AT-06, AT-15 (AT-09 deferred, ADR 002).  
+**Deliver:** asynchronously generated conversation-level summary, verified counts, revision snapshot hash, reopenable session history, JSON export and recoverable deletion with audio purge.
+
+**Tasks**
+- Enqueue summaries when sessions end; allow partial/pending state if analysis is incomplete.
+- Store source IDs + hashes; ensure summary job verifies current revision and findings before activation.
+- Count only verified corrections and separate loanword usage from grammar issues; no automatic fluency percentage.
+- Implement export that clearly separates raw ASR, confirmed revisions, AI suggestions and model/dictionary provenance.
+- Implement deletion tombstone and retryable object removal (learner recordings, reply audio **and each streamed sentence's audio in `reply_chunks`**, ADR 005); keep owner-scoped queries and document retention/backup semantics.
+
+**Exit tests**
+- Reanalyzing a corrected early reply updates counts, links, and session summary without including stale findings.
+- Deleting a session removes it from account access and deletes private audio through tracked cleanup.
+- Exported JSON preserves provenance and annotations for selected revision.
+
+## M9 — Release hardening and model selection
+
+**PRD trace:** NFR-01–13; AT-01–23; §12 risks.  
+**Deliver:** documented deploy/runbook, provider comparison results, privacy notice, usage/cost reporting, failure drills, database backup/restore trial, full acceptance results.
+
+**Tasks**
+- Run cross-browser/manual audio matrix and responsive desktop verification.
+- Evaluate Japanese examples with qualified reviewers; compute correction precision, recall, coverage, lexical false-positive rate, and conversational naturalness qualitative ratings.
+- Benchmark end-of-utterance to first audible response, p50/p95 per stage, and true per-session API costs; update engineering targets if unjustified.
+- Simulate ASR/LLM/TTS timeout/rate-limit; ensure analysis failure does not block replies. Verify queue restart/lease recovery.
+- Review the `Origin` check, demo exposure (localhost/private network or basic_auth gate; ADR 002), log redaction, TLS, private storage, delete/export, data processor disclosures and JMdict licensing.
+- Document launch restrictions if a quality gate has not passed; don't misrepresent readiness.
+
+**Exit tests**
+- Every P0 PRD requirement is linked to a passing acceptance test or explicitly recorded unresolved release blocker.
+- A clean deployment from secrets/config + migrations works, and restoring from backup is tested.
+- Provider latency/cost and feedback quality decisions are recorded with dates, versions and test conditions.
+
+---
+
+## Follow-on milestones (P1/P2, not MVP blockers)
+
+- **P1-A:** feedback disputes, independent recheck and dispute audit trail (FR-036/038, FR-091).
+- **P1-B:** saved vocabulary/expression/grammar examples, curated grammar catalog, review history (FR-037, FR-053–054, FR-062–063, FR-090).
+- **P1-C:** phrase-aware streaming TTS, local voice activity detection, optional text input, playback rate and configurable audio retention (FR-015–016, FR-103–104, FR-117/119).
+- **P1-D:** richer session-level conversational observations and targeted follow-ups (FR-044–046, FR-068–069).
+- **P2:** WebRTC/native speech-to-speech transport adapter, provider self-hosting experiments and optional smartphone experience; no pronunciation/mora/pitch scoring without a new scoped PRD.
+
+## Milestone handoff template
+
+```text
+Milestone: M__
+PRD IDs: ...
+Decisions/assumptions: ...
+Files/modules added: ...
+Migration(s): ...
+API contract change(s): ...
+Tests actually run (command and result): ...
+Manual checks: ...
+Known gaps/blockers: ...
+Next smallest action: ...
+```
+
+## PRD acceptance trace examples
+
+| PRD scenario | Primary milestone | Test location when code exists |
+|---|---|---|
+| AT-01: misrecognized particle corrected | M4 + M6 | `tests/integration/test_revision_invalidation.py` |
+| AT-03: 食べました → 食べる | M5 | `backend/tests/test_dictionary_lookup.py` |
+| AT-09: owner isolation — deferred (ADR 002) | when auth is re-enabled | `tests/integration/test_access_control.py` |
+| AT-13: 30-second analyzer outage | M3 + M6 | `tests/integration/test_nonblocking_analysis.py` |
+| AT-18: idempotent turn retry | M2 + M3 | `tests/integration/test_turn_idempotency.py` |
+| AT-19: desktop controls | M3 + M7 | `frontend/tests/desktop-flow.spec.ts` |
+| AT-20–23: contextual English influence | M6 | `tests/evaluations/loanword_cases.jsonl` |
+
+File paths in this table are **suggested future test paths**. This package contains documentation, not an implementation or passing test suite.

@@ -1,0 +1,779 @@
+"""Learner turn submission, retries, conversation context and turn views (M2, M3).
+
+Ordering: one exchange at a time per session. A new learner turn is rejected while the
+previous one awaits its reply, so assistant replies always directly follow their turn.
+
+Idempotency (TDD §5.2): a submission is identified by ``client_turn_id`` and the
+``Idempotency-Key`` header, fingerprinted with its payload (for voice: the audio's SHA-256).
+An identical retry returns the existing turn; any reuse of either identifier with a
+different payload is a 409.
+
+Voice pipeline (TDD §5): ``transcribe_turn`` -> ``conversation_reply`` -> ``synthesize_reply``,
+each a durable job on the voice lane; ``analyze_reply`` runs on the analysis lane once text
+exists and is never awaited by the reply path.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import uuid
+from datetime import UTC, datetime
+
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.audio.normalize import AudioRejected, normalize
+from app.db.models import ConversationSession, ProviderUsageEvent, TranscriptRevision, User
+from app.db.models import ReplyChunk as ReplyChunkRow
+from app.db.models import Turn as TurnRow
+from app.jobs.queue import enqueue, requeue
+from app.providers.protocols import AudioStore
+from app.providers.types import ConversationContext, ConversationTurn
+from app.schemas.turns import (
+    Interruption,
+    ModelInfo,
+    ReplyChunk,
+    TextTurnCreate,
+    Turn,
+    TurnAudio,
+    TurnError,
+    TurnEvents,
+)
+from app.services.errors import DomainError, NotFound
+
+KIND_TRANSCRIBE = "transcribe_turn"
+KIND_CONVERSATION_REPLY = "conversation_reply"
+KIND_SYNTHESIZE = "synthesize_reply"
+KIND_ANALYZE_REPLY = "analyze_reply"
+PENDING = ("queued", "processing")
+VISIBLE_SESSION_STATES = ("active", "paused", "ended")
+NO_SPEECH = "no_speech"
+
+_SERVICE = {
+    "asr": "Speech recognition",
+    "conversation": "The conversation model",
+    "tts": "Speech synthesis",
+    None: "The conversation model",  # M2 turns recorded no stage
+}
+_CODE_TEXT = {
+    "unavailable": "{svc} is unavailable. Is its server running?",
+    "timeout": "{svc} took too long to respond.",
+    "rate_limited": "{svc} is rate limited. Please try again shortly.",
+    "quota_exceeded": "{svc} quota is exhausted.",
+    "configuration_error": "{svc} is misconfigured (model, voice, URL or key).",
+    "invalid_response": "{svc} returned an unusable result.",
+    "lease_expired": "Processing was interrupted repeatedly.",
+    "internal_error": "An unexpected error occurred.",
+    NO_SPEECH: "No speech was recognized. Please record again.",
+    "not_generated": "No audio was generated for this reply.",
+}
+
+
+def error_message(code: str, stage: str | None) -> str:
+    template = _CODE_TEXT.get(code)
+    return template.format(svc=_SERVICE.get(stage, "The service")) if template else code
+
+
+def dedupe_key(kind: str, turn_id: uuid.UUID, revision_no: int | None = None) -> str:
+    return f"{kind}:{turn_id}" if revision_no is None else f"{kind}:{turn_id}:{revision_no}"
+
+
+class IdempotencyConflict(DomainError):
+    code = "idempotency_conflict"
+    status_code = 409
+
+
+class SessionNotActive(DomainError):
+    code = "session_not_active"
+    status_code = 409
+
+
+class TurnInProgress(DomainError):
+    code = "turn_in_progress"
+    status_code = 409
+
+
+class NotRetryable(DomainError):
+    code = "not_retryable"
+    status_code = 409
+
+
+class NotInterruptible(DomainError):
+    code = "not_interruptible"
+    status_code = 409
+
+
+class AudioNotAvailable(DomainError):
+    code = "audio_not_available"
+    status_code = 404
+
+
+class InvalidAudio(DomainError):
+    status_code = 422
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def _fingerprint(payload: dict[str, str]) -> str:
+    return hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+
+
+def fingerprint(body: TextTurnCreate) -> str:
+    return _fingerprint({"client_turn_id": str(body.client_turn_id), "input_mode": "text", "text": body.text})
+
+
+def voice_fingerprint(client_turn_id: uuid.UUID, audio: bytes) -> str:
+    return _fingerprint(
+        {
+            "client_turn_id": str(client_turn_id),
+            "input_mode": "voice",
+            "audio_sha256": hashlib.sha256(audio).hexdigest(),
+        }
+    )
+
+
+async def _owned_session(
+    db: AsyncSession, owner: User, session_id: uuid.UUID, *, for_update: bool = False
+) -> ConversationSession:
+    stmt = select(ConversationSession).where(
+        ConversationSession.id == session_id,
+        ConversationSession.owner_user_id == owner.id,
+        ConversationSession.status.in_(VISIBLE_SESSION_STATES),
+    )
+    if for_update:
+        stmt = stmt.with_for_update()
+    session = await db.scalar(stmt)
+    if session is None:
+        raise NotFound("session not found")
+    return session
+
+
+async def _owned_turn(db: AsyncSession, owner: User, turn_id: uuid.UUID) -> TurnRow:
+    turn = await db.scalar(
+        select(TurnRow)
+        .join(ConversationSession, ConversationSession.id == TurnRow.session_id)
+        .where(
+            TurnRow.id == turn_id,
+            ConversationSession.owner_user_id == owner.id,
+            ConversationSession.status.in_(VISIBLE_SESSION_STATES),
+        )
+    )
+    if turn is None:
+        raise NotFound("turn not found")
+    return turn
+
+
+async def current_revision(db: AsyncSession, turn: TurnRow) -> TranscriptRevision | None:
+    if turn.current_revision_no is None:
+        return None
+    return await db.scalar(
+        select(TranscriptRevision).where(
+            TranscriptRevision.turn_id == turn.id, TranscriptRevision.revision_no == turn.current_revision_no
+        )
+    )
+
+
+def is_confirmed(revision: TranscriptRevision) -> bool:
+    """Typed or edited text is the learner's own; ASR text counts once the learner confirms it."""
+    return revision.actor == "learner" or revision.confirmed_at is not None
+
+
+async def _revision_text(db: AsyncSession, turn: TurnRow) -> str | None:
+    revision = await current_revision(db, turn)
+    return revision.text if revision else None
+
+
+async def _latest_learner_seq(db: AsyncSession, session_id: uuid.UUID) -> int | None:
+    return await db.scalar(
+        select(func.max(TurnRow.sequence_no)).where(
+            TurnRow.session_id == session_id, TurnRow.speaker == "learner"
+        )
+    )
+
+
+def _error(code: str | None, stage: str | None) -> TurnError | None:
+    if not code:
+        return None
+    return TurnError(code=code, message=error_message(code, stage), stage=stage)
+
+
+def _audio_url(turn: TurnRow) -> str:
+    return f"/api/v1/turns/{turn.id}/audio"
+
+
+def _learner_audio(turn: TurnRow) -> TurnAudio | None:
+    if not turn.audio_key:
+        return None
+    return TurnAudio(
+        status="ready",
+        url=_audio_url(turn),
+        mime_type=turn.audio_mime,
+        duration_ms=turn.audio_duration_ms,
+        voice=None,
+        credit=None,
+        model=None,
+        error=None,
+    )
+
+
+def _assistant_audio(turn: TurnRow) -> TurnAudio | None:
+    if turn.ai_audio_status is None:
+        return None
+    ready = turn.ai_audio_status == "ready"
+    return TurnAudio(
+        status=turn.ai_audio_status,
+        url=_audio_url(turn) if ready else None,
+        mime_type=turn.ai_audio_mime if ready else None,
+        duration_ms=None,
+        voice=turn.tts_voice_label,
+        credit=turn.tts_credit,
+        model=ModelInfo(provider=turn.tts_provider, model_id=turn.tts_model_id, prompt_version=None)
+        if turn.tts_provider and turn.tts_model_id
+        else None,
+        error=_error(turn.ai_audio_error_code, "tts"),
+    )
+
+
+def _learner_retryable(turn: TurnRow, latest_learner_seq: int | None, session_active: bool) -> bool:
+    return (
+        turn.status == "failed"
+        and turn.error_code != NO_SPEECH
+        and session_active
+        and turn.sequence_no == latest_learner_seq
+    )
+
+
+async def to_schema(
+    db: AsyncSession, turn: TurnRow, *, latest_learner_seq: int | None = None, session_active: bool = False
+) -> Turn:
+    learner = turn.speaker == "learner"
+    if learner:
+        retryable = _learner_retryable(turn, latest_learner_seq, session_active)
+    else:
+        retryable = turn.ai_audio_status == "failed"
+    revision = await current_revision(db, turn) if learner else None
+    return Turn(
+        id=turn.id,
+        session_id=turn.session_id,
+        sequence_no=turn.sequence_no,
+        speaker=turn.speaker,
+        status=turn.status,
+        stage=turn.stage if learner and turn.status in PENDING else None,
+        input_mode=turn.input_mode,
+        text=revision.text if revision else (None if learner else turn.ai_text),
+        revision_no=turn.current_revision_no if learner else None,
+        original_text=turn.raw_asr_text if learner else None,
+        confirmed=is_confirmed(revision) if revision else None,
+        in_reply_to_turn_id=turn.in_reply_to_turn_id,
+        error=_error(turn.error_code, turn.error_stage),
+        model=ModelInfo(
+            provider=turn.ai_provider, model_id=turn.ai_model_id, prompt_version=turn.ai_prompt_version
+        )
+        if turn.ai_provider and turn.ai_model_id
+        else None,
+        asr=ModelInfo(provider=turn.asr_provider, model_id=turn.asr_model_id, prompt_version=None)
+        if turn.asr_provider and turn.asr_model_id
+        else None,
+        audio=_learner_audio(turn) if learner else _assistant_audio(turn),
+        interruption=Interruption(heard_chunks=turn.ai_heard_chunks, heard_text=await heard_text(db, turn))
+        if not learner and turn.ai_interrupted_at is not None
+        else None,
+        retryable=retryable,
+        created_at=turn.created_at,
+    )
+
+
+async def _begin_submission(
+    db: AsyncSession,
+    owner: User,
+    session_id: uuid.UUID,
+    *,
+    client_turn_id: uuid.UUID,
+    idempotency_key: str,
+    request_fingerprint: str,
+) -> tuple[ConversationSession, TurnRow | None]:
+    """Lock the session and run the replay/conflict and gating checks.
+
+    Returns ``(session, existing_turn)``; an existing turn means an identical retry.
+    """
+    session = await _owned_session(db, owner, session_id, for_update=True)  # serializes submissions
+    existing = (
+        await db.scalars(
+            select(TurnRow).where(
+                TurnRow.session_id == session.id,
+                TurnRow.speaker == "learner",
+                or_(TurnRow.client_turn_id == client_turn_id, TurnRow.idempotency_key == idempotency_key),
+            )
+        )
+    ).all()
+    if existing:
+        match = [
+            t
+            for t in existing
+            if t.client_turn_id == client_turn_id
+            and t.idempotency_key == idempotency_key
+            and t.request_fingerprint == request_fingerprint
+        ]
+        await db.commit()
+        if match and len(existing) == 1:
+            return session, match[0]
+        raise IdempotencyConflict(
+            "client_turn_id or Idempotency-Key was already used for a different request"
+        )
+
+    if session.status != "active":
+        await db.commit()
+        raise SessionNotActive(f"session is {session.status}; resume it to continue")
+    pending = await db.scalar(
+        select(func.count())
+        .select_from(TurnRow)
+        .where(TurnRow.session_id == session.id, TurnRow.speaker == "learner", TurnRow.status.in_(PENDING))
+    )
+    if pending:
+        await db.commit()
+        raise TurnInProgress("wait for the reply to the previous turn")
+    return session, None
+
+
+async def _next_sequence(db: AsyncSession, session_id: uuid.UUID) -> int:
+    last = await db.scalar(select(func.max(TurnRow.sequence_no)).where(TurnRow.session_id == session_id))
+    return (last or 0) + 1
+
+
+async def enqueue_reply_and_analysis(
+    db: AsyncSession, turn_id: uuid.UUID, revision_no: int, *, max_attempts: int
+) -> None:
+    """Queue the reply (voice lane) and the analysis (analysis lane) for a transcript revision."""
+    await enqueue(
+        db,
+        kind=KIND_CONVERSATION_REPLY,
+        lane="voice",
+        dedupe_key=dedupe_key(KIND_CONVERSATION_REPLY, turn_id),
+        payload={"turn_id": str(turn_id)},
+        max_attempts=max_attempts,
+        priority=10,
+    )
+    # Analysis is queued independently as soon as text exists; the reply never waits for it.
+    await enqueue_analysis(db, turn_id, revision_no, max_attempts=max_attempts)
+
+
+async def enqueue_analysis(
+    db: AsyncSession, turn_id: uuid.UUID, revision_no: int, *, max_attempts: int
+) -> None:
+    """Queue analysis of one exact transcript revision (deduplicated per revision)."""
+    await enqueue(
+        db,
+        kind=KIND_ANALYZE_REPLY,
+        lane="analysis",
+        dedupe_key=dedupe_key(KIND_ANALYZE_REPLY, turn_id, revision_no),
+        payload={"turn_id": str(turn_id), "revision_no": revision_no},
+        max_attempts=max_attempts,
+    )
+
+
+async def submit_text_turn(
+    db: AsyncSession,
+    owner: User,
+    session_id: uuid.UUID,
+    body: TextTurnCreate,
+    *,
+    idempotency_key: str,
+    max_attempts: int,
+) -> tuple[Turn, bool]:
+    """Create a typed learner turn and enqueue its reply and analysis. Returns (turn, replayed)."""
+    session, existing = await _begin_submission(
+        db,
+        owner,
+        session_id,
+        client_turn_id=body.client_turn_id,
+        idempotency_key=idempotency_key,
+        request_fingerprint=fingerprint(body),
+    )
+    if existing is not None:
+        return await to_schema(db, existing), True
+
+    turn = TurnRow(
+        session_id=session.id,
+        speaker="learner",
+        sequence_no=await _next_sequence(db, session.id),
+        status="queued",
+        stage="replying",
+        input_mode="text",
+        client_turn_id=body.client_turn_id,
+        idempotency_key=idempotency_key,
+        request_fingerprint=fingerprint(body),
+        current_revision_no=1,
+    )
+    db.add(turn)
+    await db.flush()
+    # Typed text is the learner's own confirmed text: revision 1, actor "learner".
+    db.add(
+        TranscriptRevision(
+            turn_id=turn.id, revision_no=1, text=body.text, actor="learner", confirmed_at=datetime.now(UTC)
+        )
+    )
+    await enqueue_reply_and_analysis(db, turn.id, 1, max_attempts=max_attempts)
+    await db.commit()
+    await db.refresh(turn)
+    return await to_schema(db, turn), False
+
+
+async def submit_voice_turn(
+    db: AsyncSession,
+    owner: User,
+    session_id: uuid.UUID,
+    *,
+    client_turn_id: uuid.UUID,
+    audio: bytes,
+    mime_type: str,
+    idempotency_key: str,
+    store: AudioStore,
+    max_seconds: float,
+    min_ms: int,
+    max_attempts: int,
+) -> tuple[Turn, bool]:
+    """Validate and store a recording, create the learner turn and enqueue transcription.
+
+    The original upload is stored unchanged (immutable, FR-114); providers later receive a
+    normalized WAV. Returns (turn, replayed).
+    """
+    fp = voice_fingerprint(client_turn_id, audio)
+    session, existing = await _begin_submission(
+        db,
+        owner,
+        session_id,
+        client_turn_id=client_turn_id,
+        idempotency_key=idempotency_key,
+        request_fingerprint=fp,
+    )
+    if existing is not None:
+        return await to_schema(db, existing), True
+    await db.commit()  # release the session lock while decoding
+
+    try:
+        normalized = await asyncio.to_thread(normalize, audio, max_seconds=max_seconds, min_ms=min_ms)
+    except AudioRejected as exc:
+        raise InvalidAudio(exc.code, str(exc)) from None
+
+    # Re-check under the lock: another request may have won while we decoded.
+    session, existing = await _begin_submission(
+        db,
+        owner,
+        session_id,
+        client_turn_id=client_turn_id,
+        idempotency_key=idempotency_key,
+        request_fingerprint=fp,
+    )
+    if existing is not None:
+        return await to_schema(db, existing), True
+
+    key = await store.put(str(owner.id), str(client_turn_id), audio, mime_type)
+    try:
+        turn = TurnRow(
+            session_id=session.id,
+            speaker="learner",
+            sequence_no=await _next_sequence(db, session.id),
+            status="queued",
+            stage="transcribing",
+            input_mode="voice",
+            client_turn_id=client_turn_id,
+            idempotency_key=idempotency_key,
+            request_fingerprint=fp,
+            audio_key=key,
+            audio_mime=mime_type,
+            audio_duration_ms=normalized.duration_ms,
+        )
+        db.add(turn)
+        await db.flush()
+        await enqueue(
+            db,
+            kind=KIND_TRANSCRIBE,
+            lane="voice",
+            dedupe_key=dedupe_key(KIND_TRANSCRIBE, turn.id),
+            payload={"turn_id": str(turn.id)},
+            max_attempts=max_attempts,
+            priority=10,
+        )
+        await db.commit()
+    except BaseException:
+        await db.rollback()
+        await store.delete(key)  # never leave an orphaned recording
+        raise
+    await db.refresh(turn)
+    return await to_schema(db, turn), False
+
+
+async def retry_turn(db: AsyncSession, owner: User, turn_id: uuid.UUID, *, max_attempts: int) -> TurnEvents:
+    """Safely retry a failed stage, reusing what already succeeded (stored audio, reply text).
+
+    - failed learner turn (ASR or conversation stage): only the latest learner turn of an
+      active session, so a late reply can never land out of order;
+    - assistant turn whose audio failed: re-synthesize the same text (no new LLM call).
+    Retrying something already queued/processing is a no-op.
+    """
+    turn = await _owned_turn(db, owner, turn_id)
+    session = await _owned_session(db, owner, turn.session_id, for_update=True)
+    await db.refresh(turn)
+
+    if turn.speaker == "assistant":
+        learner_id = turn.in_reply_to_turn_id
+        if learner_id is None:  # excluded by the assistant_reply_link CHECK constraint
+            raise NotFound("turn not found")
+        if turn.ai_audio_status == "failed":
+            key = dedupe_key(KIND_SYNTHESIZE, turn.id)
+            await enqueue(
+                db,
+                kind=KIND_SYNTHESIZE,
+                lane="voice",
+                dedupe_key=key,
+                payload={"turn_id": str(turn.id)},
+                max_attempts=max_attempts,
+                priority=5,
+            )
+            await requeue(db, key)
+            turn.ai_audio_status, turn.ai_audio_error_code = "pending", None
+        elif turn.ai_audio_status != "pending":
+            await db.commit()
+            raise NotRetryable("this reply's audio does not need a retry")
+        await db.commit()
+        return await turn_events(db, owner, learner_id)
+
+    if turn.status in PENDING:
+        await db.commit()
+        return await turn_events(db, owner, turn.id)
+    if turn.status != "failed" or turn.error_code == NO_SPEECH:
+        await db.commit()
+        raise NotRetryable(
+            "no speech was recognized; record again"
+            if turn.error_code == NO_SPEECH
+            else "turn has not failed"
+        )
+    if session.status != "active":
+        await db.commit()
+        raise SessionNotActive(f"session is {session.status}; resume it to retry")
+    if turn.sequence_no != await _latest_learner_seq(db, session.id):
+        await db.commit()
+        raise NotRetryable("only the most recent turn can be retried")
+
+    kind = KIND_TRANSCRIBE if turn.error_stage == "asr" else KIND_CONVERSATION_REPLY
+    key = dedupe_key(kind, turn.id)
+    await enqueue(
+        db,
+        kind=kind,
+        lane="voice",
+        dedupe_key=key,
+        payload={"turn_id": str(turn.id)},
+        max_attempts=max_attempts,
+        priority=10,
+    )
+    await requeue(db, key)
+    turn.status = "queued"
+    turn.stage = "transcribing" if kind == KIND_TRANSCRIBE else "replying"
+    turn.error_code = turn.error_stage = None
+    await db.commit()
+    return await turn_events(db, owner, turn.id)
+
+
+async def list_turns(db: AsyncSession, owner: User, session_id: uuid.UUID) -> list[Turn]:
+    session = await _owned_session(db, owner, session_id)
+    rows = (
+        await db.scalars(
+            select(TurnRow).where(TurnRow.session_id == session.id).order_by(TurnRow.sequence_no)
+        )
+    ).all()
+    latest = max((t.sequence_no for t in rows if t.speaker == "learner"), default=None)
+    active = session.status == "active"
+    return [await to_schema(db, t, latest_learner_seq=latest, session_active=active) for t in rows]
+
+
+async def turn_events(db: AsyncSession, owner: User, turn_id: uuid.UUID) -> TurnEvents:
+    turn = await _owned_turn(db, owner, turn_id)
+    if turn.speaker == "assistant" and turn.in_reply_to_turn_id is not None:
+        turn = await _owned_turn(db, owner, turn.in_reply_to_turn_id)
+    session = await db.get(ConversationSession, turn.session_id)
+    latest = await _latest_learner_seq(db, turn.session_id)
+    active = session is not None and session.status == "active"
+    reply = await db.scalar(select(TurnRow).where(TurnRow.in_reply_to_turn_id == turn.id))
+    # Done once the learner turn is final and any reply audio has been produced (or failed).
+    done = turn.status in ("completed", "failed") and (reply is None or reply.ai_audio_status != "pending")
+    return TurnEvents(
+        turn=await to_schema(db, turn, latest_learner_seq=latest, session_active=active),
+        reply=await to_schema(db, reply) if reply else None,
+        chunks=await _spoken_chunks(db, reply) if reply else [],
+        done=done,
+        poll_after_ms=None if done else 500,
+    )
+
+
+async def _spoken_chunks(db: AsyncSession, reply: TurnRow) -> list[ReplyChunk]:
+    rows = await db.scalars(
+        select(ReplyChunkRow)
+        .where(ReplyChunkRow.turn_id == reply.id, ReplyChunkRow.audio_status != "pending")
+        .order_by(ReplyChunkRow.seq)
+    )
+    return [
+        ReplyChunk(
+            reply_id=reply.id,
+            seq=c.seq,
+            text=c.text,
+            status="ready" if c.audio_status == "ready" else "failed",
+            url=f"/api/v1/turns/{reply.id}/chunks/{c.seq}/audio" if c.audio_status == "ready" else None,
+            duration_ms=c.audio_duration_ms,
+        )
+        for c in rows
+    ]
+
+
+async def heard_text(db: AsyncSession, reply: TurnRow) -> str:
+    """What the learner heard of a reply: all of it, or the sentences that had started playing
+    when they interrupted (ADR 005 slice 3)."""
+    if reply.ai_heard_chunks is None:
+        return reply.ai_text or ""
+    texts = await db.scalars(
+        select(ReplyChunkRow.text)
+        .where(ReplyChunkRow.turn_id == reply.id, ReplyChunkRow.seq < reply.ai_heard_chunks)
+        .order_by(ReplyChunkRow.seq)
+    )
+    return "".join(texts)
+
+
+async def interrupt_reply(
+    db: AsyncSession, owner: User, turn_id: uuid.UUID, *, heard_chunks: int | None
+) -> TurnEvents:
+    """The learner spoke over a reply (barge-in). Records how much was heard (first call wins)
+    and completes the learner turn it answered, so the interrupting utterance can be sent at
+    once. The reply job notices and stops generating (ADR 005 slice 3)."""
+    reply = await _owned_turn(db, owner, turn_id)
+    await _owned_session(db, owner, reply.session_id, for_update=True)
+    await db.refresh(reply)
+    learner_id = reply.in_reply_to_turn_id
+    if reply.speaker != "assistant" or learner_id is None:
+        await db.commit()
+        raise NotInterruptible("only an AI reply can be interrupted")
+    later = await db.scalar(
+        select(func.count())
+        .select_from(TurnRow)
+        .where(TurnRow.session_id == reply.session_id, TurnRow.sequence_no > reply.sequence_no)
+    )
+    if reply.ai_interrupted_at is None:
+        if later:
+            await db.commit()
+            raise NotInterruptible("only the latest reply can be interrupted")
+        reply.ai_interrupted_at = func.now()
+        reply.ai_heard_chunks = heard_chunks
+        learner = await db.get(TurnRow, learner_id, with_for_update=True)
+        if learner is not None and learner.status in PENDING:
+            learner.status, learner.stage = "completed", None
+        await db.commit()
+        await _record_barge_in(db, reply)
+    else:
+        await db.commit()
+    return await turn_events(db, owner, learner_id)
+
+
+async def _record_barge_in(db: AsyncSession, reply: TurnRow) -> None:
+    """Telemetry: time from the reply's first sentence audio to the interruption."""
+    await db.refresh(reply)
+    first = await db.scalar(
+        select(ReplyChunkRow.updated_at).where(
+            ReplyChunkRow.turn_id == reply.id, ReplyChunkRow.seq == 0, ReplyChunkRow.audio_status == "ready"
+        )
+    )
+    if first is None or reply.ai_interrupted_at is None:
+        return
+    db.add(
+        ProviderUsageEvent(
+            session_id=reply.session_id,
+            turn_id=reply.id,
+            stage="turn",
+            provider="pipeline",
+            model_id="barge_in",
+            latency_ms=max(0, int((reply.ai_interrupted_at - first).total_seconds() * 1000)),
+            status="ok",
+        )
+    )
+    await db.commit()
+
+
+async def chunk_audio(db: AsyncSession, owner: User, turn_id: uuid.UUID, seq: int) -> tuple[str, str]:
+    """(object key, MIME type) of one spoken sentence of a reply, owner-checked."""
+    reply = await _owned_turn(db, owner, turn_id)
+    chunk = await db.scalar(
+        select(ReplyChunkRow).where(ReplyChunkRow.turn_id == reply.id, ReplyChunkRow.seq == seq)
+    )
+    if chunk is None or chunk.audio_status != "ready" or not chunk.audio_key or not chunk.audio_mime:
+        raise AudioNotAvailable("this sentence has no audio")
+    return chunk.audio_key, chunk.audio_mime
+
+
+async def turn_audio(db: AsyncSession, owner: User, turn_id: uuid.UUID) -> tuple[str, str]:
+    """(object key, MIME type) of a turn's audio, owner-checked."""
+    turn = await _owned_turn(db, owner, turn_id)
+    if turn.speaker == "learner" and turn.audio_key and turn.audio_mime:
+        return turn.audio_key, turn.audio_mime
+    if (
+        turn.speaker == "assistant"
+        and turn.ai_audio_status == "ready"
+        and turn.ai_audio_key
+        and turn.ai_audio_mime
+    ):
+        return turn.ai_audio_key, turn.ai_audio_mime
+    raise AudioNotAvailable("this turn has no audio")
+
+
+async def build_context(
+    db: AsyncSession, session: ConversationSession, learner: TurnRow, *, history_turns: int
+) -> ConversationContext:
+    """Bounded history (most recent ``history_turns`` before this turn) plus the current text.
+
+    Failed learner turns are skipped: the partner never answered them. Current learner text
+    (latest revision) is used, so later turns see transcript corrections (TDD §5.3).
+    """
+    rows = (
+        await db.scalars(
+            select(TurnRow)
+            .where(
+                TurnRow.session_id == session.id,
+                TurnRow.sequence_no < learner.sequence_no,
+                or_(
+                    TurnRow.speaker == "assistant",
+                    and_(TurnRow.speaker == "learner", TurnRow.status == "completed"),
+                ),
+            )
+            .order_by(TurnRow.sequence_no.desc())
+            .limit(history_turns)
+        )
+    ).all()
+    history = []
+    for t in reversed(rows):
+        if t.speaker == "learner":
+            text = await _revision_text(db, t)
+        elif t.ai_interrupted_at is not None:
+            text = await heard_text(db, t)  # only what the learner heard is history (ADR 005)
+        else:
+            text = t.ai_text
+        if text:
+            history.append(
+                ConversationTurn(speaker=t.speaker, text=text, interrupted=t.ai_interrupted_at is not None)
+            )
+    revision = await db.scalar(
+        select(TranscriptRevision).where(
+            TranscriptRevision.turn_id == learner.id,
+            TranscriptRevision.revision_no == learner.current_revision_no,
+        )
+    )
+    if revision is None:
+        raise NotFound("learner turn has no transcript")
+    confirmed = is_confirmed(revision)
+    return ConversationContext(
+        scenario=session.scenario,
+        target_register=session.register,
+        skill_level=session.skill_level,
+        history=tuple(history),
+        learner_text=revision.text,
+        learner_text_source="confirmed" if confirmed else "asr",
+    )

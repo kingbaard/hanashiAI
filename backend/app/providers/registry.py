@@ -1,0 +1,210 @@
+"""Builds the provider set from configuration (FR-110, FR-111, NFR-10).
+
+Each role is resolved independently, so changing the analysis provider/model
+cannot change the conversation provider/model. Real adapters: OpenAI-compatible
+conversation (M2, ADR 003), ASR plus VOICEVOX TTS (M3, ADR 004) and the local JMdict
+dictionary (M5, ADR 006); analysis is still fake until M6. Unknown providers fail at startup with a
+typed ``configuration_error`` rather than at request time.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from app.core.settings import (
+    FAKE_PROVIDER,
+    OPENAI_COMPATIBLE_PROVIDER,
+    VOICEVOX_PROVIDER,
+    ModelRoleConfig,
+    Settings,
+)
+from app.providers.errors import ProviderError, ProviderErrorCode
+from app.providers.fake import (
+    FakeAnalysisModel,
+    FakeConversationModel,
+    FakeDictionaryProvider,
+    FakeSpeechRecognizer,
+    FakeSpeechSynthesizer,
+)
+from app.providers.jmdict import PROVIDER as JMDICT_PROVIDER
+from app.providers.jmdict import JmdictDictionaryProvider
+from app.providers.openai_compatible import (
+    OpenAICompatibleConversationModel,
+    OpenAICompatibleSpeechRecognizer,
+)
+from app.providers.protocols import (
+    AnalysisModel,
+    ConversationModel,
+    DictionaryProvider,
+    SpeechRecognizer,
+    SpeechSynthesizer,
+)
+from app.providers.voicevox import VoicevoxSpeechSynthesizer
+
+
+@dataclass(frozen=True)
+class ProviderSet:
+    asr: SpeechRecognizer
+    conversation: ConversationModel
+    analysis: AnalysisModel
+    tts: SpeechSynthesizer
+    tts_voice: str
+    dictionary: DictionaryProvider
+    asr_config: ModelRoleConfig
+    conversation_config: ModelRoleConfig
+    analysis_config: ModelRoleConfig
+    tts_config: ModelRoleConfig
+
+
+def _require(value: str | None, *, role: str, provider: str, name: str) -> str:
+    if not value:  # also enforced by Settings validation
+        raise ProviderError(
+            ProviderErrorCode.CONFIGURATION_ERROR, role=role, provider=provider, message=f"{name} is not set"
+        )
+    return value
+
+
+def _openai_compatible_asr(settings: Settings) -> SpeechRecognizer:
+    key = settings.asr_api_key
+    return OpenAICompatibleSpeechRecognizer(
+        base_url=_require(
+            settings.asr_base_url, role="asr", provider=OPENAI_COMPATIBLE_PROVIDER, name="ASR_BASE_URL"
+        ),
+        model_id=settings.asr_model,
+        api_key=key.get_secret_value() if key else None,
+        timeout_seconds=settings.asr_timeout_seconds,
+    )
+
+
+def _voicevox_tts(settings: Settings) -> SpeechSynthesizer:
+    return VoicevoxSpeechSynthesizer(
+        base_url=_require(settings.tts_base_url, role="tts", provider=VOICEVOX_PROVIDER, name="TTS_BASE_URL"),
+        timeout_seconds=settings.tts_timeout_seconds,
+    )
+
+
+_ASR: dict[str, Callable[[Settings], SpeechRecognizer]] = {
+    FAKE_PROVIDER: lambda s: FakeSpeechRecognizer(s.asr_model),
+    OPENAI_COMPATIBLE_PROVIDER: _openai_compatible_asr,
+}
+
+
+def _openai_compatible_conversation(settings: Settings) -> ConversationModel:
+    _require(
+        settings.conversation_base_url,
+        role="conversation",
+        provider=OPENAI_COMPATIBLE_PROVIDER,
+        name="CONVERSATION_BASE_URL",
+    )
+    key = settings.conversation_api_key
+    return OpenAICompatibleConversationModel(
+        base_url=settings.conversation_base_url or "",
+        model_id=settings.conversation_model,
+        api_key=key.get_secret_value() if key else None,
+        timeout_seconds=settings.conversation_timeout_seconds,
+        max_tokens=settings.conversation_max_tokens,
+        temperature=settings.conversation_temperature,
+    )
+
+
+_CONVERSATION: dict[str, Callable[[Settings], ConversationModel]] = {
+    FAKE_PROVIDER: lambda s: FakeConversationModel(s.conversation_model),
+    OPENAI_COMPATIBLE_PROVIDER: _openai_compatible_conversation,
+}
+_ANALYSIS: dict[str, Callable[[ModelRoleConfig], AnalysisModel]] = {
+    FAKE_PROVIDER: lambda c: FakeAnalysisModel(c.model_id),
+}
+_TTS: dict[str, Callable[[Settings], SpeechSynthesizer]] = {
+    FAKE_PROVIDER: lambda s: FakeSpeechSynthesizer(s.tts_model),
+    VOICEVOX_PROVIDER: _voicevox_tts,
+}
+
+
+def _jmdict(settings: Settings) -> DictionaryProvider:
+    """Local JMdict SQLite (M5, ADR 006). ``JMDICT_VERSION``, if set, pins the release."""
+    if settings.jmdict_db_path is None:
+        raise ProviderError(
+            ProviderErrorCode.CONFIGURATION_ERROR,
+            role="dictionary",
+            provider=JMDICT_PROVIDER,
+            message="JMDICT_DB_PATH is required (run scripts/import_jmdict.py)",
+        )
+    try:
+        provider = JmdictDictionaryProvider(settings.jmdict_db_path)
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        raise ProviderError(
+            ProviderErrorCode.CONFIGURATION_ERROR,
+            role="dictionary",
+            provider=JMDICT_PROVIDER,
+            message=str(exc),
+        ) from None
+    loaded = provider.get_version().dataset_version
+    if settings.jmdict_version and settings.jmdict_version != loaded:
+        raise ProviderError(
+            ProviderErrorCode.CONFIGURATION_ERROR,
+            role="dictionary",
+            provider=JMDICT_PROVIDER,
+            message=f"JMDICT_VERSION={settings.jmdict_version} but {settings.jmdict_db_path} is {loaded}",
+        )
+    return provider
+
+
+_DICTIONARY: dict[str, Callable[[Settings], DictionaryProvider]] = {
+    FAKE_PROVIDER: lambda s: FakeDictionaryProvider(),
+    JMDICT_PROVIDER: _jmdict,
+}
+
+
+def _resolve[T](registry: dict[str, Callable[[ModelRoleConfig], T]], cfg: ModelRoleConfig) -> T:
+    factory = registry.get(cfg.provider)
+    if factory is None:
+        raise ProviderError(
+            ProviderErrorCode.CONFIGURATION_ERROR,
+            role=cfg.role,
+            provider=cfg.provider,
+            message=f"provider not available in this build (known: {sorted(registry)})",
+        )
+    return factory(cfg)
+
+
+def _resolve_settings[T](
+    registry: dict[str, Callable[[Settings], T]], cfg: ModelRoleConfig, settings: Settings
+) -> T:
+    factory = registry.get(cfg.provider)
+    if factory is None:
+        raise ProviderError(
+            ProviderErrorCode.CONFIGURATION_ERROR,
+            role=cfg.role,
+            provider=cfg.provider,
+            message=f"provider not available in this build (known: {sorted(registry)})",
+        )
+    return factory(settings)
+
+
+def build_providers(settings: Settings) -> ProviderSet:
+    asr_cfg = settings.role("asr")
+    conv_cfg = settings.role("conversation")
+    analysis_cfg = settings.role("analysis")
+    tts_cfg = settings.role("tts")
+    dict_factory = _DICTIONARY.get(settings.dictionary_provider)
+    if dict_factory is None:
+        raise ProviderError(
+            ProviderErrorCode.CONFIGURATION_ERROR,
+            role="dictionary",
+            provider=settings.dictionary_provider,
+            message=f"provider not available in this build (known: {sorted(_DICTIONARY)})",
+        )
+    return ProviderSet(
+        asr=_resolve_settings(_ASR, asr_cfg, settings),
+        conversation=_resolve_settings(_CONVERSATION, conv_cfg, settings),
+        analysis=_resolve(_ANALYSIS, analysis_cfg),
+        tts=_resolve_settings(_TTS, tts_cfg, settings),
+        tts_voice=settings.tts_voice,
+        dictionary=dict_factory(settings),
+        asr_config=asr_cfg,
+        conversation_config=conv_cfg,
+        analysis_config=analysis_cfg,
+        tts_config=tts_cfg,
+    )

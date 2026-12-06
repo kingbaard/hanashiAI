@@ -1,0 +1,289 @@
+"""Deterministic fake adapters backed by ``fixtures.json``.
+
+These are MOCKS for development and CI. They do not perform speech recognition,
+Japanese analysis, synthesis or real dictionary lookup, and configuration
+validation forbids them in production.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import secrets
+import wave
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+from app.providers.errors import ProviderError, ProviderErrorCode
+from app.providers.protocols import DeltaCallback
+from app.providers.types import (
+    AsrResult,
+    CategoryAssessment,
+    ConversationContext,
+    ConversationReply,
+    DictionaryCandidate,
+    DictionaryEntry,
+    DictionaryProvenance,
+    ProviderUsage,
+    ReplyAnalysisInput,
+    ReplyAnalysisOutput,
+    SessionAnalysisInput,
+    SessionAnalysisOutput,
+    SynthesizedAudio,
+)
+
+PROVIDER = "fake"
+FIXTURE_PATH = Path(__file__).with_name("fixtures.json")
+FAKE_PROMPT_VERSION = "fake-prompt-0"
+FAKE_SCHEMA_VERSION = "reply-analysis-0"
+
+
+@lru_cache
+def load_fixtures() -> dict[str, Any]:
+    data: dict[str, Any] = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
+    return data
+
+
+class _FailureInjection:
+    """Lets tests simulate typed provider failures without network access."""
+
+    role: str
+
+    def __init__(self, *, fail_with: ProviderErrorCode | None = None) -> None:
+        self.fail_with = fail_with
+        self.calls = 0
+
+    def _enter(self) -> None:
+        self.calls += 1
+        if self.fail_with is not None:
+            raise ProviderError(self.fail_with, role=self.role, provider=PROVIDER, message="injected")
+
+
+class FakeSpeechRecognizer(_FailureInjection):
+    role = "asr"
+
+    def __init__(self, model_id: str, **kw: Any) -> None:
+        super().__init__(**kw)
+        self.model_id = model_id
+
+    async def transcribe(self, audio: bytes, *, mime_type: str, language: str = "ja") -> AsrResult:
+        self._enter()
+        if not audio:
+            raise ProviderError(
+                ProviderErrorCode.INVALID_RESPONSE, role=self.role, provider=PROVIDER, message="empty audio"
+            )
+        fx = load_fixtures()["asr"]
+        digest = hashlib.sha256(audio).hexdigest()
+        return AsrResult(
+            text=fx["by_sha256"].get(digest, fx["default_text"]),
+            language=language,
+            provider=PROVIDER,
+            model_id=self.model_id,
+            provider_request_id=f"fake-asr-{digest[:12]}",
+            usage=ProviderUsage(input_units=len(audio), unit="requests"),
+        )
+
+
+class FakeConversationModel(_FailureInjection):
+    role = "conversation"
+
+    def __init__(self, model_id: str, **kw: Any) -> None:
+        super().__init__(**kw)
+        self.model_id = model_id
+
+    async def stream(self, context: ConversationContext, on_delta: DeltaCallback) -> ConversationReply:
+        """Hands the canned reply over in small pieces, like a token stream."""
+        reply = await self.generate(context)
+        for i in range(0, len(reply.text), 4):
+            await on_delta(reply.text[i : i + 4])
+        return reply
+
+    async def generate(self, context: ConversationContext) -> ConversationReply:
+        self._enter()
+        fx = load_fixtures()["conversation"]
+        replies: list[str] = fx.get(context.scenario, fx["default"])
+        learner_turns = sum(1 for t in context.history if t.speaker == "learner")
+        text = replies[learner_turns % len(replies)]
+        return ConversationReply(
+            text=text,
+            provider=PROVIDER,
+            model_id=self.model_id,
+            prompt_version=FAKE_PROMPT_VERSION,
+            usage=ProviderUsage(
+                input_units=len(context.learner_text), output_units=len(text), unit="characters"
+            ),
+        )
+
+
+class FakeAnalysisModel(_FailureInjection):
+    role = "analysis"
+
+    def __init__(self, model_id: str, **kw: Any) -> None:
+        super().__init__(**kw)
+        self.model_id = model_id
+
+    async def analyze_reply(self, context: ReplyAnalysisInput) -> ReplyAnalysisOutput:
+        self._enter()
+        fixture = load_fixtures()["analysis"].get(context.text)
+        if fixture is None:
+            # No fixture: abstain rather than inventing feedback.
+            na = CategoryAssessment(
+                status="not_assessed", rationale="Fake analyzer has no fixture for this text."
+            )
+            fixture_obj: dict[str, Any] = {
+                k: na for k in ("grammar", "naturalness", "register", "loanword_usage")
+            }
+        else:
+            fixture_obj = dict(fixture)
+        return ReplyAnalysisOutput.model_validate(
+            {
+                **fixture_obj,
+                "provider": PROVIDER,
+                "model_id": self.model_id,
+                "prompt_version": FAKE_PROMPT_VERSION,
+                "schema_version": FAKE_SCHEMA_VERSION,
+            }
+        )
+
+    async def analyze_session(self, context: SessionAnalysisInput) -> SessionAnalysisOutput:
+        self._enter()
+        cited = tuple(sorted({f.id for f in context.accepted_findings}))
+        return SessionAnalysisOutput(
+            recap=f"Fake summary of {len(context.turn_ids)} turn(s).",
+            cited_turn_ids=tuple(context.turn_ids),
+            recurring_patterns=cited,
+            provider=PROVIDER,
+            model_id=self.model_id,
+            prompt_version=FAKE_PROMPT_VERSION,
+            schema_version="session-analysis-0",
+        )
+
+
+class FakeSpeechSynthesizer(_FailureInjection):
+    """Returns a deterministic, playable silent WAV whose length scales with the text."""
+
+    role = "tts"
+    SAMPLE_RATE = 16_000
+
+    def __init__(self, model_id: str, **kw: Any) -> None:
+        super().__init__(**kw)
+        self.model_id = model_id
+
+    async def synthesize(self, text: str, *, voice: str) -> SynthesizedAudio:
+        self._enter()
+        seconds = min(max(len(text) * 0.1, 0.3), 5.0)
+        frames = int(self.SAMPLE_RATE * seconds)
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(self.SAMPLE_RATE)
+            w.writeframes(b"\x00\x00" * frames)
+        return SynthesizedAudio(
+            audio=buf.getvalue(),
+            mime_type="audio/wav",
+            provider=PROVIDER,
+            model_id=self.model_id,
+            voice=voice,
+            voice_label="fake voice (silent mock)",
+            credit="fake TTS (mock)",
+            usage=ProviderUsage(input_units=len(text), unit="characters"),
+        )
+
+
+class FakeDictionaryProvider:
+    """Fixture dictionary. Provenance is explicitly marked ``is_fixture`` / NOT JMdict."""
+
+    def __init__(self) -> None:
+        fx = load_fixtures()["dictionary"]
+        self._provenance = DictionaryProvenance.model_validate(fx["provenance"])
+        self._entries = [DictionaryEntry.model_validate(e) for e in fx["entries"]]
+
+    @staticmethod
+    def _candidate(entry: DictionaryEntry, match_type: str) -> DictionaryCandidate:
+        return DictionaryCandidate.model_validate(
+            {
+                "entry_id": entry.entry_id,
+                "writing": entry.writings[0] if entry.writings else None,
+                "reading": entry.readings[0],
+                "senses": entry.senses,
+                "match_type": match_type,
+            }
+        )
+
+    def lookup(
+        self,
+        *,
+        surface: str,
+        lemma: str | None = None,
+        reading: str | None = None,
+        context: str | None = None,
+    ) -> list[DictionaryCandidate]:
+        out: list[DictionaryCandidate] = []
+        seen: set[str] = set()
+        probes = [(surface, "surface"), (lemma, "lemma")]
+        for value, match_type in probes:
+            for e in self._entries:
+                if value and value in e.writings and e.entry_id not in seen:
+                    out.append(self._candidate(e, match_type))
+                    seen.add(e.entry_id)
+        for value in (reading, surface):
+            for e in self._entries:
+                if value and value in e.readings and e.entry_id not in seen:
+                    out.append(self._candidate(e, "reading"))
+                    seen.add(e.entry_id)
+        return out
+
+    def search(self, query: str, *, language: str, limit: int = 20) -> list[DictionaryCandidate]:
+        q = query.strip().lower()
+        if not q:
+            return []
+        out: list[DictionaryCandidate] = []
+        for e in self._entries:
+            if language == "en":
+                if any(q in g.lower() for s in e.senses for g in s.glosses):
+                    out.append(self._candidate(e, "english"))
+            elif any(q in w for w in e.writings):
+                out.append(self._candidate(e, "surface"))
+            elif any(q in r for r in e.readings):
+                out.append(self._candidate(e, "reading"))
+        return out[:limit]
+
+    def get_entry(self, entry_id: str) -> DictionaryEntry | None:
+        return next((e for e in self._entries if e.entry_id == entry_id), None)
+
+    def get_version(self) -> DictionaryProvenance:
+        return self._provenance
+
+
+class InMemoryAudioStore:
+    """Test double for ``AudioStore``. Keys are random and never derived from user input."""
+
+    def __init__(self) -> None:
+        self._objects: dict[str, tuple[bytes, str]] = {}
+
+    async def put(self, owner_id: str, turn_id: str, blob: bytes, mime_type: str) -> str:
+        key = f"audio/{secrets.token_hex(16)}"
+        self._objects[key] = (blob, mime_type)
+        return key
+
+    async def read(self, object_key: str) -> tuple[bytes, str]:
+        try:
+            return self._objects[object_key]
+        except KeyError:
+            raise FileNotFoundError(object_key) from None
+
+    async def delete(self, object_key: str) -> None:
+        self._objects.pop(object_key, None)
+
+
+__all__ = [
+    "FakeAnalysisModel",
+    "FakeConversationModel",
+    "FakeDictionaryProvider",
+    "FakeSpeechRecognizer",
+    "FakeSpeechSynthesizer",
+    "InMemoryAudioStore",
+]

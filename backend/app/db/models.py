@@ -1,0 +1,383 @@
+"""SQLAlchemy models (TDD §4.1). Only tables used by implemented milestones exist."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db.base import Base
+
+SESSION_STATUSES = ("active", "paused", "ended", "deleting")
+REGISTERS = ("casual", "polite", "formal")
+SKILL_LEVELS = ("beginner", "intermediate", "advanced")
+EXPLANATION_LANGUAGES = ("en", "ja")
+ANALYSIS_RUN_STATES = ("completed", "failed", "superseded")
+
+
+def _in(column: str, values: tuple[str, ...]) -> str:
+    return f"{column} IN ({', '.join(repr(v) for v in values)})"
+
+
+class _Timestamps:
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class User(Base):
+    """MVP demo (ADR 002): exactly one row with ``is_demo``; OIDC identity columns stay null."""
+
+    __tablename__ = "users"
+    __table_args__ = (
+        UniqueConstraint("oidc_issuer", "oidc_subject"),
+        CheckConstraint("is_demo OR (oidc_issuer IS NOT NULL AND oidc_subject IS NOT NULL)", name="identity"),
+        Index("uq_users_single_demo", "is_demo", unique=True, postgresql_where=text("is_demo")),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    oidc_issuer: Mapped[str | None] = mapped_column(Text)
+    oidc_subject: Mapped[str | None] = mapped_column(Text)
+    is_demo: Mapped[bool] = mapped_column(Boolean, server_default=text("false"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class Profile(Base):
+    __tablename__ = "profiles"
+    __table_args__ = (
+        CheckConstraint(_in("explanation_language", EXPLANATION_LANGUAGES), name="explanation_language"),
+        CheckConstraint(_in("skill_level", SKILL_LEVELS), name="skill_level"),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    explanation_language: Mapped[str] = mapped_column(String(8), server_default="en", nullable=False)
+    skill_level: Mapped[str] = mapped_column(String(32), server_default="beginner", nullable=False)
+    display_preferences: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, server_default=text("""'{"furigana": true}'::jsonb"""), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class ConversationSession(_Timestamps, Base):
+    __tablename__ = "sessions"
+    __table_args__ = (
+        CheckConstraint(_in("status", SESSION_STATUSES), name="status"),
+        CheckConstraint(_in("register", REGISTERS), name="register"),
+        CheckConstraint(_in("skill_level", SKILL_LEVELS), name="skill_level"),
+        CheckConstraint(
+            "(status = 'ended') = (ended_at IS NOT NULL) OR status = 'deleting'", name="ended_at"
+        ),
+        Index("ix_sessions_owner_created", "owner_user_id", text("created_at DESC")),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    owner_user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    scenario: Mapped[str] = mapped_column(String(64), nullable=False)
+    register: Mapped[str] = mapped_column(String(16), nullable=False)
+    # Snapshot of the profile's skill level when the session started (FR-002).
+    skill_level: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), server_default="active", nullable=False)
+    analysis_generation: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+TURN_STATUSES = ("queued", "processing", "completed", "failed")
+JOB_STATES = ("queued", "running", "succeeded", "failed")
+JOB_LANES = ("voice", "analysis")
+
+
+class Turn(_Timestamps, Base):
+    """One learner utterance or one AI reply, in chronological ``sequence_no`` order.
+
+    Learner turns carry the idempotency fingerprint of the submission and point at their
+    current transcript revision. Assistant turns are immutable replies; ``in_reply_to_turn_id``
+    is unique, so a learner turn can never receive two replies (no duplicate AI turns on retry).
+    """
+
+    __tablename__ = "turns"
+    __table_args__ = (
+        UniqueConstraint("session_id", "sequence_no"),
+        Index(
+            "uq_turns_session_client_turn",
+            "session_id",
+            "client_turn_id",
+            unique=True,
+            postgresql_where=text("client_turn_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_turns_session_idempotency_key",
+            "session_id",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+        ),
+        CheckConstraint("speaker IN ('learner', 'assistant')", name="speaker"),
+        CheckConstraint("sequence_no >= 1", name="sequence_no"),
+        CheckConstraint(_in("status", TURN_STATUSES), name="status"),
+        CheckConstraint("input_mode IS NULL OR input_mode IN ('text', 'voice')", name="input_mode"),
+        CheckConstraint(
+            "(speaker = 'assistant') = (in_reply_to_turn_id IS NOT NULL)", name="assistant_reply_link"
+        ),
+        CheckConstraint("stage IS NULL OR stage IN ('transcribing', 'replying')", name="stage"),
+        CheckConstraint(
+            "error_stage IS NULL OR error_stage IN ('asr', 'conversation', 'tts')", name="error_stage"
+        ),
+        CheckConstraint(
+            "ai_audio_status IS NULL OR ai_audio_status IN ('pending', 'ready', 'failed')",
+            name="ai_audio_status",
+        ),
+        CheckConstraint(
+            "input_mode IS DISTINCT FROM 'voice' OR audio_key IS NOT NULL", name="voice_has_audio"
+        ),
+        CheckConstraint("ai_heard_chunks IS NULL OR ai_heard_chunks >= 0", name="ai_heard_chunks"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("sessions.id", ondelete="CASCADE"), nullable=False
+    )
+    speaker: Mapped[str] = mapped_column(String(16), nullable=False)
+    sequence_no: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
+    client_turn_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    raw_asr_text: Mapped[str | None] = mapped_column(Text)
+    current_revision_no: Mapped[int | None] = mapped_column(Integer)
+    audio_key: Mapped[str | None] = mapped_column(Text)
+    ai_text: Mapped[str | None] = mapped_column(Text)
+    ai_audio_key: Mapped[str | None] = mapped_column(Text)
+    input_mode: Mapped[str | None] = mapped_column(String(8))
+    idempotency_key: Mapped[str | None] = mapped_column(String(128))
+    request_fingerprint: Mapped[str | None] = mapped_column(String(64))
+    in_reply_to_turn_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("turns.id", ondelete="CASCADE"), unique=True
+    )
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    # Provenance of assistant replies (FR-114).
+    ai_provider: Mapped[str | None] = mapped_column(String(64))
+    ai_model_id: Mapped[str | None] = mapped_column(String(200))
+    ai_prompt_version: Mapped[str | None] = mapped_column(String(64))
+    # M3 voice turns. Learner: original upload (immutable) and ASR provenance.
+    audio_mime: Mapped[str | None] = mapped_column(String(32))
+    audio_duration_ms: Mapped[int | None] = mapped_column(Integer)
+    asr_provider: Mapped[str | None] = mapped_column(String(64))
+    asr_model_id: Mapped[str | None] = mapped_column(String(200))
+    # Learner: current pipeline step while processing; which stage a failure happened in.
+    stage: Mapped[str | None] = mapped_column(String(16))
+    error_stage: Mapped[str | None] = mapped_column(String(16))
+    # Assistant: synthesized audio for exactly ``ai_text`` and its TTS provenance.
+    ai_audio_status: Mapped[str | None] = mapped_column(String(16))
+    ai_audio_mime: Mapped[str | None] = mapped_column(String(32))
+    ai_audio_error_code: Mapped[str | None] = mapped_column(String(64))
+    tts_provider: Mapped[str | None] = mapped_column(String(64))
+    tts_model_id: Mapped[str | None] = mapped_column(String(200))
+    tts_voice: Mapped[str | None] = mapped_column(String(64))
+    tts_voice_label: Mapped[str | None] = mapped_column(String(200))
+    tts_credit: Mapped[str | None] = mapped_column(String(200))
+    # Assistant: the learner spoke over the reply (barge-in, ADR 005 slice 3). Set once.
+    # ``ai_heard_chunks``: sentences that had started playing; NULL = the whole reply was heard.
+    ai_interrupted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ai_heard_chunks: Mapped[int | None] = mapped_column(Integer)
+
+
+class ReplyChunk(_Timestamps, Base):
+    """One sentence of a streamed assistant reply and its synthesized audio (ADR 005).
+
+    The assistant turn's ``ai_text`` is the concatenation of its chunk texts in ``seq`` order.
+    Chunks belong to the assistant turn and are deleted with it.
+    """
+
+    __tablename__ = "reply_chunks"
+    __table_args__ = (
+        UniqueConstraint("turn_id", "seq"),
+        CheckConstraint("seq >= 0", name="seq"),
+        CheckConstraint("audio_status IN ('pending', 'ready', 'failed')", name="audio_status"),
+        CheckConstraint("audio_status <> 'ready' OR audio_key IS NOT NULL", name="ready_has_audio"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    turn_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("turns.id", ondelete="CASCADE"), nullable=False
+    )
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    audio_status: Mapped[str] = mapped_column(String(16), nullable=False)
+    audio_key: Mapped[str | None] = mapped_column(Text)
+    audio_mime: Mapped[str | None] = mapped_column(String(32))
+    audio_duration_ms: Mapped[int | None] = mapped_column(Integer)
+
+
+class TranscriptRevision(Base):
+    """Immutable learner text versions (TDD §4.2). Edits and reverts add a revision (M4);
+    confirming sets ``confirmed_at`` on the current one."""
+
+    __tablename__ = "transcript_revisions"
+    __table_args__ = (
+        UniqueConstraint("turn_id", "revision_no"),
+        CheckConstraint("revision_no >= 1", name="revision_no"),
+        CheckConstraint("actor IN ('asr', 'learner')", name="actor"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    turn_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("turns.id", ondelete="CASCADE"), nullable=False
+    )
+    revision_no: Mapped[int] = mapped_column(Integer, nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    actor: Mapped[str] = mapped_column(String(16), nullable=False)
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class AnalysisRun(Base):
+    """One analysis of an exact transcript revision (TDD §4.1–4.3). Immutable once written.
+
+    A run is shown as current only if ``revision_no`` equals the turn's current revision and
+    ``state == "completed"``. ``superseded``: the revision had already been replaced when the
+    analysis finished, so its result was never activated (it is not stored).
+    """
+
+    __tablename__ = "analysis_runs"
+    __table_args__ = (
+        CheckConstraint("scope IN ('turn', 'session')", name="scope"),
+        CheckConstraint(_in("state", ANALYSIS_RUN_STATES), name="state"),
+        CheckConstraint(
+            "(scope = 'turn') = (turn_id IS NOT NULL AND revision_no IS NOT NULL)", name="turn_target"
+        ),
+        CheckConstraint("(state = 'completed') = (result_json IS NOT NULL)", name="result"),
+        Index(
+            "uq_analysis_runs_turn_revision_role",
+            "turn_id",
+            "revision_no",
+            "model_role",
+            unique=True,
+            postgresql_where=text("scope = 'turn'"),
+        ),
+        Index("ix_analysis_runs_session", "session_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    scope: Mapped[str] = mapped_column(String(16), nullable=False)
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("sessions.id", ondelete="CASCADE"), nullable=False
+    )
+    turn_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("turns.id", ondelete="CASCADE")
+    )
+    revision_no: Mapped[int | None] = mapped_column(Integer)
+    model_role: Mapped[str] = mapped_column(String(32), nullable=False)
+    provider: Mapped[str] = mapped_column(String(64), nullable=False)
+    model_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    prompt_version: Mapped[str | None] = mapped_column(String(64))
+    schema_version: Mapped[str | None] = mapped_column(String(64))
+    state: Mapped[str] = mapped_column(String(16), nullable=False)
+    # none_as_null: a missing result is SQL NULL (the CHECK constraint), not JSON null.
+    result_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class Job(_Timestamps, Base):
+    """Durable PostgreSQL work queue (TDD §5.2). Lanes keep analysis from starving voice."""
+
+    __tablename__ = "jobs"
+    __table_args__ = (
+        CheckConstraint(_in("state", JOB_STATES), name="state"),
+        CheckConstraint(_in("lane", JOB_LANES), name="lane"),
+        Index("ix_jobs_claim", "lane", "state", "priority", "run_after"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    kind: Mapped[str] = mapped_column(String(64), nullable=False)
+    lane: Mapped[str] = mapped_column(String(16), nullable=False)
+    dedupe_key: Mapped[str] = mapped_column(String(200), unique=True, nullable=False)
+    state: Mapped[str] = mapped_column(String(16), server_default="queued", nullable=False)
+    priority: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
+    max_attempts: Mapped[int] = mapped_column(Integer, server_default="3", nullable=False)
+    run_after: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    lease_owner: Mapped[str | None] = mapped_column(String(100))
+    payload_json: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    last_error: Mapped[str | None] = mapped_column(Text)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ProviderUsageEvent(Base):
+    """Per-call telemetry (FR-116). Never stores prompts, transcripts or keys."""
+
+    __tablename__ = "provider_usage_events"
+    __table_args__ = (
+        CheckConstraint("status IN ('ok', 'error')", name="status"),
+        Index("ix_provider_usage_session_stage", "session_id", "stage", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    session_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("sessions.id", ondelete="CASCADE")
+    )
+    turn_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("turns.id", ondelete="CASCADE")
+    )
+    stage: Mapped[str] = mapped_column(String(32), nullable=False)
+    provider: Mapped[str] = mapped_column(String(64), nullable=False)
+    model_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    latency_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    usage_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    cost_estimate_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
+    status: Mapped[str] = mapped_column(String(8), nullable=False)
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    request_id: Mapped[str | None] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )

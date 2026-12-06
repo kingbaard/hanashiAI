@@ -1,0 +1,1405 @@
+openapi: 3.1.0
+info:
+  title: hanashiAI API
+  version: 0.0.1
+  description: |
+    Authoritative external API contract for hanashiAI (see docs/TECHNICAL_DESIGN.md §8).
+
+    This file is grown milestone by milestone (ADR 001). It currently contains
+    the M0–M5 surface. `backend/tests/test_openapi_contract.py` fails if the
+    FastAPI-generated OpenAPI diverges from the `paths` and `components.schemas`
+    below (descriptions, summaries and titles are ignored by the comparison).
+
+    **No authentication (ADR 002).** Every request acts as the single demo user.
+    Mutating `/api/v1` requests (POST/PATCH/PUT/DELETE) must send an `Origin`
+    header listed in the server's `ALLOWED_ORIGINS`; otherwise `403 origin_not_allowed`.
+
+    Errors other than request validation (422) use `ErrorResponse`:
+    `{"error": {"code": "...", "message": "..."}}`.
+
+    Planned P0 surface (PRD §8.5), to be added with its milestone:
+    M6 `/api/v1/turns/{id}/analysis`;
+    M8 `/api/v1/sessions/{id}/analysis`, export, `DELETE /api/v1/sessions/{id}`.
+
+    Voice turns are uploaded to `/api/v1/sessions/{id}/turns/voice` (multipart) rather than
+    content-negotiated on `/turns`, so each request body has one schema (M3 decision).
+
+    Health probes are served by the API container for Docker health checks and
+    are not routed publicly by Caddy.
+servers:
+  - url: /
+paths:
+  /health/live:
+    get:
+      tags: [health]
+      summary: Liveness probe
+      description: Process is up. Performs no dependency checks.
+      operationId: getLiveness
+      responses:
+        '200':
+          description: Process is alive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LiveResponse'
+  /health/ready:
+    get:
+      tags: [health]
+      summary: Readiness probe
+      description: Database reachable, schema at Alembic head, audio storage writable, dictionary loaded.
+      operationId: getReadiness
+      responses:
+        '200':
+          description: All dependencies ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadyResponse'
+        '503':
+          description: A dependency is not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadyResponse'
+  /api/v1/me:
+    get:
+      tags: [me]
+      summary: Current user
+      description: The current user and profile preferences. Always the demo user (ADR 002).
+      operationId: getMe
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Me'}
+        '503': {$ref: '#/components/responses/NotReady'}
+  /api/v1/me/preferences:
+    patch:
+      tags: [me]
+      summary: Update preferences
+      description: Partial update of profile preferences (FR-002). Applies to sessions started afterwards.
+      operationId: updatePreferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PreferencesUpdate'}
+      responses:
+        '200':
+          description: Updated user
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Me'}
+        '403': {$ref: '#/components/responses/OriginNotAllowed'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+        '503': {$ref: '#/components/responses/NotReady'}
+  /api/v1/scenarios:
+    get:
+      tags: [sessions]
+      summary: List scenarios
+      description: Conversation scenarios and the registers each offers (PRD §2.1, FR-003).
+      operationId: listScenarios
+      responses:
+        '200':
+          description: Scenario catalog
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScenarioList'}
+  /api/v1/sessions:
+    get:
+      tags: [sessions]
+      summary: List sessions
+      description: The current user's sessions, newest first.
+      operationId: listSessions
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1, maximum: 100, default: 50}
+      responses:
+        '200':
+          description: Sessions
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SessionList'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+        '503': {$ref: '#/components/responses/NotReady'}
+    post:
+      tags: [sessions]
+      summary: Create session
+      description: Start an active session. `register` defaults to the scenario's first register; skill level is copied from the profile.
+      operationId: createSession
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SessionCreate'}
+      responses:
+        '201':
+          description: Created session
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Session'}
+        '403': {$ref: '#/components/responses/OriginNotAllowed'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+        '503': {$ref: '#/components/responses/NotReady'}
+  /api/v1/sessions/{session_id}:
+    get:
+      tags: [sessions]
+      summary: Get session
+      operationId: getSession
+      parameters:
+        - {$ref: '#/components/parameters/SessionId'}
+      responses:
+        '200':
+          description: Session
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Session'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+        '503': {$ref: '#/components/responses/NotReady'}
+  /api/v1/sessions/{session_id}/pause:
+    post:
+      tags: [sessions]
+      summary: Pause session
+      description: Pause an active session. Repeating on a paused session is a no-op.
+      operationId: pauseSession
+      parameters:
+        - {$ref: '#/components/parameters/SessionId'}
+      responses:
+        '200':
+          description: Session after the transition
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Session'}
+        '403': {$ref: '#/components/responses/OriginNotAllowed'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/InvalidTransition'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+        '503': {$ref: '#/components/responses/NotReady'}
+  /api/v1/sessions/{session_id}/resume:
+    post:
+      tags: [sessions]
+      summary: Resume session
+      description: Resume a paused session. Repeating on an active session is a no-op.
+      operationId: resumeSession
+      parameters:
+        - {$ref: '#/components/parameters/SessionId'}
+      responses:
+        '200':
+          description: Session after the transition
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Session'}
+        '403': {$ref: '#/components/responses/OriginNotAllowed'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/InvalidTransition'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+        '503': {$ref: '#/components/responses/NotReady'}
+  /api/v1/sessions/{session_id}/end:
+    post:
+      tags: [sessions]
+      summary: End session
+      description: End an active or paused session. Ended sessions stay readable; repeating is a no-op.
+      operationId: endSession
+      parameters:
+        - {$ref: '#/components/parameters/SessionId'}
+      responses:
+        '200':
+          description: Session after the transition
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Session'}
+        '403': {$ref: '#/components/responses/OriginNotAllowed'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/InvalidTransition'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+        '503': {$ref: '#/components/responses/NotReady'}
+  /api/v1/sessions/{session_id}/turns:
+    get:
+      tags: [turns]
+      summary: List turns
+      description: All turns of a session in conversation order (learner and assistant).
+      operationId: listTurns
+      parameters:
+        - {$ref: '#/components/parameters/SessionId'}
+      responses:
+        '200':
+          description: Turns
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TurnList'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+        '503': {$ref: '#/components/responses/NotReady'}
+    post:
+      tags: [turns]
+      summary: Submit a text turn
+      description: |
+        Typed learner turn (development/demo text mode; voice arrives in M3). The reply is
+        generated asynchronously by the worker; poll `GET /api/v1/turns/{turn_id}/events`.
+        Retries must reuse both `client_turn_id` and `Idempotency-Key`. An identical retry
+        returns 200 with the existing turn; reusing either with a different payload returns
+        409 `idempotency_conflict`. Other 409 codes: `session_not_active`, `turn_in_progress`
+        (one exchange at a time). 403 `text_turns_disabled` when `ENABLE_TEXT_TURNS=false`.
+      operationId: submitTextTurn
+      parameters:
+        - {$ref: '#/components/parameters/SessionId'}
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 8, maxLength: 128}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TextTurnCreate'}
+      responses:
+        '202':
+          description: Accepted; reply pending
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TurnEvents'}
+        '200':
+          description: Identical retry; the existing turn
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TurnEvents'}
+        '403': {$ref: '#/components/responses/OriginNotAllowed'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/InvalidTransition'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+        '503': {$ref: '#/components/responses/NotReady'}
+  /api/v1/sessions/{session_id}/turns/voice:
+    post:
+      tags: [turns]
+      summary: Submit a voice turn
+      description: |
+        Upload a recorded learner turn (multipart). Transcription (ASR), the reply and its speech
+        run asynchronously on the worker; poll `GET /api/v1/turns/{turn_id}/events`.
+        The recording is fully decoded and checked (type, size `MAX_AUDIO_BYTES`, duration
+        `MIN_TURN_MS`..`MAX_TURN_SECONDS`), then stored privately and unchanged. Retries must reuse
+        `client_turn_id`, `Idempotency-Key` and the same audio: an identical retry returns 200 with
+        the existing turn; reusing them with different audio returns 409 `idempotency_conflict`.
+        Other 409 codes: `session_not_active`, `turn_in_progress`.
+      operationId: submitVoiceTurn
+      parameters:
+        - {$ref: '#/components/parameters/SessionId'}
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 8, maxLength: 128}
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: {$ref: '#/components/schemas/Body_submitVoiceTurn'}
+      responses:
+        '202':
+          description: Accepted; transcription and reply pending
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TurnEvents'}
+        '200':
+          description: Identical retry; the existing turn
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TurnEvents'}
+        '403': {$ref: '#/components/responses/OriginNotAllowed'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/InvalidTransition'}
+        '411':
+          description: Multipart upload without Content-Length (`length_required`)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '413':
+          description: Upload too large (`audio_too_large`)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '415':
+          description: Not an accepted audio type (`unsupported_media_type`)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '422':
+          description: Request validation error, or audio rejected (`audio_invalid`, `audio_too_short`, `audio_too_long`)
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - {$ref: '#/components/schemas/HTTPValidationError'}
+                  - {$ref: '#/components/schemas/ErrorResponse'}
+        '503': {$ref: '#/components/responses/NotReady'}
+  /api/v1/turns/{turn_id}/events:
+    get:
+      tags: [turns]
+      summary: Poll turn progress
+      description: Poll a learner turn until `done`; `reply` holds the AI turn once generated. Wait `poll_after_ms` between polls.
+      operationId: getTurnEvents
+      parameters:
+        - name: turn_id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Turn progress
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TurnEvents'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+        '503': {$ref: '#/components/responses/NotReady'}
+  /api/v1/turns/{turn_id}/retry:
+    post:
+      tags: [turns]
+      summary: Retry a failed stage
+      description: |
+        Re-run only the stage that failed, reusing what already succeeded.
+        Learner turn (`retryable` true: failed in ASR or reply, latest learner turn of an active
+        session): re-transcribe the stored recording or regenerate the reply. Assistant turn whose
+        audio failed: re-synthesize speech for the same text (no new LLM call). Retrying something
+        already queued/processing is a no-op. Returns the learner turn's events. 409 codes:
+        `not_retryable` (e.g. `no_speech`, not the latest turn), `session_not_active`.
+      operationId: retryTurn
+      parameters:
+        - {$ref: '#/components/parameters/TurnId'}
+      responses:
+        '200':
+          description: Turn progress after scheduling the retry
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TurnEvents'}
+        '403': {$ref: '#/components/responses/OriginNotAllowed'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/InvalidTransition'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+        '503': {$ref: '#/components/responses/NotReady'}
+  /api/v1/turns/{turn_id}/interrupt:
+    post:
+      tags: [turns]
+      summary: Interrupt a reply (barge-in)
+      description: |
+        ADR 005 slice 3. The learner started speaking over this AI reply. Records how many of its
+        sentences had started playing (`heard_chunks`; null = a whole-reply audio file was playing,
+        treated as fully heard); only the heard text is history for the next reply, and the reply
+        stops being generated. Completes the learner turn it answered, so the interrupting
+        utterance can be uploaded next. Only the reply of the latest learner turn; repeating the
+        call changes nothing (the first interruption wins). Returns the answered learner turn's
+        events. 409 `not_interruptible` for a learner turn or an older reply.
+      operationId: interruptReply
+      parameters:
+        - {$ref: '#/components/parameters/TurnId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/InterruptRequest'}
+      responses:
+        '200':
+          description: The answered learner turn and the interrupted reply
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TurnEvents'}
+        '403': {$ref: '#/components/responses/OriginNotAllowed'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/InvalidTransition'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+  /api/v1/turns/{turn_id}/transcript:
+    get:
+      tags: [turns]
+      summary: Transcript and revisions
+      description: |
+        M4 (FR-020, FR-022). A learner turn's untouched ASR transcript (`original_text`; null for
+        typed turns) and every revision, oldest first. 409 `transcript_not_editable` for an
+        assistant turn or a turn that has not been transcribed yet.
+      operationId: getTranscript
+      parameters:
+        - {$ref: '#/components/parameters/TurnId'}
+      responses:
+        '200':
+          description: The transcript
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Transcript'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/InvalidTransition'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+        '503': {$ref: '#/components/responses/NotReady'}
+    patch:
+      tags: [turns]
+      summary: Edit, confirm or revert the transcript
+      description: |
+        M4 (FR-021–023, TDD §4.3). `expected_revision_no` must be the current revision, else 409
+        `revision_conflict` (reload and reconcile; nothing is lost). `edit` ("I said this", not a
+        grammar correction) and `revert` add revision n+1, mark the session's analysis inputs
+        changed and queue analysis of the new revision; findings of earlier revisions are no
+        longer current. Text equal to the current text, and `confirm`, only mark the current
+        revision confirmed (no new revision, no re-analysis). The recording, the ASR text and AI
+        replies never change; later replies use the current text. 409 `transcript_not_editable`
+        for an assistant turn or one not yet transcribed; 422 `unknown_revision` for a revert target
+        that does not exist.
+      operationId: updateTranscript
+      parameters:
+        - {$ref: '#/components/parameters/TurnId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TranscriptUpdate'}
+      responses:
+        '200':
+          description: The transcript after the change
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Transcript'}
+        '403': {$ref: '#/components/responses/OriginNotAllowed'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/InvalidTransition'}
+        '422':
+          description: Request validation error, or `unknown_revision`
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - {$ref: '#/components/schemas/HTTPValidationError'}
+                  - {$ref: '#/components/schemas/ErrorResponse'}
+        '503': {$ref: '#/components/responses/NotReady'}
+  /api/v1/turns/{turn_id}/audio:
+    get:
+      tags: [turns]
+      summary: Turn audio
+      description: |
+        Learner turn: the original recording, unchanged. Assistant turn: synthesized speech for
+        exactly its text, once `audio.status` is `ready`. Owner-checked and same-origin (no public
+        storage URLs); `Cache-Control: private`. 404 `audio_not_available` when there is none.
+      operationId: getTurnAudio
+      parameters:
+        - {$ref: '#/components/parameters/TurnId'}
+      responses:
+        '200':
+          description: Audio bytes
+          content:
+            audio/mp4:
+              schema: {type: string, format: binary}
+            audio/ogg:
+              schema: {type: string, format: binary}
+            audio/wav:
+              schema: {type: string, format: binary}
+            audio/webm:
+              schema: {type: string, format: binary}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+        '503': {$ref: '#/components/responses/NotReady'}
+  /api/v1/turns/{turn_id}/chunks/{seq}/audio:
+    get:
+      tags: [turns]
+      summary: Reply sentence audio
+      description: |
+        Synthesized speech of one sentence (`seq`) of a streamed reply (ADR 005), playable before
+        the rest of the reply exists. Owner-checked, same-origin. 404 `audio_not_available` when the
+        sentence has no ready audio.
+      operationId: getReplyChunkAudio
+      parameters:
+        - {$ref: '#/components/parameters/TurnId'}
+        - name: seq
+          in: path
+          required: true
+          schema: {type: integer, minimum: 0}
+      responses:
+        '200':
+          description: Audio bytes
+          content:
+            audio/mp4:
+              schema: {type: string, format: binary}
+            audio/ogg:
+              schema: {type: string, format: binary}
+            audio/wav:
+              schema: {type: string, format: binary}
+            audio/webm:
+              schema: {type: string, format: binary}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+  /api/v1/turns/{turn_id}/stream:
+    get:
+      tags: [turns]
+      summary: Live turn events (Server-Sent Events)
+      description: |
+        ADR 005. Owner-checked before streaming (404 otherwise). Events: `turn` (Turn JSON, sent when
+        it changes), `reply` (Turn JSON of the reply; `status: processing` and growing `text` while
+        it streams), `chunk` (ReplyChunk JSON once a sentence's audio is ready or failed, with
+        `id: <reply_id>:<seq>`), `done` (final TurnEvents; the stream then ends), `timeout` (ended
+        before done: poll `/events`), `gone` (the turn no longer exists). A reconnect with
+        `Last-Event-ID` resumes chunks after that id. A reply whose id changes was discarded and
+        regenerated; drop the old one.
+      operationId: streamTurnEvents
+      parameters:
+        - {$ref: '#/components/parameters/TurnId'}
+        - name: last-event-id
+          in: header
+          required: false
+          schema:
+            anyOf: [{type: string, maxLength: 100}, {type: 'null'}]
+      responses:
+        '200':
+          description: Event stream
+          content:
+            text/event-stream:
+              schema: {type: string}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+  /api/v1/turns/{turn_id}/tokens:
+    get:
+      tags:
+      - turns
+      description: 'Words, readings and furigana for a learner turn''s transcript revision (default: current)
+
+        or an AI reply, with code-point offsets into exactly that text (FR-031, FR-075). ``current``
+
+        is false when the revision has been replaced. 404 ``unknown_revision``; 409
+
+        ``transcript_not_editable`` while there is no text yet.'
+      operationId: getTurnTokens
+      parameters:
+      - name: turn_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: revision_no
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            minimum: 1
+          - type: 'null'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TurnTokens'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/dictionary/lookup:
+    get:
+      tags:
+      - dictionary
+      description: 'Entries for a word as written (``surface``), its dictionary form (``lemma``, e.g. 食べる
+
+        for 食べました) or, for kana, its reading. ``reading`` (from the tokenizer) only reorders.'
+      operationId: lookupWord
+      parameters:
+      - name: surface
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 100
+      - name: lemma
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 100
+          - type: 'null'
+      - name: reading
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 100
+          - type: 'null'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DictionaryLookup'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/dictionary/search:
+    get:
+      tags:
+      - dictionary
+      description: 'Search by Japanese (kanji or kana; exact, then prefix) or English (gloss words) (FR-052).
+
+        Without ``language``, a query containing Japanese characters is Japanese.'
+      operationId: searchDictionary
+      parameters:
+      - name: q
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 100
+      - name: language
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - ja
+            - en
+            type: string
+          - type: 'null'
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 50
+          minimum: 1
+          default: 20
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DictionarySearch'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/dictionary/entries/{entry_id}:
+    get:
+      tags:
+      - dictionary
+      description: 'A whole entry: every writing, reading and sense in JMdict order.'
+      operationId: getDictionaryEntry
+      parameters:
+      - name: entry_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 40
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DictionaryEntryOut'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/dictionary/version:
+    get:
+      tags:
+      - dictionary
+      description: 'Dataset, release and licence: shown on the Sources page (FR-076, AT-11).'
+      operationId: getDictionaryVersion
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DictionaryProvenance'
+components:
+  parameters:
+    TurnId:
+      name: turn_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    SessionId:
+      name: session_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+  responses:
+    OriginNotAllowed:
+      description: Origin not allowed
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    NotFound:
+      description: Not found
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    InvalidTransition:
+      description: Conflict (`invalid_transition`, `session_not_active`, `turn_in_progress`, `idempotency_conflict`, `not_retryable`, `not_interruptible`, `revision_conflict`, `transcript_not_editable`)
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    NotReady:
+      description: Not ready (demo user missing; migrations not applied)
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    ValidationFailed:
+      description: Validation Error
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/HTTPValidationError'}
+  schemas:
+    LiveResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          const: ok
+      required: [status]
+    ReadinessCheck:
+      type: object
+      properties:
+        name:
+          type: string
+        status:
+          type: string
+          enum: [ok, failed]
+        detail:
+          anyOf:
+            - type: string
+            - type: 'null'
+          description: Non-sensitive diagnostic (never credentials or user content).
+      required: [name, status]
+    ReadyResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [ready, not_ready]
+        checks:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReadinessCheck'
+      required: [status, checks]
+    ErrorDetail:
+      type: object
+      properties:
+        code: {type: string}
+        message: {type: string}
+      required: [code, message]
+    ErrorResponse:
+      type: object
+      properties:
+        error: {$ref: '#/components/schemas/ErrorDetail'}
+      required: [error]
+    HTTPValidationError:
+      type: object
+      properties:
+        detail:
+          type: array
+          items: {$ref: '#/components/schemas/ValidationError'}
+    ValidationError:
+      type: object
+      properties:
+        loc:
+          type: array
+          items:
+            anyOf: [{type: string}, {type: integer}]
+        msg: {type: string}
+        type: {type: string}
+        input: {}
+        ctx: {type: object}
+      required: [loc, msg, type]
+    DisplayPreferences:
+      type: object
+      additionalProperties: false
+      properties:
+        furigana: {type: boolean, default: true}
+    Preferences:
+      type: object
+      properties:
+        explanation_language: {type: string, enum: [en, ja]}
+        skill_level: {type: string, enum: [beginner, intermediate, advanced]}
+        display: {$ref: '#/components/schemas/DisplayPreferences'}
+      required: [explanation_language, skill_level, display]
+    Me:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        is_demo: {type: boolean, description: Always true while authentication is deferred (ADR 002).}
+        preferences: {$ref: '#/components/schemas/Preferences'}
+      required: [id, is_demo, preferences]
+    PreferencesUpdate:
+      type: object
+      description: At least one field; omitted fields are unchanged; null is rejected.
+      additionalProperties: false
+      properties:
+        explanation_language: {type: string, enum: [en, ja]}
+        skill_level: {type: string, enum: [beginner, intermediate, advanced]}
+        display: {$ref: '#/components/schemas/DisplayPreferences'}
+    ScenarioOut:
+      type: object
+      properties:
+        id: {type: string}
+        title: {type: string}
+        title_ja: {type: string}
+        goal: {type: string}
+        registers:
+          type: array
+          items: {type: string, enum: [casual, polite, formal]}
+        default_register: {type: string, enum: [casual, polite, formal]}
+      required: [id, title, title_ja, goal, registers, default_register]
+    ScenarioList:
+      type: object
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/ScenarioOut'}
+      required: [items]
+    SessionCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        scenario: {type: string, description: A scenario id from GET /api/v1/scenarios.}
+        register: {type: string, enum: [casual, polite, formal], description: Must be offered by the scenario.}
+      required: [scenario]
+    Session:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        scenario: {type: string}
+        register: {type: string, enum: [casual, polite, formal]}
+        skill_level: {type: string, enum: [beginner, intermediate, advanced]}
+        status: {type: string, enum: [active, paused, ended]}
+        turn_count: {type: integer}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        ended_at:
+          anyOf: [{type: string, format: date-time}, {type: 'null'}]
+      required: [id, scenario, register, skill_level, status, turn_count, created_at, updated_at, ended_at]
+    SessionList:
+      type: object
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/Session'}
+      required: [items]
+    TextTurnCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        client_turn_id: {type: string, format: uuid, description: Stable per turn; reuse it when retrying.}
+        text: {type: string, minLength: 1, maxLength: 500, description: Leading/trailing whitespace is removed; blank is rejected.}
+      required: [client_turn_id, text]
+    TurnError:
+      type: object
+      properties:
+        code: {type: string, description: 'Provider error code, e.g. unavailable, timeout or configuration_error.'}
+        message: {type: string}
+        stage:
+          anyOf: [{type: string, enum: [asr, conversation, tts]}, {type: 'null'}]
+          description: Pipeline stage that failed (null for M2-era turns).
+      required: [code, message, stage]
+    ModelInfo:
+      type: object
+      description: Provenance of an assistant reply (FR-114).
+      properties:
+        provider: {type: string}
+        model_id: {type: string}
+        prompt_version:
+          anyOf: [{type: string}, {type: 'null'}]
+      required: [provider, model_id, prompt_version]
+    Turn:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        session_id: {type: string, format: uuid}
+        sequence_no: {type: integer}
+        speaker: {type: string, enum: [learner, assistant]}
+        status: {type: string, enum: [queued, processing, completed, failed]}
+        stage:
+          anyOf: [{type: string, enum: [transcribing, replying]}, {type: 'null'}]
+          description: Learner turns while queued/processing - the current pipeline step.
+        input_mode:
+          anyOf: [{type: string, enum: [text, voice]}, {type: 'null'}]
+        text:
+          anyOf: [{type: string}, {type: 'null'}]
+          description: Learner turns - current transcript revision; assistant turns - the generated reply.
+        revision_no:
+          anyOf: [{type: integer}, {type: 'null'}]
+        original_text:
+          anyOf: [{type: string}, {type: 'null'}]
+          description: Voice learner turns - the untouched speech-recognition transcript (FR-020).
+        confirmed:
+          anyOf: [{type: boolean}, {type: 'null'}]
+          description: |
+            Learner turns - whether the learner confirmed the current text (typed or edited text
+            counts as confirmed). Null while there is no text yet, and for assistant turns.
+        in_reply_to_turn_id:
+          anyOf: [{type: string, format: uuid}, {type: 'null'}]
+        error:
+          anyOf: [{$ref: '#/components/schemas/TurnError'}, {type: 'null'}]
+        model:
+          anyOf: [{$ref: '#/components/schemas/ModelInfo'}, {type: 'null'}]
+          description: Assistant turns - the conversation model that wrote the reply.
+        asr:
+          anyOf: [{$ref: '#/components/schemas/ModelInfo'}, {type: 'null'}]
+          description: Voice learner turns - the ASR model that produced the transcript.
+        audio:
+          anyOf: [{$ref: '#/components/schemas/TurnAudio'}, {type: 'null'}]
+        interruption:
+          anyOf: [{$ref: '#/components/schemas/Interruption'}, {type: 'null'}]
+          description: Assistant turns the learner spoke over (ADR 005 slice 3).
+        retryable:
+          type: boolean
+          description: Whether `POST /api/v1/turns/{turn_id}/retry` can currently help.
+        created_at: {type: string, format: date-time}
+      required: [id, session_id, sequence_no, speaker, status, stage, input_mode, text, revision_no, original_text, confirmed, in_reply_to_turn_id, error, model, asr, audio, interruption, retryable, created_at]
+    Interruption:
+      type: object
+      description: |
+        The learner spoke over this reply. `heard_text` is the part that had started playing;
+        only it is conversation history for the next reply. The full `text` is kept unchanged.
+      properties:
+        heard_chunks:
+          anyOf: [{type: integer}, {type: 'null'}]
+          description: Sentences that had started playing; null when the whole reply was heard.
+        heard_text: {type: string}
+      required: [heard_chunks, heard_text]
+    InterruptRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        heard_chunks:
+          anyOf: [{type: integer, minimum: 0, maximum: 1000}, {type: 'null'}]
+          description: |
+            How many of the reply's sentences had started playing. Null when a whole-reply audio
+            file was playing (treated as fully heard).
+    TranscriptUpdate:
+      type: object
+      additionalProperties: false
+      description: Edit, confirm or revert a learner turn's transcript (TDD §4.3).
+      properties:
+        action: {type: string, enum: [edit, confirm, revert]}
+        expected_revision_no:
+          type: integer
+          minimum: 1
+          description: The current revision the client saw; a different one is a 409 conflict.
+        text:
+          anyOf: [{type: string, minLength: 1, maxLength: 500}, {type: 'null'}]
+          description: "`edit` only: what the learner actually said."
+        revert_to_revision_no:
+          anyOf: [{type: integer, minimum: 1}, {type: 'null'}]
+          description: "`revert` only: the earlier revision whose text to restore."
+      required: [action, expected_revision_no]
+    TranscriptRevision:
+      type: object
+      properties:
+        revision_no: {type: integer}
+        text: {type: string}
+        actor:
+          type: string
+          enum: [asr, learner]
+          description: Who produced this text.
+        confirmed_at:
+          anyOf: [{type: string, format: date-time}, {type: 'null'}]
+        created_at: {type: string, format: date-time}
+      required: [revision_no, text, actor, confirmed_at, created_at]
+    Transcript:
+      type: object
+      description: A learner turn's original transcript and every revision (immutable, FR-022).
+      properties:
+        turn_id: {type: string, format: uuid}
+        original_text:
+          anyOf: [{type: string}, {type: 'null'}]
+          description: Voice turns - the untouched ASR transcript.
+        current_revision_no: {type: integer}
+        confirmed: {type: boolean}
+        revisions:
+          type: array
+          items: {$ref: '#/components/schemas/TranscriptRevision'}
+          description: Oldest first.
+      required: [turn_id, original_text, current_revision_no, confirmed, revisions]
+    TurnAudio:
+      type: object
+      description: Learner - the original recording. Assistant - synthesized speech for exactly `text`.
+      properties:
+        status: {type: string, enum: [pending, ready, failed]}
+        url:
+          anyOf: [{type: string}, {type: 'null'}]
+          description: Same-origin, owner-checked URL; null until ready.
+        mime_type:
+          anyOf: [{type: string}, {type: 'null'}]
+        duration_ms:
+          anyOf: [{type: integer}, {type: 'null'}]
+        voice:
+          anyOf: [{type: string}, {type: 'null'}]
+        credit:
+          anyOf: [{type: string}, {type: 'null'}]
+          description: Attribution required by the voice's terms (e.g. VOICEVOX:冥鳴ひまり); display it.
+        model:
+          anyOf: [{$ref: '#/components/schemas/ModelInfo'}, {type: 'null'}]
+        error:
+          anyOf: [{$ref: '#/components/schemas/TurnError'}, {type: 'null'}]
+      required: [status, url, mime_type, duration_ms, voice, credit, model, error]
+    Body_submitVoiceTurn:
+      type: object
+      properties:
+        client_turn_id: {type: string, format: uuid, description: Stable per turn; reuse it when retrying.}
+        audio:
+          type: string
+          contentMediaType: application/octet-stream
+          description: 'Recording: audio/webm, audio/ogg, audio/mp4 or audio/wav (codec parameters allowed).'
+      required: [client_turn_id, audio]
+    TurnList:
+      type: object
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/Turn'}
+      required: [items]
+    TurnEvents:
+      type: object
+      properties:
+        turn: {$ref: '#/components/schemas/Turn'}
+        reply:
+          anyOf: [{$ref: '#/components/schemas/Turn'}, {type: 'null'}]
+        chunks:
+          type: array
+          description: Sentences of `reply` whose audio is ready or failed, in order (ADR 005).
+          items: {$ref: '#/components/schemas/ReplyChunk'}
+        done: {type: boolean}
+        poll_after_ms:
+          anyOf: [{type: integer}, {type: 'null'}]
+      required: [turn, reply, done, poll_after_ms]
+    ReplyChunk:
+      type: object
+      description: One spoken sentence of a streamed reply (ADR 005).
+      properties:
+        reply_id: {type: string, format: uuid}
+        seq: {type: integer, minimum: 0}
+        text: {type: string}
+        status: {type: string, enum: [ready, failed]}
+        url:
+          anyOf: [{type: string}, {type: 'null'}]
+        duration_ms:
+          anyOf: [{type: integer}, {type: 'null'}]
+      required: [reply_id, seq, text, status, url, duration_ms]
+    DictionaryCandidate:
+      properties:
+        entry_id:
+          type: string
+        writing:
+          anyOf:
+          - type: string
+          - type: 'null'
+        reading:
+          type: string
+        senses:
+          items:
+            $ref: '#/components/schemas/DictionarySense'
+          type: array
+        match_type:
+          type: string
+          enum:
+          - surface
+          - lemma
+          - reading
+          - english
+      additionalProperties: false
+      type: object
+      required:
+      - entry_id
+      - writing
+      - reading
+      - senses
+      - match_type
+    DictionaryEntry:
+      properties:
+        entry_id:
+          type: string
+        writings:
+          items:
+            type: string
+          type: array
+        readings:
+          items:
+            type: string
+          type: array
+        senses:
+          items:
+            $ref: '#/components/schemas/DictionarySense'
+          type: array
+      additionalProperties: false
+      type: object
+      required:
+      - entry_id
+      - writings
+      - readings
+      - senses
+    DictionaryEntryOut:
+      properties:
+        entry:
+          $ref: '#/components/schemas/DictionaryEntry'
+        provenance:
+          $ref: '#/components/schemas/DictionaryProvenance'
+      type: object
+      required:
+      - entry
+      - provenance
+    DictionaryLookup:
+      properties:
+        surface:
+          type: string
+        lemma:
+          anyOf:
+          - type: string
+          - type: 'null'
+        reading:
+          anyOf:
+          - type: string
+          - type: 'null'
+        candidates:
+          items:
+            $ref: '#/components/schemas/DictionaryCandidate'
+          type: array
+          description: 'Empty: no entry (explicit not-found).'
+        ambiguous:
+          type: boolean
+          description: 'More than one candidate: the choice is tentative.'
+        provenance:
+          $ref: '#/components/schemas/DictionaryProvenance'
+      type: object
+      required:
+      - surface
+      - lemma
+      - reading
+      - candidates
+      - ambiguous
+      - provenance
+      description: 'Entries for a clicked word. Several candidates means the word is ambiguous out of context
+
+        (はし: 橋, 箸, 端 …); the order is a ranking, not a decision about which one was meant.'
+    DictionaryProvenance:
+      properties:
+        name:
+          type: string
+        dataset_version:
+          type: string
+        license_name:
+          type: string
+        license_url:
+          type: string
+        attribution:
+          type: string
+        is_fixture:
+          type: boolean
+        upstream_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+        source_sha256:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: SHA-256 of the imported source file.
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      - dataset_version
+      - license_name
+      - license_url
+      - attribution
+      - is_fixture
+    DictionarySearch:
+      properties:
+        query:
+          type: string
+        language:
+          type: string
+          enum:
+          - ja
+          - en
+        candidates:
+          items:
+            $ref: '#/components/schemas/DictionaryCandidate'
+          type: array
+        provenance:
+          $ref: '#/components/schemas/DictionaryProvenance'
+      type: object
+      required:
+      - query
+      - language
+      - candidates
+      - provenance
+    DictionarySense:
+      properties:
+        sense_index:
+          type: integer
+          minimum: 1.0
+        glosses:
+          items:
+            type: string
+          type: array
+        part_of_speech:
+          items:
+            type: string
+          type: array
+          default: []
+        usage_tags:
+          items:
+            type: string
+          type: array
+          default: []
+      additionalProperties: false
+      type: object
+      required:
+      - sense_index
+      - glosses
+    Ruby:
+      properties:
+        text:
+          type: string
+        reading:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Hiragana over kanji; null for kana and symbols.
+      type: object
+      required:
+      - text
+      - reading
+    TurnTokens:
+      properties:
+        turn_id:
+          type: string
+          format: uuid
+        revision_no:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          description: 'Learner turns: the transcript revision annotated.'
+        current:
+          type: boolean
+          description: False when a newer transcript revision exists.
+        text:
+          type: string
+        words:
+          items:
+            $ref: '#/components/schemas/Word'
+          type: array
+        tokenizer:
+          type: string
+          description: Tokenizer and dictionary version used.
+      type: object
+      required:
+      - turn_id
+      - revision_no
+      - current
+      - text
+      - words
+      - tokenizer
+      description: 'Annotations for exactly one text: a learner turn''s transcript revision or an AI reply.'
+    Word:
+      properties:
+        start_cp:
+          type: integer
+          minimum: 0.0
+          description: Unicode code-point offset (inclusive) into `text`.
+        end_cp:
+          type: integer
+          minimum: 0.0
+          description: Unicode code-point offset (exclusive) into `text`.
+        surface:
+          type: string
+        lemma:
+          type: string
+          description: Dictionary form of the first part (食べる for 食べました).
+        reading:
+          type: string
+          description: Hiragana; empty when the tokenizer has none.
+        pos:
+          items:
+            type: string
+          type: array
+          description: Tokenizer part of speech (Sudachi, Japanese labels).
+        lookup:
+          type: boolean
+          description: Worth looking up (false for punctuation, symbols, spaces).
+        ruby:
+          items:
+            $ref: '#/components/schemas/Ruby'
+          type: array
+          description: Furigana segments; their texts join to `surface`.
+        components:
+          items:
+            $ref: '#/components/schemas/WordComponent'
+          type: array
+          description: Shorter units of a long compound, to look up when it has no entry.
+      type: object
+      required:
+      - start_cp
+      - end_cp
+      - surface
+      - lemma
+      - reading
+      - pos
+      - lookup
+      - ruby
+      - components
+      description: 'A clickable unit of text: a content word with any inflecting auxiliaries (食べました),
+
+        as found by the tokenizer. Not a claim that it is one dictionary entry.'
+    WordComponent:
+      properties:
+        surface:
+          type: string
+        lemma:
+          type: string
+        reading:
+          type: string
+      type: object
+      required:
+      - surface
+      - lemma
+      - reading

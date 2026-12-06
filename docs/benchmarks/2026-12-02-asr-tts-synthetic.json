@@ -1,0 +1,832 @@
+{
+  "mode": "synthetic (VOICEVOX voices; NOT learner speech)",
+  "date": "2026-12-02",
+  "asr_url": "http://127.0.0.1:8090/v1",
+  "tts": {
+    "url": "http://127.0.0.1:50021",
+    "voices": [
+      "冥鳴ひまり",
+      "青山龍星"
+    ],
+    "latency_p50_s": 0.145,
+    "latency_p95_s": 0.178
+  },
+  "models": {
+    "large-v3-turbo": {
+      "summary": {
+        "clips": 40,
+        "mean_cer_correct": 0.0042,
+        "mean_cer_learner_error": 0.0464,
+        "exact_match_rate": 0.85,
+        "errors_preserved": "14/16",
+        "no_speech_hallucinations": [],
+        "latency_p50_s": 0.117,
+        "latency_p95_s": 0.121
+      },
+      "rows": [
+        {
+          "id": "movie_to",
+          "voice": "冥鳴ひまり",
+          "kind": "correct",
+          "expected": "昨日、友達と映画を見ました。",
+          "hypothesis": "昨日、友達と映画を見ました。",
+          "seconds": 0.117,
+          "cer": 0.0
+        },
+        {
+          "id": "movie_to",
+          "voice": "青山龍星",
+          "kind": "correct",
+          "expected": "昨日、友達と映画を見ました。",
+          "hypothesis": "昨日、友達と映画を見ました。",
+          "seconds": 0.118,
+          "cer": 0.0
+        },
+        {
+          "id": "menu",
+          "voice": "冥鳴ひまり",
+          "kind": "correct",
+          "expected": "すみません、メニューをください。",
+          "hypothesis": "すみません、メニューをください。",
+          "seconds": 0.12,
+          "cer": 0.0
+        },
+        {
+          "id": "menu",
+          "voice": "青山龍星",
+          "kind": "correct",
+          "expected": "すみません、メニューをください。",
+          "hypothesis": "すみません、メニューをください。",
+          "seconds": 0.117,
+          "cer": 0.0
+        },
+        {
+          "id": "station_way",
+          "voice": "冥鳴ひまり",
+          "kind": "correct",
+          "expected": "駅までどうやって行けばいいですか。",
+          "hypothesis": "駅までどうやって行けばいいですか?",
+          "seconds": 0.117,
+          "cer": 0.0
+        },
+        {
+          "id": "station_way",
+          "voice": "青山龍星",
+          "kind": "correct",
+          "expected": "駅までどうやって行けばいいですか。",
+          "hypothesis": "駅までどうやって行けばいいですか",
+          "seconds": 0.118,
+          "cer": 0.0
+        },
+        {
+          "id": "meeting",
+          "voice": "冥鳴ひまり",
+          "kind": "correct",
+          "expected": "来週の会議の資料を準備しておきます。",
+          "hypothesis": "来週の会議の資料を準備しておきます。",
+          "seconds": 0.119,
+          "cer": 0.0
+        },
+        {
+          "id": "meeting",
+          "voice": "青山龍星",
+          "kind": "correct",
+          "expected": "来週の会議の資料を準備しておきます。",
+          "hypothesis": "来週の会議の資料を準備しておきます。",
+          "seconds": 0.122,
+          "cer": 0.0
+        },
+        {
+          "id": "app",
+          "voice": "冥鳴ひまり",
+          "kind": "correct",
+          "expected": "スマホのアプリで予約しました。",
+          "hypothesis": "スマホのアプリで予約しました。",
+          "seconds": 0.12,
+          "cer": 0.0
+        },
+        {
+          "id": "app",
+          "voice": "青山龍星",
+          "kind": "correct",
+          "expected": "スマホのアプリで予約しました。",
+          "hypothesis": "スマホのアプリで予約しました。",
+          "seconds": 0.121,
+          "cer": 0.0
+        },
+        {
+          "id": "konbini",
+          "voice": "冥鳴ひまり",
+          "kind": "correct",
+          "expected": "コンビニでお弁当を買いました。",
+          "hypothesis": "コンビニでお弁当を買いました。",
+          "seconds": 0.12,
+          "cer": 0.0
+        },
+        {
+          "id": "konbini",
+          "voice": "青山龍星",
+          "kind": "correct",
+          "expected": "コンビニでお弁当を買いました。",
+          "hypothesis": "コンビニでお弁当を買いました。",
+          "seconds": 0.123,
+          "cer": 0.0
+        },
+        {
+          "id": "mansion",
+          "voice": "冥鳴ひまり",
+          "kind": "correct",
+          "expected": "私はマンションに住んでいます。",
+          "hypothesis": "私はマンションに住んでいます。",
+          "seconds": 0.118,
+          "cer": 0.0
+        },
+        {
+          "id": "mansion",
+          "voice": "青山龍星",
+          "kind": "correct",
+          "expected": "私はマンションに住んでいます。",
+          "hypothesis": "私はマンションに住んでいます。",
+          "seconds": 0.116,
+          "cer": 0.0
+        },
+        {
+          "id": "evidence",
+          "voice": "冥鳴ひまり",
+          "kind": "correct",
+          "expected": "このレポートのエビデンスはありますか。",
+          "hypothesis": "このレポートのエビデンスはありますか?",
+          "seconds": 0.121,
+          "cer": 0.0
+        },
+        {
+          "id": "evidence",
+          "voice": "青山龍星",
+          "kind": "correct",
+          "expected": "このレポートのエビデンスはありますか。",
+          "hypothesis": "このレポートのエビデンスはありますか?",
+          "seconds": 0.118,
+          "cer": 0.0
+        },
+        {
+          "id": "salaryman",
+          "voice": "冥鳴ひまり",
+          "kind": "correct",
+          "expected": "父はサラリーマンとして働いています。",
+          "hypothesis": "父はサラリーマンとして働いています。",
+          "seconds": 0.121,
+          "cer": 0.0
+        },
+        {
+          "id": "salaryman",
+          "voice": "青山龍星",
+          "kind": "correct",
+          "expected": "父はサラリーマンとして働いています。",
+          "hypothesis": "父はサラリーマンとして働いています。",
+          "seconds": 0.12,
+          "cer": 0.0
+        },
+        {
+          "id": "check",
+          "voice": "冥鳴ひまり",
+          "kind": "correct",
+          "expected": "お会計をお願いします。",
+          "hypothesis": "お会見をお願いします。",
+          "seconds": 0.109,
+          "cer": 0.1
+        },
+        {
+          "id": "check",
+          "voice": "青山龍星",
+          "kind": "correct",
+          "expected": "お会計をお願いします。",
+          "hypothesis": "お会計をお願いします。",
+          "seconds": 0.111,
+          "cer": 0.0
+        },
+        {
+          "id": "hai",
+          "voice": "冥鳴ひまり",
+          "kind": "correct",
+          "expected": "はい。",
+          "hypothesis": "はい。",
+          "seconds": 0.102,
+          "cer": 0.0
+        },
+        {
+          "id": "hai",
+          "voice": "青山龍星",
+          "kind": "correct",
+          "expected": "はい。",
+          "hypothesis": "はい。",
+          "seconds": 0.103,
+          "cer": 0.0
+        },
+        {
+          "id": "notepc",
+          "voice": "冥鳴ひまり",
+          "kind": "correct",
+          "expected": "ノートパソコンを持ってきました。",
+          "hypothesis": "ノートパソコンを持ってきました",
+          "seconds": 0.113,
+          "cer": 0.0
+        },
+        {
+          "id": "notepc",
+          "voice": "青山龍星",
+          "kind": "correct",
+          "expected": "ノートパソコンを持ってきました。",
+          "hypothesis": "ノートパソコンを持ってきました。",
+          "seconds": 0.117,
+          "cer": 0.0
+        },
+        {
+          "id": "particle_ni",
+          "voice": "冥鳴ひまり",
+          "kind": "learner_error",
+          "expected": "昨日、友達に映画を見ました。",
+          "hypothesis": "昨日、友達に映画を見ました。",
+          "seconds": 0.119,
+          "cer": 0.0,
+          "error_preserved": true
+        },
+        {
+          "id": "particle_ni",
+          "voice": "青山龍星",
+          "kind": "learner_error",
+          "expected": "昨日、友達に映画を見ました。",
+          "hypothesis": "昨日、友達に映画を見ました。",
+          "seconds": 0.121,
+          "cer": 0.0,
+          "error_preserved": true
+        },
+        {
+          "id": "suru_desu",
+          "voice": "冥鳴ひまり",
+          "kind": "learner_error",
+          "expected": "私は日本語を勉強するです。",
+          "hypothesis": "私は日本語を勉強するです。",
+          "seconds": 0.114,
+          "cer": 0.0,
+          "error_preserved": true
+        },
+        {
+          "id": "suru_desu",
+          "voice": "青山龍星",
+          "kind": "learner_error",
+          "expected": "私は日本語を勉強するです。",
+          "hypothesis": "私は日本語を勉強するです。",
+          "seconds": 0.117,
+          "cer": 0.0,
+          "error_preserved": true
+        },
+        {
+          "id": "samui_deshita",
+          "voice": "冥鳴ひまり",
+          "kind": "learner_error",
+          "expected": "昨日は寒いでした。",
+          "hypothesis": "昨日は寒いでした。",
+          "seconds": 0.112,
+          "cer": 0.0,
+          "error_preserved": true
+        },
+        {
+          "id": "samui_deshita",
+          "voice": "青山龍星",
+          "kind": "learner_error",
+          "expected": "昨日は寒いでした。",
+          "hypothesis": "昨日は寒いでした。",
+          "seconds": 0.11,
+          "cer": 0.0,
+          "error_preserved": true
+        },
+        {
+          "id": "iku_no_michi",
+          "voice": "冥鳴ひまり",
+          "kind": "learner_error",
+          "expected": "駅に行くの道を教えてください。",
+          "hypothesis": "駅に行くの道を教えてください。",
+          "seconds": 0.116,
+          "cer": 0.0,
+          "error_preserved": true
+        },
+        {
+          "id": "iku_no_michi",
+          "voice": "青山龍星",
+          "kind": "learner_error",
+          "expected": "駅に行くの道を教えてください。",
+          "hypothesis": "駅に行くの道を教えてください。",
+          "seconds": 0.118,
+          "cer": 0.0,
+          "error_preserved": true
+        },
+        {
+          "id": "gakkou_wo",
+          "voice": "冥鳴ひまり",
+          "kind": "learner_error",
+          "expected": "明日、学校を行きます。",
+          "hypothesis": "明日、学校を行きます。",
+          "seconds": 0.112,
+          "cer": 0.0,
+          "error_preserved": true
+        },
+        {
+          "id": "gakkou_wo",
+          "voice": "青山龍星",
+          "kind": "learner_error",
+          "expected": "明日、学校を行きます。",
+          "hypothesis": "明日、学校を行きます。",
+          "seconds": 0.113,
+          "cer": 0.0,
+          "error_preserved": true
+        },
+        {
+          "id": "oishii_kunai",
+          "voice": "冥鳴ひまり",
+          "kind": "learner_error",
+          "expected": "この料理はおいしいくないです。",
+          "hypothesis": "この料理は美味しいくないです。",
+          "seconds": 0.113,
+          "cer": 0.1429,
+          "error_preserved": true
+        },
+        {
+          "id": "oishii_kunai",
+          "voice": "青山龍星",
+          "kind": "learner_error",
+          "expected": "この料理はおいしいくないです。",
+          "hypothesis": "この料理は美味しくないです。",
+          "seconds": 0.114,
+          "cer": 0.2143,
+          "error_preserved": false
+        },
+        {
+          "id": "kuru_no_toki",
+          "voice": "冥鳴ひまり",
+          "kind": "learner_error",
+          "expected": "日本に来るのとき、緊張しました。",
+          "hypothesis": "日本に来るの時、緊張しました。",
+          "seconds": 0.115,
+          "cer": 0.1429,
+          "error_preserved": true
+        },
+        {
+          "id": "kuru_no_toki",
+          "voice": "青山龍星",
+          "kind": "learner_error",
+          "expected": "日本に来るのとき、緊張しました。",
+          "hypothesis": "日本に来るの時、緊張しました。",
+          "seconds": 0.115,
+          "cer": 0.1429,
+          "error_preserved": true
+        },
+        {
+          "id": "takai_no_hito",
+          "voice": "冥鳴ひまり",
+          "kind": "learner_error",
+          "expected": "彼は背が高いの人です。",
+          "hypothesis": "彼は背が高いの忍です。",
+          "seconds": 0.115,
+          "cer": 0.1,
+          "error_preserved": false
+        },
+        {
+          "id": "takai_no_hito",
+          "voice": "青山龍星",
+          "kind": "learner_error",
+          "expected": "彼は背が高いの人です。",
+          "hypothesis": "彼は背が高いの人です。",
+          "seconds": 0.114,
+          "cer": 0.0,
+          "error_preserved": true
+        },
+        {
+          "id": "silence_3s",
+          "voice": "-",
+          "kind": "no_speech",
+          "expected": "",
+          "hypothesis": "",
+          "seconds": 0.02,
+          "cer": 0.0
+        },
+        {
+          "id": "low_noise_3s",
+          "voice": "-",
+          "kind": "no_speech",
+          "expected": "",
+          "hypothesis": "",
+          "seconds": 0.019,
+          "cer": 0.0
+        }
+      ]
+    },
+    "kotoba-whisper-v2.0": {
+      "summary": {
+        "clips": 40,
+        "mean_cer_correct": 0.0,
+        "mean_cer_learner_error": 0.0223,
+        "exact_match_rate": 0.925,
+        "errors_preserved": "15/16",
+        "no_speech_hallucinations": [],
+        "latency_p50_s": 0.111,
+        "latency_p95_s": 0.115
+      },
+      "rows": [
+        {
+          "id": "movie_to",
+          "voice": "冥鳴ひまり",
+          "kind": "correct",
+          "expected": "昨日、友達と映画を見ました。",
+          "hypothesis": "昨日、友達と映画を見ました。",
+          "seconds": 0.113,
+          "cer": 0.0
+        },
+        {
+          "id": "movie_to",
+          "voice": "青山龍星",
+          "kind": "correct",
+          "expected": "昨日、友達と映画を見ました。",
+          "hypothesis": "昨日、友達と映画を見ました。",
+          "seconds": 0.115,
+          "cer": 0.0
+        },
+        {
+          "id": "menu",
+          "voice": "冥鳴ひまり",
+          "kind": "correct",
+          "expected": "すみません、メニューをください。",
+          "hypothesis": "すみませんメニューをください",
+          "seconds": 0.111,
+          "cer": 0.0
+        },
+        {
+          "id": "menu",
+          "voice": "青山龍星",
+          "kind": "correct",
+          "expected": "すみません、メニューをください。",
+          "hypothesis": "すみません、メニューをください。",
+          "seconds": 0.111,
+          "cer": 0.0
+        },
+        {
+          "id": "station_way",
+          "voice": "冥鳴ひまり",
+          "kind": "correct",
+          "expected": "駅までどうやって行けばいいですか。",
+          "hypothesis": "駅までどうやって行けばいいですか",
+          "seconds": 0.114,
+          "cer": 0.0
+        },
+        {
+          "id": "station_way",
+          "voice": "青山龍星",
+          "kind": "correct",
+          "expected": "駅までどうやって行けばいいですか。",
+          "hypothesis": "駅までどうやって行けばいいですか",
+          "seconds": 0.109,
+          "cer": 0.0
+        },
+        {
+          "id": "meeting",
+          "voice": "冥鳴ひまり",
+          "kind": "correct",
+          "expected": "来週の会議の資料を準備しておきます。",
+          "hypothesis": "来週の会議の資料を準備しておきます",
+          "seconds": 0.113,
+          "cer": 0.0
+        },
+        {
+          "id": "meeting",
+          "voice": "青山龍星",
+          "kind": "correct",
+          "expected": "来週の会議の資料を準備しておきます。",
+          "hypothesis": "来週の会議の資料を準備しておきます",
+          "seconds": 0.115,
+          "cer": 0.0
+        },
+        {
+          "id": "app",
+          "voice": "冥鳴ひまり",
+          "kind": "correct",
+          "expected": "スマホのアプリで予約しました。",
+          "hypothesis": "スマホのアプリで予約しました",
+          "seconds": 0.114,
+          "cer": 0.0
+        },
+        {
+          "id": "app",
+          "voice": "青山龍星",
+          "kind": "correct",
+          "expected": "スマホのアプリで予約しました。",
+          "hypothesis": "スマホのアプリで予約しました",
+          "seconds": 0.111,
+          "cer": 0.0
+        },
+        {
+          "id": "konbini",
+          "voice": "冥鳴ひまり",
+          "kind": "correct",
+          "expected": "コンビニでお弁当を買いました。",
+          "hypothesis": "コンビニでお弁当を買いました。",
+          "seconds": 0.111,
+          "cer": 0.0
+        },
+        {
+          "id": "konbini",
+          "voice": "青山龍星",
+          "kind": "correct",
+          "expected": "コンビニでお弁当を買いました。",
+          "hypothesis": "コンビニでお弁当を買いました",
+          "seconds": 0.111,
+          "cer": 0.0
+        },
+        {
+          "id": "mansion",
+          "voice": "冥鳴ひまり",
+          "kind": "correct",
+          "expected": "私はマンションに住んでいます。",
+          "hypothesis": "私はマンションに住んでいます",
+          "seconds": 0.111,
+          "cer": 0.0
+        },
+        {
+          "id": "mansion",
+          "voice": "青山龍星",
+          "kind": "correct",
+          "expected": "私はマンションに住んでいます。",
+          "hypothesis": "私はマンションに住んでいます",
+          "seconds": 0.111,
+          "cer": 0.0
+        },
+        {
+          "id": "evidence",
+          "voice": "冥鳴ひまり",
+          "kind": "correct",
+          "expected": "このレポートのエビデンスはありますか。",
+          "hypothesis": "このレポートのエビデンスはありますか",
+          "seconds": 0.116,
+          "cer": 0.0
+        },
+        {
+          "id": "evidence",
+          "voice": "青山龍星",
+          "kind": "correct",
+          "expected": "このレポートのエビデンスはありますか。",
+          "hypothesis": "このレポートのエビデンスはありますか",
+          "seconds": 0.113,
+          "cer": 0.0
+        },
+        {
+          "id": "salaryman",
+          "voice": "冥鳴ひまり",
+          "kind": "correct",
+          "expected": "父はサラリーマンとして働いています。",
+          "hypothesis": "父はサラリーマンとして働いています",
+          "seconds": 0.114,
+          "cer": 0.0
+        },
+        {
+          "id": "salaryman",
+          "voice": "青山龍星",
+          "kind": "correct",
+          "expected": "父はサラリーマンとして働いています。",
+          "hypothesis": "父はサラリーマンとして働いています",
+          "seconds": 0.112,
+          "cer": 0.0
+        },
+        {
+          "id": "check",
+          "voice": "冥鳴ひまり",
+          "kind": "correct",
+          "expected": "お会計をお願いします。",
+          "hypothesis": "お会計をお願いします",
+          "seconds": 0.105,
+          "cer": 0.0
+        },
+        {
+          "id": "check",
+          "voice": "青山龍星",
+          "kind": "correct",
+          "expected": "お会計をお願いします。",
+          "hypothesis": "お会計をお願いします",
+          "seconds": 0.105,
+          "cer": 0.0
+        },
+        {
+          "id": "hai",
+          "voice": "冥鳴ひまり",
+          "kind": "correct",
+          "expected": "はい。",
+          "hypothesis": "はい",
+          "seconds": 0.098,
+          "cer": 0.0
+        },
+        {
+          "id": "hai",
+          "voice": "青山龍星",
+          "kind": "correct",
+          "expected": "はい。",
+          "hypothesis": "はい",
+          "seconds": 0.098,
+          "cer": 0.0
+        },
+        {
+          "id": "notepc",
+          "voice": "冥鳴ひまり",
+          "kind": "correct",
+          "expected": "ノートパソコンを持ってきました。",
+          "hypothesis": "ノートパソコンを持ってきました",
+          "seconds": 0.11,
+          "cer": 0.0
+        },
+        {
+          "id": "notepc",
+          "voice": "青山龍星",
+          "kind": "correct",
+          "expected": "ノートパソコンを持ってきました。",
+          "hypothesis": "ノートパソコンを持ってきました",
+          "seconds": 0.11,
+          "cer": 0.0
+        },
+        {
+          "id": "particle_ni",
+          "voice": "冥鳴ひまり",
+          "kind": "learner_error",
+          "expected": "昨日、友達に映画を見ました。",
+          "hypothesis": "昨日、友達に映画を見ました。",
+          "seconds": 0.116,
+          "cer": 0.0,
+          "error_preserved": true
+        },
+        {
+          "id": "particle_ni",
+          "voice": "青山龍星",
+          "kind": "learner_error",
+          "expected": "昨日、友達に映画を見ました。",
+          "hypothesis": "昨日、友達に映画を見ました。",
+          "seconds": 0.112,
+          "cer": 0.0,
+          "error_preserved": true
+        },
+        {
+          "id": "suru_desu",
+          "voice": "冥鳴ひまり",
+          "kind": "learner_error",
+          "expected": "私は日本語を勉強するです。",
+          "hypothesis": "私は日本語を勉強するです",
+          "seconds": 0.115,
+          "cer": 0.0,
+          "error_preserved": true
+        },
+        {
+          "id": "suru_desu",
+          "voice": "青山龍星",
+          "kind": "learner_error",
+          "expected": "私は日本語を勉強するです。",
+          "hypothesis": "私は日本語を勉強するです。",
+          "seconds": 0.113,
+          "cer": 0.0,
+          "error_preserved": true
+        },
+        {
+          "id": "samui_deshita",
+          "voice": "冥鳴ひまり",
+          "kind": "learner_error",
+          "expected": "昨日は寒いでした。",
+          "hypothesis": "昨日は寒いでした。",
+          "seconds": 0.108,
+          "cer": 0.0,
+          "error_preserved": true
+        },
+        {
+          "id": "samui_deshita",
+          "voice": "青山龍星",
+          "kind": "learner_error",
+          "expected": "昨日は寒いでした。",
+          "hypothesis": "昨日は寒いでした。",
+          "seconds": 0.108,
+          "cer": 0.0,
+          "error_preserved": true
+        },
+        {
+          "id": "iku_no_michi",
+          "voice": "冥鳴ひまり",
+          "kind": "learner_error",
+          "expected": "駅に行くの道を教えてください。",
+          "hypothesis": "駅に行くの道を教えてください",
+          "seconds": 0.111,
+          "cer": 0.0,
+          "error_preserved": true
+        },
+        {
+          "id": "iku_no_michi",
+          "voice": "青山龍星",
+          "kind": "learner_error",
+          "expected": "駅に行くの道を教えてください。",
+          "hypothesis": "駅に行くの道を教えてください",
+          "seconds": 0.111,
+          "cer": 0.0,
+          "error_preserved": true
+        },
+        {
+          "id": "gakkou_wo",
+          "voice": "冥鳴ひまり",
+          "kind": "learner_error",
+          "expected": "明日、学校を行きます。",
+          "hypothesis": "明日、学校を行きます。",
+          "seconds": 0.11,
+          "cer": 0.0,
+          "error_preserved": true
+        },
+        {
+          "id": "gakkou_wo",
+          "voice": "青山龍星",
+          "kind": "learner_error",
+          "expected": "明日、学校を行きます。",
+          "hypothesis": "明日学校を行きます",
+          "seconds": 0.109,
+          "cer": 0.0,
+          "error_preserved": true
+        },
+        {
+          "id": "oishii_kunai",
+          "voice": "冥鳴ひまり",
+          "kind": "learner_error",
+          "expected": "この料理はおいしいくないです。",
+          "hypothesis": "この料理はおいしいくないです",
+          "seconds": 0.109,
+          "cer": 0.0,
+          "error_preserved": true
+        },
+        {
+          "id": "oishii_kunai",
+          "voice": "青山龍星",
+          "kind": "learner_error",
+          "expected": "この料理はおいしいくないです。",
+          "hypothesis": "この料理はおいしくないです",
+          "seconds": 0.108,
+          "cer": 0.0714,
+          "error_preserved": false
+        },
+        {
+          "id": "kuru_no_toki",
+          "voice": "冥鳴ひまり",
+          "kind": "learner_error",
+          "expected": "日本に来るのとき、緊張しました。",
+          "hypothesis": "日本に来るの時、緊張しました。",
+          "seconds": 0.111,
+          "cer": 0.1429,
+          "error_preserved": true
+        },
+        {
+          "id": "kuru_no_toki",
+          "voice": "青山龍星",
+          "kind": "learner_error",
+          "expected": "日本に来るのとき、緊張しました。",
+          "hypothesis": "日本に来るの時、緊張しました。",
+          "seconds": 0.111,
+          "cer": 0.1429,
+          "error_preserved": true
+        },
+        {
+          "id": "takai_no_hito",
+          "voice": "冥鳴ひまり",
+          "kind": "learner_error",
+          "expected": "彼は背が高いの人です。",
+          "hypothesis": "彼は背が高いの人です",
+          "seconds": 0.113,
+          "cer": 0.0,
+          "error_preserved": true
+        },
+        {
+          "id": "takai_no_hito",
+          "voice": "青山龍星",
+          "kind": "learner_error",
+          "expected": "彼は背が高いの人です。",
+          "hypothesis": "彼は背が高いの人です。",
+          "seconds": 0.111,
+          "cer": 0.0,
+          "error_preserved": true
+        },
+        {
+          "id": "silence_3s",
+          "voice": "-",
+          "kind": "no_speech",
+          "expected": "",
+          "hypothesis": "",
+          "seconds": 0.02,
+          "cer": 0.0
+        },
+        {
+          "id": "low_noise_3s",
+          "voice": "-",
+          "kind": "no_speech",
+          "expected": "",
+          "hypothesis": "",
+          "seconds": 0.018,
+          "cer": 0.0
+        }
+      ]
+    }
+  }
+}

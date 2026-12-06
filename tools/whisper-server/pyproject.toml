@@ -1,0 +1,19 @@
+[project]
+name = "hanashi-whisper-server"
+version = "0.1.0"
+description = "Local OpenAI-compatible Japanese transcription server (faster-whisper) for the hanashiAI MVP demo (ADR 004)."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "faster-whisper>=1.1",
+    # faster-whisper 1.2.1 passes av.open(metadata_errors=...), removed in newer PyAV.
+    "av>=14,<16",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "python-multipart>=0.0.9",
+    # CUDA 12 runtime libraries for CTranslate2 (no system CUDA toolkit needed).
+    "nvidia-cublas-cu12; sys_platform == 'linux'",
+    "nvidia-cudnn-cu12>=9,<10; sys_platform == 'linux'",
+]
+
+[tool.uv]
+package = false

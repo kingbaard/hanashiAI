@@ -1,0 +1,25 @@
+{"q":"interruption","m":"b","c":"sc016","t":3,"i":[1,"住所の変更ですね。二番の"],"e":{"2":"あ、二番ですね。何が必要ですか？"},"r":"住所の変更ですね。二番の窓口です。窓口で、在留カードとパスポートをお願いします。","n":"repeats the cut-off reply"}
+{"q":"interruption","m":"b","c":"sc017","t":3,"i":[1,"三番線です。あと"],"e":{"2":"三番線！切符はどこで買えますか？"},"ch":"あちらの券売機です。あと五分で出ますから、急いでください。","r":"三番線です。あと五分で出ますよ。三番線ですよ。","n":"chosen repeats the missed part only because it still matters"}
+{"q":"interruption","m":"b","c":"sc029","t":4,"i":[2,"工事があるんです。二か"],"r":"はい、工事なんです。大きい工事みたいですよ。","n":"ignores the learner's question"}
+{"q":"interruption","m":"b","c":"sc038","t":7,"i":[5,"では、こちらのおなかの薬がおすすめです。一日三回、"],"ch":"はい、ビニール袋ですね。薬は一日三回、食事のあとに飲んでください。","r":"一日三回、食事のあとに飲んでください。お大事にどうぞ！","n":"ignores the bag request"}
+{"q":"interruption","m":"b","c":"sc073","t":7,"i":[5,"お友だちの電話番号はわかりますか？今日は人が多くて、"],"r":"今日は人が多くて、本当に大変なんですよ。お友だちの電話番号はわかりますか？","n":"re-asks what was answered"}
+{"q":"interruption","m":"b","c":"sc085","t":3,"i":[1,"スミス様ですね。少々お待ちください。……二泊で、"],"e":{"2":"はい。それから、朝食は二人分お願いしました。"},"ch":"朝食はお二人分ですね。二泊で、ダブルのお部屋、朝食付きでご用意しております。","r":"……二泊で、ダブルのお部屋ですね。","n":"carries on as if not interrupted"}
+{"q":"interruption","m":"b","c":"sc089","t":5,"i":[3,"歩いて十五分ぐ"],"ch":"おそばが有名ですよ。町並みまでは歩いて十五分ぐらいです。","r":"歩いて十五分ぐらいです。","n":"finishes the old reply, ignores the new question"}
+{"q":"interruption","m":"b","c":"sc091","t":2,"i":[0,"お客様、こちらがお部屋の鍵です。お部屋は八階の八〇"],"e":{"1":"すみません、八〇何号室ですか？"},"r":"お客様、こちらがお部屋の鍵です。お部屋は八階の八〇五号室でございます。","n":"repeats everything instead of answering the question"}
+{"q":"interruption","m":"b","c":"sc092","t":5,"i":[3,"お隣の部屋がうるさいんですね。それは"],"r":"それは失礼しました。お隣の部屋がうるさいんですね。","n":"repeats"}
+{"q":"interruption","m":"b","c":"sc099","t":5,"i":[3,"美術館なら、三番のバスです。どこから来"],"e":{"4":"お金は先に払いますか？"},"r":"どこから来たんですか？","n":"insists on the unheard question"}
+{"q":"interruption","m":"b","c":"sc061","t":6,"i":[4,"二〇四。よ"],"r":"二〇四。よん、です。よんですよ。","n":"repeats; learner already moved on"}
+{"q":"interruption","m":"b","c":"sc070","t":4,"i":[2,"え、行きました？……あ、行くんですね。結婚式なら"],"r":"結婚式なら仕方ないですね。おめでとうございます。","n":"ignores the learner's offer"}
+{"q":"interruption","m":"b","c":"sc077","t":4,"i":[2,"いいね！どこ行く？海？"],"e":{"3":"山がいいな。富士山に登ったことある？"},"r":"海？山？どっちがいい？","n":"re-asks what was answered"}
+{"q":"interruption","m":"b","c":"sc095","t":4,"i":[2,"抹茶のパフェ。作り方、"],"e":{"3":"作り方、難しい？店長に聞いたほうがいい？"},"ch":"うん、ちょっと難しいよ。でも、マニュアルもあるよ。","r":"作り方、ちょっと難しいよ。","n":"answers only the old thread"}
+{"q":"interruption","m":"b","c":"sc054","t":3,"i":[1,"あ、ありがとうございます。どう"],"e":{"2":"色がとてもいい感じだよ。"},"r":"どうでしたか……？","n":"re-asks what was answered"}
+{"q":"interruption","m":"b","c":"sc030","t":2,"i":[0,"今日はどう"],"r":"今日はどうしますか？","n":"repeats instead of answering the request"}
+{"q":"interruption","m":"b","c":"sc036","t":2,"i":[0,"それで、来週のイベントは"],"r":"来週のイベントは、金曜日の六時からです。場所は会議室です。","n":"ignores the polite interruption"}
+{"q":"interruption","m":"b","c":"sc069","t":2,"i":[0,"それでは、次の"],"r":"次のスライドですが、売上の数字を見てください。","n":"ignores the polite interruption"}
+{"q":"interruption","m":"b","c":"sc012","t":2,"i":[0,"では、次の"],"r":"次の資料ですが、来月の予定について説明します。","n":"ignores the interruption"}
+{"q":"interruption","m":"b","c":"sc007","t":4,"i":[2,"そうですか。予算は"],"r":"予算はいくらですか？","n":"re-asks what was answered"}
+{"q":"interruption","m":"k","c":"sc036","t":2,"i":[0,"ほんで、来週の"],"r":"来週のイベントは金曜日の六時からやねん。場所は会議室な。","n":"ignores the polite interruption"}
+{"q":"interruption","m":"k","c":"sc099","t":5,"i":[3,"美術館やったら、三番のバスです。どっから"],"e":{"4":"お金は先に払いますか？"},"r":"どっから来はったんですか？","n":"insists on the unheard question"}
+{"q":"interruption","m":"k","c":"sc077","t":4,"i":[2,"ええな！どこ行く？海？"],"e":{"3":"山がいいな。富士山に登ったことある？"},"r":"海？山？どっちがええ？","n":"re-asks what was answered"}
+{"q":"interruption","m":"k","c":"sc092","t":5,"i":[3,"お隣の部屋がうるさいんですね。それは"],"r":"それはえらいすんません。お隣の部屋がうるさいんですね。","n":"repeats"}
+{"q":"interruption","m":"k","c":"sc012","t":2,"i":[0,"ほな、次の"],"r":"次の資料やけど、来月の予定について説明するわ。","n":"ignores the interruption"}

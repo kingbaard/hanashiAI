@@ -1,0 +1,25 @@
+{"q":"tts_friendly","m":"b","c":"sc016","t":3,"r":"在留カード・パスポート・マイナンバーカード（お持ちの場合）をお願いします。","n":"middle dots and brackets"}
+{"q":"tts_friendly","m":"b","c":"sc017","t":1,"r":"京都行きの電車は三番線から出ていて、あと五分ほどで発車しますので、急いだほうがいいと思いますよ。","n":"long first sentence delays the first TTS chunk"}
+{"q":"tts_friendly","m":"b","c":"sc051","t":4,"r":"既往歴（きおうれき）＝前にかかった病気のことです。","n":"reading in brackets, equals sign"}
+{"q":"tts_friendly","m":"b","c":"sc061","t":2,"r":"三号館の２０４（にーまるよん）です。","n":"full-width digits and bracketed reading"}
+{"q":"tts_friendly","m":"b","c":"sc067","t":6,"r":"ペットボトル一本だけですか（汗）。熱中症の可能性あり、ですね……。","n":"（汗） is read aloud"}
+{"q":"tts_friendly","m":"b","c":"sc073","t":7,"r":"では、①お友だちのお名前、②特徴、③待ち合わせ場所を教えていただければ、館内放送でお呼びします。","n":"circled numbers"}
+{"q":"tts_friendly","m":"b","c":"sc075","t":5,"r":"はい、航空便です→三枚×百円＝三百円です。","n":"arrow and maths symbols"}
+{"q":"tts_friendly","m":"b","c":"sc085","t":5,"r":"チェックアウトは11:00でございます。","n":"clock-format digits"}
+{"q":"tts_friendly","m":"b","c":"sc087","t":5,"r":"一通三百円×二通＝六百円です。","n":"maths symbols"}
+{"q":"tts_friendly","m":"b","c":"sc089","t":5,"r":"食べ物でしたら、このあたりは昔からおそばが有名で、町並みの近くに何軒もお店が並んでいて、観光客の方にもとても人気がありますよ。","n":"long first sentence"}
+{"q":"tts_friendly","m":"b","c":"sc094","t":5,"r":"はい。※新しいカードは一週間ほどで、ご登録の住所に郵送されます。","n":"reference mark"}
+{"q":"tts_friendly","m":"b","c":"sc099","t":3,"r":"美術館なら三番のバス（または五番）です～。どこから来たんですか？","n":"brackets and wave dash"}
+{"q":"tts_friendly","m":"b","c":"sc008","t":9,"r":"見つかるといいですね！！！少し待ってください〜〜。","n":"repeated punctuation"}
+{"q":"tts_friendly","m":"b","c":"sc030","t":6,"r":"最近はダンス（ヒップホップ系）を習っていて、週二回のレッスンがとにかく楽しいんですよ（笑）。","n":"brackets, （笑）, long sentence"}
+{"q":"tts_friendly","m":"b","c":"sc022","t":6,"r":"三十分ぐらい待ちます……（混んでいるので）。","n":"bracketed aside"}
+{"q":"tts_friendly","m":"b","c":"sc062","t":7,"r":"では、新しいものと交換しますね♪","n":"music-note symbol"}
+{"q":"tts_friendly","m":"b","c":"sc042","t":3,"r":"はい、その下に住所（都道府県→市区町村→番地）をお願いします。","n":"brackets and arrows"}
+{"q":"tts_friendly","m":"b","c":"sc049","t":4,"r":"航空便は約一週間／船便は約二か月です。","n":"slash"}
+{"q":"tts_friendly","m":"b","c":"sc005","t":3,"r":"わかりました。では、予備の鍵をお貸ししますね（返却は明日まで）。","n":"bracketed aside"}
+{"q":"tts_friendly","m":"k","c":"sc077","t":8,"r":"朝８時に梅田（ビッグマン前）は？","n":"full-width digit and brackets"}
+{"q":"tts_friendly","m":"k","c":"sc030","t":6,"r":"最近、ダンス習てるんです（笑）めっちゃ楽しいですよ〜！","n":"（笑） and wave dash"}
+{"q":"tts_friendly","m":"k","c":"sc034","t":6,"r":"うちもそう思います！！よう似合うてはりますよ〜♪","n":"symbols"}
+{"q":"tts_friendly","m":"k","c":"sc007","t":6,"r":"大家さんに聞いてみますわ。礼金なし（＝家賃一か月分お得）やったらどうです？","n":"bracketed aside"}
+{"q":"tts_friendly","m":"k","c":"sc089","t":5,"r":"このへんは湯豆腐が有名で、町並みの近くにお店がようけあって、どこもおいしいし、観光の人にも人気なんで、ぜひ行ってみてください。","n":"long first sentence"}
+{"q":"tts_friendly","m":"k","c":"sc061","t":2,"r":"三号館の２０４（二階）です。","n":"full-width digits and brackets"}

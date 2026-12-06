@@ -1,0 +1,811 @@
+"""Job handlers. Each is safe to re-run after a crash or retry (TDD §5.2).
+
+Voice lane:    transcribe_turn -> conversation_reply (streams the reply text and speaks it
+               sentence by sentence, ADR 005) [-> synthesize_reply: whole-reply speech on retry]
+Analysis lane: analyze_reply (never awaited by the voice lane)
+
+Every stage persists its result before queueing the next one in the same transaction,
+so a crash or retry resumes at the failed stage without repeating earlier provider calls.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+import time
+import uuid
+from collections.abc import Awaitable
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Protocol
+
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.audio.normalize import AudioRejected, normalize
+from app.audio.wav import IncompatibleWav, concat_wav, wav_duration_ms
+from app.core.settings import Settings
+from app.db.models import AnalysisRun, ConversationSession, ReplyChunk, TranscriptRevision, Turn
+from app.jobs.queue import ClaimedJob, enqueue
+from app.providers.errors import ProviderError, ProviderErrorCode
+from app.providers.protocols import AudioStore
+from app.providers.registry import ProviderSet
+from app.providers.types import (
+    ConversationContext,
+    ConversationReply,
+    ConversationTurn,
+    ProviderUsage,
+    ReplyAnalysisInput,
+    SynthesizedAudio,
+    validate_spans,
+)
+from app.services.transcripts import ANALYSIS_ROLE
+from app.services.turns import (
+    KIND_ANALYZE_REPLY,
+    KIND_CONVERSATION_REPLY,
+    KIND_SYNTHESIZE,
+    KIND_TRANSCRIBE,
+    NO_SPEECH,
+    build_context,
+    dedupe_key,
+    enqueue_reply_and_analysis,
+)
+from app.services.usage import record_usage
+from app.streaming.text import SentenceSplitter
+
+log = logging.getLogger("hanashi.jobs")
+
+
+@dataclass(frozen=True)
+class JobContext:
+    settings: Settings
+    providers: ProviderSet
+    sessionmaker: async_sessionmaker[AsyncSession]
+    audio_store: AudioStore
+
+
+class Handler(Protocol):
+    async def run(self, ctx: JobContext, job: ClaimedJob) -> None: ...
+
+    async def on_permanent_failure(self, ctx: JobContext, job: ClaimedJob, error_code: str) -> None: ...
+
+
+def _ms(start: float) -> int:
+    return int((time.monotonic() - start) * 1000)
+
+
+async def _completed_reply(db: AsyncSession, learner_id: uuid.UUID) -> Turn | None:
+    """The finished reply to a learner turn. A reply still streaming does not count."""
+    return await db.scalar(
+        select(Turn).where(Turn.in_reply_to_turn_id == learner_id, Turn.status == "completed")
+    )
+
+
+async def _timed[T](
+    ctx: JobContext,
+    call: Awaitable[T],
+    *,
+    stage: str,
+    provider: str,
+    model_id: str,
+    session_id: uuid.UUID,
+    turn_id: uuid.UUID,
+) -> tuple[T, int]:
+    """Await a provider call and record usage telemetry for success or a typed failure."""
+    start = time.monotonic()
+    try:
+        result = await call
+    except ProviderError as exc:
+        await record_usage(
+            ctx.sessionmaker,
+            stage=stage,
+            provider=provider,
+            model_id=model_id,
+            latency_ms=_ms(start),
+            session_id=session_id,
+            turn_id=turn_id,
+            error_code=exc.code.value,
+        )
+        raise
+    elapsed = _ms(start)
+    usage: ProviderUsage | None = getattr(result, "usage", None)
+    await record_usage(
+        ctx.sessionmaker,
+        stage=stage,
+        provider=getattr(result, "provider", provider),
+        model_id=getattr(result, "model_id", model_id),
+        latency_ms=elapsed,
+        session_id=session_id,
+        turn_id=turn_id,
+        usage=usage,
+        request_id=getattr(result, "provider_request_id", None),
+    )
+    return result, elapsed
+
+
+async def record_queue_wait(ctx: JobContext, job: ClaimedJob) -> None:
+    """Queue wait of a voice-lane job, as a telemetry event (stage ``queue``; no content)."""
+    async with ctx.sessionmaker() as db:
+        turn = await db.get(Turn, uuid.UUID(job.payload["turn_id"]))
+        session_id = turn.session_id if turn else None
+    await record_usage(
+        ctx.sessionmaker,
+        stage="queue",
+        provider="worker",
+        model_id=job.kind,
+        latency_ms=job.wait_ms,
+        session_id=session_id,
+        turn_id=uuid.UUID(job.payload["turn_id"]),
+    )
+
+
+async def _fail_learner(ctx: JobContext, turn_id: uuid.UUID, *, code: str, stage: str) -> None:
+    async with ctx.sessionmaker() as db:
+        learner = await db.get(Turn, turn_id)
+        if learner is not None and await _completed_reply(db, learner.id) is None:
+            learner.status, learner.stage = "failed", None
+            learner.error_code, learner.error_stage = code, stage
+            await db.commit()
+
+
+class TranscribeTurnHandler:
+    """stored recording -> normalized WAV -> ASR -> immutable raw transcript + revision 1."""
+
+    async def run(self, ctx: JobContext, job: ClaimedJob) -> None:
+        turn_id = uuid.UUID(job.payload["turn_id"])
+        async with ctx.sessionmaker() as db:
+            turn = await db.get(Turn, turn_id)
+            if turn is None or turn.audio_key is None:
+                return  # session deleted meanwhile
+            if turn.raw_asr_text is not None:  # resumed after a crash post-commit
+                await enqueue_reply_and_analysis(db, turn.id, 1, max_attempts=ctx.settings.job_max_attempts)
+                await db.commit()
+                return
+            turn.status, turn.stage = "processing", "transcribing"
+            turn.error_code = turn.error_stage = None
+            await db.commit()
+            audio_key, session_id = turn.audio_key, turn.session_id
+
+        blob, _ = await ctx.audio_store.read(audio_key)
+        try:
+            wav = await asyncio.to_thread(
+                normalize, blob, max_seconds=ctx.settings.max_turn_seconds + 1, min_ms=0
+            )
+        except AudioRejected:  # validated at upload; a failure here is not retryable
+            await _fail_learner(ctx, turn_id, code="invalid_response", stage="asr")
+            return
+        cfg = ctx.providers.asr_config
+        result, _ = await _timed(
+            ctx,
+            ctx.providers.asr.transcribe(wav.wav, mime_type="audio/wav", language="ja"),
+            stage="asr",
+            provider=cfg.provider,
+            model_id=cfg.model_id,
+            session_id=session_id,
+            turn_id=turn_id,
+        )
+        text = result.text.strip()
+        if not text:
+            # Not a provider fault: the learner should simply record again.
+            await _fail_learner(ctx, turn_id, code=NO_SPEECH, stage="asr")
+            return
+
+        async with ctx.sessionmaker() as db:
+            turn = await db.get(Turn, turn_id)
+            if turn is None:
+                return
+            if turn.raw_asr_text is None:
+                turn.raw_asr_text = text
+                turn.current_revision_no = 1
+                turn.asr_provider, turn.asr_model_id = result.provider, result.model_id
+                turn.stage = "replying"
+                # Raw ASR is a machine hypothesis: actor "asr", not confirmed by the learner.
+                db.add(TranscriptRevision(turn_id=turn.id, revision_no=1, text=text, actor="asr"))
+                await enqueue_reply_and_analysis(db, turn.id, 1, max_attempts=ctx.settings.job_max_attempts)
+            try:
+                await db.commit()
+            except IntegrityError:  # a concurrent run stored the transcript first
+                await db.rollback()
+
+    async def on_permanent_failure(self, ctx: JobContext, job: ClaimedJob, error_code: str) -> None:
+        await _fail_learner(ctx, uuid.UUID(job.payload["turn_id"]), code=error_code, stage="asr")
+
+
+class _Interrupted(Exception):
+    """The learner spoke over the reply (barge-in): stop generating it (ADR 005 slice 3)."""
+
+
+async def _finish_interrupted_reply(ctx: JobContext, learner_id: uuid.UUID) -> bool:
+    """Complete a reply the learner interrupted from the sentences it already has, instead of
+    discarding it: the learner heard part of it. Returns True if there was one to finish."""
+    async with ctx.sessionmaker() as db:
+        reply = await db.scalar(
+            select(Turn)
+            .where(
+                Turn.in_reply_to_turn_id == learner_id,
+                Turn.status != "completed",
+                Turn.ai_interrupted_at.is_not(None),
+            )
+            .with_for_update()
+        )
+        if reply is None:
+            return False
+        texts = list(
+            await db.scalars(
+                select(ReplyChunk.text).where(ReplyChunk.turn_id == reply.id).order_by(ReplyChunk.seq)
+            )
+        )
+        reply.status, reply.ai_text = "completed", "".join(texts) or (reply.ai_text or "")
+        learner = await db.get(Turn, learner_id)
+        if learner is not None and learner.status != "completed":
+            learner.status, learner.stage = "completed", None
+            learner.error_code = learner.error_stage = None
+        if reply.ai_audio_status == "pending":  # speak the (shortened) text as one file
+            await enqueue(
+                db,
+                kind=KIND_SYNTHESIZE,
+                lane="voice",
+                dedupe_key=dedupe_key(KIND_SYNTHESIZE, reply.id),
+                payload={"turn_id": str(reply.id)},
+                max_attempts=ctx.settings.job_max_attempts,
+                priority=10,
+            )
+        await db.commit()
+        return True
+
+
+async def _discard_incomplete_reply(ctx: JobContext, learner_id: uuid.UUID) -> None:
+    """Delete an assistant turn left mid-stream by a failed or crashed run, with its chunks and
+    audio objects. Completed and interrupted replies are never touched."""
+    async with ctx.sessionmaker() as db:
+        partial = await db.scalar(
+            select(Turn).where(
+                Turn.in_reply_to_turn_id == learner_id,
+                Turn.status != "completed",
+                Turn.ai_interrupted_at.is_(None),
+            )
+        )
+        if partial is None:
+            return
+        keys = [
+            k
+            for k in await db.scalars(select(ReplyChunk.audio_key).where(ReplyChunk.turn_id == partial.id))
+            if k
+        ]
+        if partial.ai_audio_key:
+            keys.append(partial.ai_audio_key)
+        await db.delete(partial)  # chunks cascade
+        await db.commit()
+    for key in keys:
+        await ctx.audio_store.delete(key)
+
+
+async def _store_reply_audio(
+    ctx: JobContext, turn_id: uuid.UUID, audio: SynthesizedAudio, data: bytes | None = None
+) -> None:
+    """Store the complete reply audio once (``data`` overrides ``audio.audio``, e.g. joined
+    sentence chunks) and record upload-accepted -> audio-ready."""
+    if audio.mime_type not in ("audio/wav", "audio/webm", "audio/ogg", "audio/mp4"):
+        raise ProviderError(
+            ProviderErrorCode.INVALID_RESPONSE,
+            role="tts",
+            provider=audio.provider,
+            message="unsupported audio type",
+        )
+    key = await ctx.audio_store.put("", str(turn_id), audio.audio if data is None else data, audio.mime_type)
+    stored = False
+    try:
+        async with ctx.sessionmaker() as db:
+            turn = await db.get(Turn, turn_id, with_for_update=True)
+            if turn is None or turn.ai_audio_status == "ready":
+                return
+            turn.ai_audio_key, turn.ai_audio_mime = key, audio.mime_type
+            turn.ai_audio_status, turn.ai_audio_error_code = "ready", None
+            turn.tts_provider, turn.tts_model_id = audio.provider, audio.model_id
+            turn.tts_voice, turn.tts_voice_label, turn.tts_credit = (
+                audio.voice,
+                audio.voice_label,
+                audio.credit,
+            )
+            learner = await db.get(Turn, turn.in_reply_to_turn_id) if turn.in_reply_to_turn_id else None
+            await db.commit()
+            stored = True
+            if learner is not None:
+                # Server-side time from upload accepted to the complete reply audio. Excludes
+                # recording, upload transfer and browser playback (measured in the browser).
+                await db.refresh(turn)
+                await record_usage(
+                    ctx.sessionmaker,
+                    stage="turn",
+                    provider="pipeline",
+                    model_id="accepted_to_audio_ready",
+                    latency_ms=int((turn.updated_at - learner.created_at).total_seconds() * 1000),
+                    session_id=turn.session_id,
+                    turn_id=learner.id,
+                )
+    finally:
+        if not stored:
+            await ctx.audio_store.delete(key)  # lost the race or failed: no orphaned object
+
+
+async def _mark_audio_failed(ctx: JobContext, turn_id: uuid.UUID, code: str) -> None:
+    async with ctx.sessionmaker() as db:
+        turn = await db.get(Turn, turn_id)
+        if turn is not None and turn.ai_audio_status == "pending":
+            turn.ai_audio_status, turn.ai_audio_error_code = "failed", code
+            await db.commit()
+
+
+class ConversationReplyHandler:
+    """learner text -> streamed conversation model -> sentences -> TTS per sentence (ADR 005).
+
+    The assistant turn is created when streaming starts (``processing``) and each sentence is
+    persisted as it completes, text first and then its audio, so the browser can play the first
+    sentence while the model is still writing. The turn becomes immutable (``completed``) when
+    its text is complete. Never calls analysis.
+    """
+
+    async def run(self, ctx: JobContext, job: ClaimedJob) -> None:
+        learner_id = uuid.UUID(job.payload["turn_id"])
+        async with ctx.sessionmaker() as db:
+            learner = await db.get(Turn, learner_id)
+            if learner is None:
+                return  # session deleted meanwhile
+            done = await _completed_reply(db, learner_id)
+            if done is not None:  # resumed after a crash once the text was complete
+                learner.status, learner.stage = "completed", None
+                if done.ai_audio_status == "pending":  # finish the audio from the full text
+                    await enqueue(
+                        db,
+                        kind=KIND_SYNTHESIZE,
+                        lane="voice",
+                        dedupe_key=dedupe_key(KIND_SYNTHESIZE, done.id),
+                        payload={"turn_id": str(done.id)},
+                        max_attempts=ctx.settings.job_max_attempts,
+                        priority=10,
+                    )
+                await db.commit()
+                return
+        if await _finish_interrupted_reply(ctx, learner_id):  # re-run after a barge-in
+            return
+        await _discard_incomplete_reply(ctx, learner_id)
+
+        async with ctx.sessionmaker() as db:
+            learner = await db.get(Turn, learner_id)
+            session = await db.get(ConversationSession, learner.session_id) if learner else None
+            if learner is None or session is None:
+                return
+            learner.status, learner.stage = "processing", "replying"
+            learner.error_code = learner.error_stage = None
+            context = await build_context(
+                db, session, learner, history_turns=ctx.settings.conversation_history_turns
+            )
+            # Lock the session so sequence numbers are assigned one at a time.
+            await db.execute(
+                select(ConversationSession.id).where(ConversationSession.id == session.id).with_for_update()
+            )
+            last = await db.scalar(select(func.max(Turn.sequence_no)).where(Turn.session_id == session.id))
+            cfg = ctx.providers.conversation_config
+            assistant = Turn(
+                session_id=session.id,
+                speaker="assistant",
+                sequence_no=(last or 0) + 1,
+                status="processing",
+                in_reply_to_turn_id=learner_id,
+                ai_provider=cfg.provider,
+                ai_model_id=cfg.model_id,
+                ai_audio_status="pending",
+            )
+            db.add(assistant)
+            try:
+                await db.commit()
+            except IntegrityError:  # a concurrent run created the reply first
+                await db.rollback()
+                return
+            reply_id, session_id, accepted_at = assistant.id, session.id, learner.created_at
+
+        stream = _ReplyStream(ctx, reply_id=reply_id, session_id=session_id, accepted_at=accepted_at)
+        try:
+            reply = await stream.run(context, learner_id)
+        except BaseException:
+            # The learner may have interrupted just before the model failed: keep what they heard.
+            if not await _finish_interrupted_reply(ctx, learner_id):
+                await _discard_incomplete_reply(ctx, learner_id)
+                raise
+            return
+
+        if reply is None:  # interrupted: complete it with the sentences produced so far
+            async with ctx.sessionmaker() as db:
+                reply_row = await db.get(Turn, reply_id)
+                if reply_row is None:
+                    return
+                reply_row.status, reply_row.ai_text = "completed", stream.spoken_text
+                await db.commit()
+            await stream.finish_audio(stream.spoken_text)
+            return
+
+        async with ctx.sessionmaker() as db:
+            reply_row = await db.get(Turn, reply_id)
+            learner = await db.get(Turn, learner_id)
+            if reply_row is None or learner is None:
+                return
+            reply_row.status, reply_row.ai_text = "completed", reply.text
+            reply_row.ai_provider, reply_row.ai_model_id = reply.provider, reply.model_id
+            reply_row.ai_prompt_version = reply.prompt_version
+            learner.status, learner.stage = "completed", None
+            learner.error_code = learner.error_stage = None
+            await db.commit()
+
+        await stream.finish_audio(reply.text)
+
+    async def on_permanent_failure(self, ctx: JobContext, job: ClaimedJob, error_code: str) -> None:
+        learner_id = uuid.UUID(job.payload["turn_id"])
+        if await _finish_interrupted_reply(ctx, learner_id):
+            return
+        await _discard_incomplete_reply(ctx, learner_id)
+        await _fail_learner(ctx, learner_id, code=error_code, stage="conversation")
+
+
+class _ReplyStream:
+    """One streamed reply: LLM deltas -> sentences -> (text row, then audio) per sentence."""
+
+    def __init__(
+        self, ctx: JobContext, *, reply_id: uuid.UUID, session_id: uuid.UUID, accepted_at: datetime
+    ) -> None:
+        self.ctx = ctx
+        self.reply_id = reply_id
+        self.session_id = session_id
+        self.accepted_at = accepted_at
+        self.visible = ""  # reply text so far (what the learner sees)
+        self.sentences: asyncio.Queue[tuple[int, str] | None] = asyncio.Queue()
+        self.audio: list[SynthesizedAudio] = []
+        self.speech_error: str | None = None
+        self.next_seq = 0
+        self.started = time.monotonic()
+        self.speaker: asyncio.Task[None] | None = None
+        self.aborted = False
+        self.texts: list[str] = []  # stored sentences, in order
+
+    @property
+    def spoken_text(self) -> str:
+        return "".join(self.texts)
+
+    async def run(self, context: ConversationContext, learner_id: uuid.UUID) -> ConversationReply | None:
+        """The model's reply, or None if the learner interrupted it (sentences stored so far
+        are still spoken; ``spoken_text`` is the reply's text then)."""
+        splitter = SentenceSplitter()
+
+        async def on_delta(delta: str) -> None:
+            self.visible += delta
+            for sentence in splitter.feed(delta):
+                await self._add_sentence(sentence)
+
+        self.speaker = asyncio.create_task(self._speak())
+        try:
+            cfg = self.ctx.providers.conversation_config
+            reply, _ = await _timed(
+                self.ctx,
+                self.ctx.providers.conversation.stream(context, on_delta),
+                stage="conversation",
+                provider=cfg.provider,
+                model_id=cfg.model_id,
+                session_id=self.session_id,
+                turn_id=learner_id,
+            )
+            for sentence in splitter.flush():
+                await self._add_sentence(sentence)
+        except _Interrupted:
+            await self.sentences.put(None)  # finish speaking what is stored, then stop
+            return None
+        except BaseException:
+            # Stop after the sentence in progress, not mid-write: a cancelled audio write could
+            # leave an object no chunk row points to. Bounded by the TTS timeout.
+            self.aborted = True
+            await self.sentences.put(None)
+            with contextlib.suppress(Exception):
+                await asyncio.shield(self.speaker)
+            raise
+        await self.sentences.put(None)
+        return reply
+
+    async def _add_sentence(self, sentence: str) -> None:
+        seq = self.next_seq
+        self.next_seq += 1
+        if seq == 0:
+            await record_usage(
+                self.ctx.sessionmaker,
+                stage="turn",
+                provider="pipeline",
+                model_id="llm_first_sentence",
+                latency_ms=_ms(self.started),
+                session_id=self.session_id,
+                turn_id=self.reply_id,
+            )
+        async with self.ctx.sessionmaker() as db:
+            assistant = await db.get(Turn, self.reply_id)
+            if assistant is not None and assistant.ai_interrupted_at is not None:
+                raise _Interrupted  # this sentence would never be heard: stop here
+            db.add(ReplyChunk(turn_id=self.reply_id, seq=seq, text=sentence, audio_status="pending"))
+            if assistant is not None:
+                assistant.ai_text = self.visible.strip()
+            await db.commit()
+        self.texts.append(sentence)
+        await self.sentences.put((seq, sentence))
+
+    async def _speak(self) -> None:
+        """Synthesizes sentences in order while the model keeps writing."""
+        cfg = self.ctx.providers.tts_config
+        while (item := await self.sentences.get()) is not None and not self.aborted:
+            seq, sentence = item
+            if self.speech_error is not None:
+                await self._set_chunk(seq, status="failed")
+                continue
+            try:
+                audio, _ = await _timed(
+                    self.ctx,
+                    self.ctx.providers.tts.synthesize(sentence, voice=self.ctx.providers.tts_voice),
+                    stage="tts",
+                    provider=cfg.provider,
+                    model_id=cfg.model_id,
+                    session_id=self.session_id,
+                    turn_id=self.reply_id,
+                )
+            except ProviderError as exc:
+                # The text still completes; the learner can retry speech for the whole reply.
+                self.speech_error = exc.code.value
+                await self._set_chunk(seq, status="failed")
+                continue
+            key = await self.ctx.audio_store.put("", str(self.reply_id), audio.audio, audio.mime_type)
+            if not await self._set_chunk(seq, status="ready", key=key, audio=audio):
+                await self.ctx.audio_store.delete(key)
+                continue
+            self.audio.append(audio)
+            if seq == 0:
+                await self._record_first_audio()
+
+    async def _set_chunk(
+        self, seq: int, *, status: str, key: str | None = None, audio: SynthesizedAudio | None = None
+    ) -> bool:
+        async with self.ctx.sessionmaker() as db:
+            chunk = await db.scalar(
+                select(ReplyChunk).where(ReplyChunk.turn_id == self.reply_id, ReplyChunk.seq == seq)
+            )
+            if chunk is None:  # the reply was discarded meanwhile
+                return False
+            chunk.audio_status, chunk.audio_key = status, key
+            if audio is not None:
+                chunk.audio_mime = audio.mime_type
+                chunk.audio_duration_ms = wav_duration_ms(audio.audio)
+            await db.commit()
+            return True
+
+    async def _record_first_audio(self) -> None:
+        async with self.ctx.sessionmaker() as db:
+            now = await db.scalar(select(func.now()))
+        if now is not None:
+            await record_usage(
+                self.ctx.sessionmaker,
+                stage="turn",
+                provider="pipeline",
+                model_id="accepted_to_first_audio",
+                latency_ms=int((now - self.accepted_at).total_seconds() * 1000),
+                session_id=self.session_id,
+                turn_id=self.reply_id,
+            )
+
+    async def finish_audio(self, full_text: str) -> None:
+        """Waits for the last sentence, then stores the reply's single audio file."""
+        if self.speaker is not None:
+            await self.speaker
+        if self.speech_error is not None:
+            await _mark_audio_failed(self.ctx, self.reply_id, self.speech_error)
+            return
+        audio: SynthesizedAudio | None = self.audio[0] if self.audio else None
+        joined: bytes | None = None
+        complete = len(self.audio) == len(self.texts)  # every stored sentence was spoken
+        if complete and audio is not None and all(a.mime_type == "audio/wav" for a in self.audio):
+            with contextlib.suppress(IncompatibleWav):
+                joined = concat_wav([a.audio for a in self.audio])
+        if audio is None or joined is None:
+            # Not joinable (or nothing was spoken): synthesize the full text once instead.
+            cfg = self.ctx.providers.tts_config
+            try:
+                full, _ = await _timed(
+                    self.ctx,
+                    self.ctx.providers.tts.synthesize(full_text, voice=self.ctx.providers.tts_voice),
+                    stage="tts",
+                    provider=cfg.provider,
+                    model_id=cfg.model_id,
+                    session_id=self.session_id,
+                    turn_id=self.reply_id,
+                )
+            except ProviderError as exc:
+                await _mark_audio_failed(self.ctx, self.reply_id, exc.code.value)
+                return
+            audio, joined = full, full.audio
+        await _store_reply_audio(self.ctx, self.reply_id, audio, joined)
+
+
+class SynthesizeReplyHandler:
+    """assistant text -> TTS -> private audio object. Audio always belongs to exactly ``ai_text``."""
+
+    async def run(self, ctx: JobContext, job: ClaimedJob) -> None:
+        turn_id = uuid.UUID(job.payload["turn_id"])
+        async with ctx.sessionmaker() as db:
+            turn = await db.get(Turn, turn_id)
+            if turn is None or turn.ai_text is None or turn.ai_audio_status == "ready":
+                return
+            text, session_id = turn.ai_text, turn.session_id
+
+        cfg = ctx.providers.tts_config
+        audio, _ = await _timed(
+            ctx,
+            ctx.providers.tts.synthesize(text, voice=ctx.providers.tts_voice),
+            stage="tts",
+            provider=cfg.provider,
+            model_id=cfg.model_id,
+            session_id=session_id,
+            turn_id=turn_id,
+        )
+        await _store_reply_audio(ctx, turn_id, audio)
+
+    async def on_permanent_failure(self, ctx: JobContext, job: ClaimedJob, error_code: str) -> None:
+        async with ctx.sessionmaker() as db:
+            turn = await db.get(Turn, uuid.UUID(job.payload["turn_id"]))
+            if turn is not None and turn.ai_audio_status != "ready":
+                turn.ai_audio_status, turn.ai_audio_error_code = "failed", error_code
+                await db.commit()
+
+
+class AnalyzeReplyHandler:
+    """Analyzes one exact transcript revision and stores the run (M4, TDD §4.3).
+
+    The revision is checked twice: before calling the analyzer (a revision already replaced is
+    not analyzed at all) and again, under the turn's row lock, when the result is written. A
+    result whose revision was replaced meanwhile is recorded as ``superseded`` without its
+    result, so it can never become current. One run per (turn, revision): a re-run after a
+    crash finds the stored run and does nothing.
+
+    PLACEHOLDER until M6: the analyzer's result is stored as JSON; feedback items, verification
+    and display arrive with M6.
+    """
+
+    async def run(self, ctx: JobContext, job: ClaimedJob) -> None:
+        turn_id = uuid.UUID(job.payload["turn_id"])
+        revision_no = int(job.payload["revision_no"])
+        cfg = ctx.providers.analysis_config
+        async with ctx.sessionmaker() as db:
+            turn = await db.get(Turn, turn_id)
+            if turn is None:
+                return
+            session = await db.get(ConversationSession, turn.session_id)
+            revision = await db.scalar(
+                select(TranscriptRevision).where(
+                    TranscriptRevision.turn_id == turn_id, TranscriptRevision.revision_no == revision_no
+                )
+            )
+            if session is None or revision is None:
+                return
+            session_id = session.id
+            if await _analysis_run_exists(db, turn_id, revision_no):
+                return
+            if turn.current_revision_no != revision_no:
+                await _store_run(
+                    db, turn, revision_no, state="superseded", provider=cfg.provider, model_id=cfg.model_id
+                )
+                return
+            analysis_input = ReplyAnalysisInput(
+                turn_id=str(turn_id),
+                revision_no=revision_no,
+                text=revision.text,
+                scenario=session.scenario,
+                target_register=session.register,
+                nearby_turns=tuple[ConversationTurn, ...](),
+            )
+
+        output, _ = await _timed(
+            ctx,
+            ctx.providers.analysis.analyze_reply(analysis_input),
+            stage="analysis",
+            provider=cfg.provider,
+            model_id=cfg.model_id,
+            session_id=session_id,
+            turn_id=turn_id,
+        )
+        validate_spans(output, analysis_input.text)
+
+        async with ctx.sessionmaker() as db:
+            turn = await db.get(Turn, turn_id, with_for_update=True)  # serializes with edits
+            if turn is None or await _analysis_run_exists(db, turn_id, revision_no):
+                await db.commit()
+                return
+            current = turn.current_revision_no == revision_no
+            await _store_run(
+                db,
+                turn,
+                revision_no,
+                state="completed" if current else "superseded",
+                provider=output.provider,
+                model_id=output.model_id,
+                prompt_version=output.prompt_version,
+                schema_version=output.schema_version,
+                result=output.model_dump(mode="json", exclude={"usage"}) if current else None,
+            )
+        log.info(
+            "analysis stored" if current else "analysis superseded by a newer revision",
+            extra={"job_id": str(job.id)},
+        )
+
+    async def on_permanent_failure(self, ctx: JobContext, job: ClaimedJob, error_code: str) -> None:
+        log.warning("analysis failed permanently", extra={"job_id": str(job.id), "error_code": error_code})
+        turn_id = uuid.UUID(job.payload["turn_id"])
+        revision_no = int(job.payload["revision_no"])
+        cfg = ctx.providers.analysis_config
+        async with ctx.sessionmaker() as db:
+            turn = await db.get(Turn, turn_id, with_for_update=True)
+            if turn is None or await _analysis_run_exists(db, turn_id, revision_no):
+                await db.commit()
+                return
+            await _store_run(
+                db,
+                turn,
+                revision_no,
+                state="failed" if turn.current_revision_no == revision_no else "superseded",
+                provider=cfg.provider,
+                model_id=cfg.model_id,
+                error_code=error_code,
+            )
+
+
+async def _analysis_run_exists(db: AsyncSession, turn_id: uuid.UUID, revision_no: int) -> bool:
+    found = await db.scalar(
+        select(AnalysisRun.id).where(
+            AnalysisRun.scope == "turn",
+            AnalysisRun.turn_id == turn_id,
+            AnalysisRun.revision_no == revision_no,
+            AnalysisRun.model_role == ANALYSIS_ROLE,
+        )
+    )
+    return found is not None
+
+
+async def _store_run(
+    db: AsyncSession,
+    turn: Turn,
+    revision_no: int,
+    *,
+    state: str,
+    provider: str,
+    model_id: str,
+    prompt_version: str | None = None,
+    schema_version: str | None = None,
+    result: dict[str, object] | None = None,
+    error_code: str | None = None,
+) -> None:
+    db.add(
+        AnalysisRun(
+            scope="turn",
+            session_id=turn.session_id,
+            turn_id=turn.id,
+            revision_no=revision_no,
+            model_role=ANALYSIS_ROLE,
+            provider=provider,
+            model_id=model_id,
+            prompt_version=prompt_version,
+            schema_version=schema_version,
+            state=state,
+            result_json=result,
+            error_code=error_code,
+        )
+    )
+    await db.commit()
+
+
+HANDLERS: dict[str, Handler] = {
+    KIND_TRANSCRIBE: TranscribeTurnHandler(),
+    KIND_CONVERSATION_REPLY: ConversationReplyHandler(),
+    KIND_SYNTHESIZE: SynthesizeReplyHandler(),
+    KIND_ANALYZE_REPLY: AnalyzeReplyHandler(),
+}

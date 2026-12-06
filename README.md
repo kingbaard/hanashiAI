@@ -1,0 +1,66 @@
+# hanashiAI
+
+hanashiAI is a **desktop-browser-first** Japanese conversation practice application. Spoken turns use a hosted Japanese ASR → fast conversation LLM → hosted TTS pipeline. Reply and conversation analysis use a separate, stronger hosted LLM asynchronously. Learners can correct ASR transcriptions and inspect version-matched feedback, including whether English-derived expressions actually fit conversational Japanese. Vocabulary lookups use a local, licensed JMdict dictionary adapter.
+
+## Status: milestones M0–M3 complete; M3.5 (live conversation) in progress
+
+What exists:
+- **M0:** Compose stack (Caddy, Next.js, FastAPI, worker, PostgreSQL), validated settings, Alembic migrations, health endpoints, provider interfaces with **deterministic fake (mock) adapters only**, OpenAPI contract-drift test, browser-bundle secret scan, CI.
+- **M3.5 slice 1:** hands-free conversation: press "Start conversation" once, then just talk. Browser voice-activity detection (Silero VAD, served by this app) sends each turn when you pause (0.8 / 1.2 / 2 s); the mic is released while the AI answers and speaks; mute / end / Esc; push-to-talk and typing remain ([ADR 005](docs/adr/005-prioritize-live-conversation.md)).
+- **M3.5 slice 2:** streamed replies: the reply is written, spoken and played sentence by sentence (LLM stream → sentence split → VOICEVOX per sentence → Server-Sent Events → Web Audio), so the AI starts talking before it has finished thinking; workers wake on `NOTIFY` instead of polling. 
+- **M3.5 slice 3:** barge-in: just start talking while the AI speaks and it stops; your words become the next turn, and only the part of the reply you heard counts as said. The transcript marks the unheard rest. Switch it off with "Let me interrupt the AI by speaking"; headphones are recommended, because echo from speakers has not been tested yet. Next: slice 4 (conversational polish).
+- **M3:** voice turns in the browser: record (MediaRecorder, mic choice, Esc to cancel) → private upload (decoded and validated) → local Whisper ASR (kotoba-whisper-v2.0) → LLM → VOICEVOX speech → replay of both recordings; per-stage safe retries; stage timings in telemetry ([ADR 004](docs/adr/004-local-asr-tts-for-mvp-demo.md)).
+- **M2:** typed conversation turns (text mode until voice in M3) → durable job queue with separate voice/analysis lanes → conversation model via an OpenAI-compatible adapter (local Ollama by default, ADR 003) → persisted, ordered replies; idempotent retries; usage telemetry. The analysis lane runs the **fake** analyzer and does not store results yet (M4/M6).
+- **M1:** demo user and profile preferences (skill level, explanation language, furigana), scenario catalog (PRD §2.1), create/list/open sessions, pause/resume/end lifecycle, `Origin` check on all mutations.
+
+No authentication by design: the MVP demo runs as a single built-in demo user and is meant for localhost or a private network ([ADR 002](docs/adr/002-defer-authentication-for-mvp-demo.md)).
+
+What does **not** exist yet: any Japanese analysis (M6; the analyzer is a fake placeholder) and the four-tab workspace (M7). Apart from the dated, single-machine measurements in ADR 004, latency, cost and correction-quality figures in the docs are targets, not measurements.
+
+## Quick start
+
+```sh
+cp .env.example .env
+make dev-up            # docker compose -f compose.yaml -f compose.dev.yaml up --build ...
+open http://localhost:8080
+```
+
+Checks (what CI runs): `make check` — or individually `make backend-check` / `make frontend-check`. Backend tests start an embedded PostgreSQL automatically when `TEST_DATABASE_URL` is unset. See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for services, production TLS/secret requirements and health checks.
+
+## Read in this order
+
+1. [`AGENTS.md`](AGENTS.md) — development constraints and coding-agent instructions.
+2. [`docs/PRODUCT_REQUIREMENTS.md`](docs/PRODUCT_REQUIREMENTS.md) — PRD v0.4.
+3. [`docs/TECHNICAL_DESIGN.md`](docs/TECHNICAL_DESIGN.md) — components, tables, concurrency/invalidation rules, security, deployment.
+4. [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) — milestone-by-milestone work with exit tests.
+5. [`docs/API_SPECIFICATION.yaml`](docs/API_SPECIFICATION.yaml) — OpenAPI 3.1 contract, grown per milestone ([ADR 001](docs/adr/001-docs-layout-and-incremental-api-spec.md)).
+6. [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) — local and production operation.
+
+## Layout
+
+```text
+backend/    FastAPI app (app/), worker (app/worker.py), providers (app/providers/), Alembic, tests
+frontend/   Next.js + TypeScript (src/app/), generated API types (src/lib/api/), tests, bundle scan
+docs/       PRD, technical design, plan, API spec, deployment, ADRs
+compose.yaml, compose.dev.yaml, Caddyfile, .env.example, Makefile, .github/workflows/ci.yml
+```
+
+## Established choices
+
+| Concern | Choice |
+|---|---|
+| Primary UI | Desktop web: Next.js, React, TypeScript |
+| Backend | FastAPI, Pydantic, PostgreSQL |
+| Runtime | Docker Compose + Caddy + CPU VPS |
+| Voice interaction | Browser recording, ASR, fast conversation LLM and Japanese TTS. MVP demo: all local (Ollama, faster-whisper, VOICEVOX; [ADR 003](docs/adr/003-local-conversation-llm-for-mvp-demo.md), [ADR 004](docs/adr/004-local-asr-tts-for-mvp-demo.md)) |
+| Analysis | Separate hosted stronger LLM; durable asynchronous jobs and transcript revision checks |
+| Dictionary | JMdict English in a local SQLite built by our importer (ADR 006), with SudachiPy tokenization |
+| Out of scope for MVP | Pronunciation/mora/pitch scoring, smartphone-native UI, WebRTC; a GPU inside the deployed stack |
+
+## Important product caveats
+
+- Corrections are hypotheses until validated; accepted alternatives should not be marked wrong.
+- Loanwords are not inherently errors: analyzer must evaluate meaning and usage in context.
+- Dictionary entry IDs and license provenance are source-backed; generated usage judgments are distinguishable.
+- A correction to the ASR transcript is **not** a correction to the learner's Japanese.
+- The PRD's latency and correction-precision thresholds are release **targets**, not attained benchmarks.

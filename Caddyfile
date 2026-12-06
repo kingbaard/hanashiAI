@@ -1,0 +1,36 @@
+# hanashiAI reverse proxy.
+# SITE_ADDRESS:
+#   development: http://localhost          (plain HTTP; see compose.dev.yaml)
+#   production:  app.example.com           (Caddy obtains and renews a TLS certificate)
+{
+	admin off
+}
+
+{$SITE_ADDRESS:http://localhost} {
+	# Live turn events (Server-Sent Events, ADR 005) must not be compressed: compression
+	# buffers them. reverse_proxy flushes text/event-stream responses immediately.
+	@compressible not path_regexp ^/api/v1/turns/[^/]+/stream$
+	encode @compressible zstd gzip
+
+	# Upload ceiling; the API enforces MAX_AUDIO_BYTES more precisely.
+	request_body {
+		max_size 12MB
+	}
+
+	header {
+		-Server
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "microphone=(self), camera=(), geolocation=()"
+	}
+
+	# Only the versioned API is public. /health/* stays internal to Compose.
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		reverse_proxy frontend:3000
+	}
+}

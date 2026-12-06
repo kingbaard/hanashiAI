@@ -1,0 +1,226 @@
+"""Provider-neutral data contracts exchanged with adapters.
+
+These are schema-validated with Pydantic so that every adapter (fake or real)
+is held to the same structure. Offsets are Unicode code points, half-open
+``[start_cp, end_cp)`` into the exact analyzed text (TDD §4.2).
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class _Frozen(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+
+class ProviderUsage(_Frozen):
+    """Usage units reported by a provider, when available (FR-116)."""
+
+    input_units: int | None = None
+    output_units: int | None = None
+    unit: Literal["tokens", "characters", "seconds", "requests"] | None = None
+
+
+# ----------------------------------------------------------------- ASR / TTS
+
+
+class AsrResult(_Frozen):
+    text: str
+    language: str
+    provider: str
+    model_id: str
+    provider_request_id: str | None = None
+    # Free-text note only; this is NOT a calibrated confidence value.
+    uncertainty_note: str | None = None
+    usage: ProviderUsage | None = None
+
+
+class SynthesizedAudio(_Frozen):
+    audio: bytes
+    mime_type: str
+    provider: str
+    model_id: str
+    voice: str
+    # Human-readable voice name and the attribution the voice's terms require (shown in the UI).
+    voice_label: str | None = None
+    credit: str | None = None
+    usage: ProviderUsage | None = None
+
+
+# ------------------------------------------------------------- conversation
+
+Register = Literal["casual", "polite", "formal"]
+
+
+class ConversationTurn(_Frozen):
+    speaker: Literal["learner", "assistant"]
+    text: str
+    # Assistant: the learner spoke over this reply; ``text`` is only the part they heard.
+    interrupted: bool = False
+
+
+class ConversationContext(_Frozen):
+    scenario: str
+    target_register: Register
+    skill_level: str
+    history: tuple[ConversationTurn, ...] = ()
+    learner_text: str
+    # Distinguishes confirmed learner text from unconfirmed ASR (TDD §5.3).
+    learner_text_source: Literal["asr", "confirmed"]
+
+
+class ConversationReply(_Frozen):
+    text: str
+    provider: str
+    model_id: str
+    prompt_version: str | None = None
+    provider_request_id: str | None = None
+    usage: ProviderUsage | None = None
+
+
+# ----------------------------------------------------------------- analysis
+
+Category = Literal["grammar", "naturalness", "register", "loanword_usage"]
+Disposition = Literal["correct", "correction", "suggestion", "uncertain"]
+VerificationState = Literal["accepted", "abstained", "disputed"]
+LexicalKind = Literal["established_loanword", "wasei_eigo", "false_friend", "code_switch", "other"]
+LexicalUsageStatus = Literal["appropriate", "context_limited", "meaning_mismatch", "uncertain"]
+
+
+class DictionaryRef(_Frozen):
+    """Only populated when a dictionary lookup actually supported the claim."""
+
+    entry_id: str
+    sense_index: int = Field(ge=1)
+    dataset_version: str
+
+
+class FeedbackItem(_Frozen):
+    id: str
+    category: Category
+    disposition: Disposition
+    verification_state: VerificationState
+    start_cp: int | None = Field(default=None, ge=0)
+    end_cp: int | None = Field(default=None, ge=0)
+    original_text: str
+    suggestion: str | None = None
+    explanation: str
+    lexical_kind: LexicalKind | None = None
+    usage_status: LexicalUsageStatus | None = None
+    dictionary_refs: tuple[DictionaryRef, ...] = ()
+
+    @model_validator(mode="after")
+    def _check_span(self) -> FeedbackItem:
+        if (self.start_cp is None) != (self.end_cp is None):
+            raise ValueError("start_cp and end_cp must both be set or both be null")
+        if self.start_cp is not None and self.end_cp is not None and self.start_cp >= self.end_cp:
+            raise ValueError("start_cp must be < end_cp")
+        return self
+
+
+class CategoryAssessment(_Frozen):
+    status: Literal["ok", "issues_found", "uncertain", "not_assessed"]
+    rationale: str
+    items: tuple[FeedbackItem, ...] = ()
+
+
+class ReplyAnalysisInput(_Frozen):
+    turn_id: str
+    revision_no: int = Field(ge=1)
+    text: str
+    scenario: str
+    target_register: Register
+    nearby_turns: tuple[ConversationTurn, ...] = ()
+
+
+class ReplyAnalysisOutput(_Frozen):
+    # "register" is exposed under that name (TDD §6.1) but stored as ``register_``
+    # because BaseModel already defines a ``register`` attribute.
+    model_config = ConfigDict(frozen=True, extra="forbid", populate_by_name=True, serialize_by_alias=True)
+
+    grammar: CategoryAssessment
+    naturalness: CategoryAssessment
+    register_: CategoryAssessment = Field(alias="register")
+    loanword_usage: CategoryAssessment
+    provider: str
+    model_id: str
+    prompt_version: str
+    schema_version: str
+    usage: ProviderUsage | None = None
+
+    def all_items(self) -> tuple[FeedbackItem, ...]:
+        return self.grammar.items + self.naturalness.items + self.register_.items + self.loanword_usage.items
+
+
+def validate_spans(output: ReplyAnalysisOutput, text: str) -> None:
+    """Reject items whose code-point span does not quote the analyzed text exactly."""
+    codepoints = list(text)  # Python str indexing is by code point.
+    for item in output.all_items():
+        if item.start_cp is None or item.end_cp is None:
+            continue
+        if item.end_cp > len(codepoints):
+            raise ValueError(f"feedback {item.id}: span exceeds text length")
+        if "".join(codepoints[item.start_cp : item.end_cp]) != item.original_text:
+            raise ValueError(f"feedback {item.id}: original_text does not match span")
+
+
+class SessionAnalysisInput(_Frozen):
+    session_id: str
+    scenario: str
+    target_register: Register
+    turn_ids: tuple[str, ...]
+    accepted_findings: tuple[FeedbackItem, ...]
+    missing_or_uncertain_turn_ids: tuple[str, ...] = ()
+
+
+class SessionAnalysisOutput(_Frozen):
+    recap: str
+    strengths: tuple[str, ...] = ()
+    recurring_patterns: tuple[str, ...] = ()
+    practice_priorities: tuple[str, ...] = Field(default=(), max_length=3)
+    cited_turn_ids: tuple[str, ...] = ()
+    provider: str
+    model_id: str
+    prompt_version: str
+    schema_version: str
+    usage: ProviderUsage | None = None
+
+
+# --------------------------------------------------------------- dictionary
+
+
+class DictionarySense(_Frozen):
+    sense_index: int = Field(ge=1)
+    glosses: tuple[str, ...]
+    part_of_speech: tuple[str, ...] = ()
+    usage_tags: tuple[str, ...] = ()
+
+
+class DictionaryProvenance(_Frozen):
+    name: str
+    dataset_version: str
+    license_name: str
+    license_url: str
+    attribution: str
+    # True for the deterministic test fixture; never presented as JMdict data.
+    is_fixture: bool
+    upstream_url: str | None = None
+    source_sha256: str | None = Field(default=None, description="SHA-256 of the imported source file.")
+
+
+class DictionaryCandidate(_Frozen):
+    entry_id: str
+    writing: str | None
+    reading: str
+    senses: tuple[DictionarySense, ...]
+    match_type: Literal["surface", "lemma", "reading", "english"]
+
+
+class DictionaryEntry(_Frozen):
+    entry_id: str
+    writings: tuple[str, ...]
+    readings: tuple[str, ...]
+    senses: tuple[DictionarySense, ...]

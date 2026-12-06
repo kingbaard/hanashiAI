@@ -1,0 +1,28 @@
+{"q":"length_balance","m":"b","c":"sc038","t":5,"r":"では、この薬を。","n":"dosage is needed"}
+{"q":"length_balance","m":"b","c":"sc016","t":9,"r":"はい。","n":"learner asked for help filling in the form"}
+{"q":"length_balance","m":"b","c":"sc087","t":3,"r":"数え方です。"}
+{"q":"length_balance","m":"b","c":"sc089","t":5,"r":"おそばです。"}
+{"q":"length_balance","m":"b","c":"sc049","t":4,"r":"一週間。"}
+{"q":"length_balance","m":"b","c":"sc067","t":6,"r":"そうですか。","n":"misses the medical point"}
+{"q":"length_balance","m":"b","c":"sc073","t":5,"r":"はい。"}
+{"q":"length_balance","m":"b","c":"sc092","t":5,"r":"わかりました。"}
+{"q":"length_balance","m":"b","c":"sc014","t":5,"r":"ああ。"}
+{"q":"length_balance","m":"b","c":"sc051","t":6,"r":"なし。"}
+{"q":"length_balance","m":"b","c":"sc059","t":5,"r":"はい。"}
+{"q":"length_balance","m":"b","c":"sc074","t":2,"r":"はい。","n":"conversation stalls"}
+{"q":"length_balance","m":"b","c":"sc026","t":2,"r":"うん。","n":"conversation stalls"}
+{"q":"length_balance","m":"b","c":"sc033","t":4,"r":"ああ。"}
+{"q":"length_balance","m":"b","c":"sc088","t":3,"r":"十八。","n":"excited friend would say more"}
+{"q":"length_balance","m":"b","c":"sc058","t":8,"r":"つくね。"}
+{"q":"length_balance","m":"b","c":"sc030","t":6,"r":"ダンスです。"}
+{"q":"length_balance","m":"b","c":"sc056","t":6,"r":"はい。"}
+{"q":"length_balance","m":"k","c":"sc038","t":5,"r":"ほな、これ。"}
+{"q":"length_balance","m":"k","c":"sc087","t":3,"r":"数え方ですわ。"}
+{"q":"length_balance","m":"k","c":"sc089","t":5,"r":"湯豆腐。"}
+{"q":"length_balance","m":"k","c":"sc067","t":6,"r":"そうですか。"}
+{"q":"length_balance","m":"k","c":"sc095","t":6,"r":"ちゃうちゃう。","n":"doesn't explain the dialect word the learner asked about"}
+{"q":"length_balance","m":"k","c":"sc066","t":5,"r":"捨てた。"}
+{"q":"length_balance","m":"k","c":"sc088","t":5,"r":"京都。"}
+{"q":"length_balance","m":"k","c":"sc077","t":6,"r":"ええやん。"}
+{"q":"length_balance","m":"k","c":"sc073","t":7,"r":"はあ。"}
+{"q":"length_balance","m":"k","c":"sc014","t":5,"r":"ああ。"}

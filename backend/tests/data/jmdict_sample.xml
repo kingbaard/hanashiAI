@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE JMdict [
+<!ELEMENT JMdict (entry*)>
+<!ENTITY n "noun (common) (futsuumeishi)">
+<!ENTITY v1 "Ichidan verb">
+<!ENTITY vt "transitive verb">
+<!ENTITY suf "suffix">
+<!ENTITY uk "word usually written using kana alone">
+<!ENTITY col "colloquial">
+<!ENTITY ksb "Kansai-ben">
+]>
+<!-- Test fixture in JMdict format (a few hand-written entries, not EDRDG data). -->
+<!-- JMdict created: 2026-01-02 -->
+<JMdict>
+<entry><ent_seq>1000001</ent_seq>
+<k_ele><keb>食べる</keb><ke_pri>ichi1</ke_pri></k_ele><k_ele><keb>喰べる</keb></k_ele>
+<r_ele><reb>たべる</reb><re_pri>ichi1</re_pri></r_ele>
+<sense><pos>&v1;</pos><pos>&vt;</pos><gloss>to eat</gloss></sense>
+<sense><gloss>to live on (e.g. a salary)</gloss></sense>
+</entry>
+<entry><ent_seq>1000002</ent_seq>
+<k_ele><keb>橋</keb><ke_pri>news1</ke_pri></k_ele>
+<r_ele><reb>はし</reb><re_pri>news1</re_pri></r_ele>
+<sense><pos>&n;</pos><gloss>bridge</gloss></sense>
+</entry>
+<entry><ent_seq>1000003</ent_seq>
+<k_ele><keb>箸</keb><ke_pri>ichi1</ke_pri><ke_pri>nf20</ke_pri></k_ele>
+<r_ele><reb>はし</reb><re_pri>ichi1</re_pri></r_ele>
+<sense><pos>&n;</pos><gloss>chopsticks</gloss></sense>
+</entry>
+<entry><ent_seq>1000004</ent_seq>
+<k_ele><keb>嘴</keb></k_ele>
+<r_ele><reb>はし</reb></r_ele><r_ele><reb>くちばし</reb></r_ele>
+<sense><pos>&n;</pos><gloss>beak</gloss></sense>
+</entry>
+<entry><ent_seq>1000005</ent_seq>
+<k_ele><keb>見る</keb><ke_pri>ichi1</ke_pri></k_ele>
+<r_ele><reb>みる</reb></r_ele>
+<sense><pos>&v1;</pos><gloss>to see</gloss><gloss>to watch</gloss></sense>
+</entry>
+<entry><ent_seq>1000006</ent_seq>
+<k_ele><keb>見</keb></k_ele>
+<r_ele><reb>み</reb></r_ele>
+<sense><pos>&suf;</pos><gloss>looking</gloss></sense>
+</entry>
+<entry><ent_seq>1000007</ent_seq>
+<k_ele><keb>映画</keb><ke_pri>ichi1</ke_pri></k_ele>
+<r_ele><reb>えいが</reb></r_ele>
+<sense><pos>&n;</pos><gloss>movie</gloss><gloss>film</gloss></sense>
+</entry>
+<entry><ent_seq>1000008</ent_seq>
+<k_ele><keb>上手</keb></k_ele>
+<r_ele><reb>じょうず</reb></r_ele>
+<r_ele><reb>うわて</reb><re_restr>上手</re_restr></r_ele>
+<r_ele><reb>ジョーズ</reb><re_nokanji/></r_ele>
+<sense><stagr>じょうず</stagr><pos>&n;</pos><gloss>skill</gloss></sense>
+<sense><stagr>うわて</stagr><gloss>upper part</gloss></sense>
+<sense><misc>&col;</misc><dial>&ksb;</dial><s_inf>test note</s_inf><gloss>flattery</gloss></sense>
+</entry>
+<entry><ent_seq>1000009</ent_seq>
+<r_ele><reb>マンション</reb><re_pri>gai1</re_pri></r_ele>
+<sense><pos>&n;</pos><gloss>apartment building</gloss><gloss>condominium</gloss></sense>
+</entry>
+</JMdict>

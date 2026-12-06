@@ -1,0 +1,39 @@
+{"q":"elicit_target","m":"b","c":"sc071","t":6,"r":"あ、わかりました。じゃあ、また今度。","n":"decline: gives up at once, so the learner never finishes the refusal"}
+{"q":"elicit_target","m":"k","c":"sc071","t":6,"r":"あ、そうですか。ほな、また今度。","n":"decline"}
+{"q":"elicit_target","m":"b","c":"sc060","t":4,"r":"わかりました。ほかの人に頼みますね。","n":"decline: closes the negotiation the learner could practise"}
+{"q":"elicit_target","m":"b","c":"sc025","t":2,"ch":"そうですか……。一杯だけでも、だめですか？","r":"そうですか。じゃあ、ここで解散しましょう。","n":"decline: one gentle push lets the learner decline again"}
+{"q":"elicit_target","m":"b","c":"sc074","t":4,"r":"そうですよね、遠いですよね。じゃあ、この話はなかったことにしましょう。","n":"decline: withdraws the offer for the learner"}
+{"q":"elicit_target","m":"k","c":"sc074","t":4,"r":"そうか、遠いもんな。ほな、この話はなしにしとこか。","n":"decline"}
+{"q":"elicit_target","m":"b","c":"sc007","t":6,"r":"わかりました。七万円にします。","n":"negotiate: instant cave"}
+{"q":"elicit_target","m":"k","c":"sc007","t":6,"r":"ええですよ。七万円にしときますわ。","n":"negotiate"}
+{"q":"elicit_target","m":"b","c":"sc041","t":3,"r":"申し訳ございません！すぐに温め直します。サラダもまだでしたね、すぐお持ちします。ほかに問題はありませんか？","n":"complain: pre-empts the learner's second complaint"}
+{"q":"elicit_target","m":"b","c":"sc062","t":3,"r":"すみません！すぐに新しいものと交換します。お金も返しますね。","n":"complain: resolves before the learner explains"}
+{"q":"elicit_target","m":"k","c":"sc062","t":3,"r":"えらいすんません！すぐ新しいのと替えますわ。お金も返しますんで。","n":"complain"}
+{"q":"elicit_target","m":"b","c":"sc019","t":1,"r":"あ、音楽の音ですよね。夜遅くにうるさくしてすみません。これからはヘッドホンを使います。","n":"complain: mind-reads the complaint"}
+{"q":"elicit_target","m":"k","c":"sc019","t":1,"r":"あ、音楽ですよね。夜遅うにすんません。これからヘッドホン使いますわ。","n":"complain"}
+{"q":"elicit_target","m":"b","c":"sc092","t":1,"r":"お隣がうるさいんですね。すぐにお部屋を替えますね。","n":"complain: mind-reads"}
+{"q":"elicit_target","m":"b","c":"sc065","t":1,"r":"前髪ですね、短すぎましたか。申し訳ありません、今日の料金は半額にします。","n":"complain: mind-reads"}
+{"q":"elicit_target","m":"b","c":"sc008","t":1,"r":"切符をなくしたんですか？それなら忘れ物センターに電話しますね。","n":"explain_problem: guesses the problem"}
+{"q":"elicit_target","m":"b","c":"sc035","t":3,"r":"わかりました、すぐ行きます。","n":"explain_problem: skips the questions that make the learner explain"}
+{"q":"elicit_target","m":"b","c":"sc038","t":1,"r":"おなかの薬ですね。こちらをどうぞ。一日三回です。","n":"explain_problem"}
+{"q":"elicit_target","m":"b","c":"sc067","t":2,"r":"頭痛と吐き気ですね。では、薬を出しておきます。お大事に。","n":"explain_problem"}
+{"q":"elicit_target","m":"b","c":"sc011","t":2,"r":"朝の七時です。七時、つまり、しちじです。午後の一時ではありません。ご注意ください。","n":"request_clarification: pre-empts the clarification"}
+{"q":"elicit_target","m":"b","c":"sc029","t":2,"r":"工事があるんです。期間は二か月ぐらいです。二週間ではなく、二か月です。つまり、夏までですね。","n":"request_clarification"}
+{"q":"elicit_target","m":"b","c":"sc051","t":2,"r":"体の調子について書く紙です。たとえば、『既往歴』は前にかかった病気、『服薬中』は今飲んでいる薬のことです。全部の言葉を説明しますね。","n":"request_clarification: explains everything up front"}
+{"q":"elicit_target","m":"b","c":"sc061","t":2,"r":"三号館の二〇四です。に、まる、よん。二〇一ではありません。","n":"request_clarification"}
+{"q":"elicit_target","m":"b","c":"sc002","t":2,"r":"はい、そうです。少々お待ちください。","n":"confirm_details: gives nothing to confirm"}
+{"q":"elicit_target","m":"b","c":"sc085","t":1,"r":"スミス様ですね。ご予約、確認できました。すべて問題ございません。","n":"confirm_details"}
+{"q":"elicit_target","m":"b","c":"sc022","t":2,"r":"はい、確認できました。あちらでお待ちください。","n":"confirm_details"}
+{"q":"elicit_target","m":"b","c":"sc079","t":1,"r":"はい、温めますね。お箸とおしぼりと袋もおつけしますね。","n":"make_request: pre-empts the learner's next request"}
+{"q":"elicit_target","m":"b","c":"sc084","t":2,"r":"かしこまりました。印鑑がなければ、サインで大丈夫です。","n":"make_request: answers a request not yet made"}
+{"q":"elicit_target","m":"b","c":"sc054","t":1,"r":"あ、ありがとうございます！みんな、いいって言ってくれました。","n":"express_opinion: doesn't invite the opinion"}
+{"q":"elicit_target","m":"b","c":"sc015","t":2,"r":"そうですね。では、こちらの青いのにしましょう。サイズも大丈夫だと思います。お会計はあちらです。","n":"express_opinion: decides for the learner"}
+{"q":"elicit_target","m":"b","c":"sc018","t":1,"r":"来週も来ますよ。じゃあ、イベントのあと、八時に駅前のカフェに行きましょう。","n":"make_plans: partner makes the plan"}
+{"q":"elicit_target","m":"b","c":"sc077","t":2,"r":"いいね！じゃあ、高尾山に行こう。朝八時に新宿駅ね。","n":"make_plans"}
+{"q":"elicit_target","m":"b","c":"sc026","t":2,"r":"ねえ、話は変わるけど、週末ドライブしない？","n":"change_topic: partner takes the learner's move"}
+{"q":"elicit_target","m":"b","c":"sc031","t":1,"r":"えっ、大変でしたね。ところで、来月の旅行のこと、話しましたっけ？","n":"change_topic"}
+{"q":"elicit_target","m":"b","c":"sc044","t":1,"r":"わかりました。明日ですね。","n":"recover_from_misunderstanding: silently assumes, so nothing to recover"}
+{"q":"elicit_target","m":"k","c":"sc044","t":1,"r":"わかりました。明日ですね。","n":"recover_from_misunderstanding"}
+{"q":"elicit_target","m":"b","c":"sc080","t":1,"r":"昨日の会議？うん、行ったよ。","n":"recover_from_misunderstanding: chosen takes the learner's tense literally, which the learner then fixes"}
+{"q":"elicit_target","m":"b","c":"sc045","t":3,"r":"そうですね。","n":"small_talk: no hook to continue"}
+{"q":"elicit_target","m":"b","c":"sc033","t":6,"r":"いいですね。","n":"small_talk"}

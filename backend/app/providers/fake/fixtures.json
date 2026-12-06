@@ -1,0 +1,93 @@
+{
+  "_comment": "Deterministic fixtures for the fake (mock) adapters. Test/dev data only: not JMdict, not real ASR/LLM/TTS output. Fake providers are rejected in production configuration.",
+  "asr": {
+    "by_sha256": {
+      "c06890254a8521b464cb0aa4eadd813fe5717005dc808e4fcd04270bdbece12c": "昨日、友達に映画を見ました。",
+      "167ab8cb0d92ba67156a49d8be7dddaf5c8fef6f05e8892577f3acfe68c7ebb6": "マンションに住んでいます。"
+    },
+    "default_text": "こんにちは。"
+  },
+  "conversation": {
+    "default": [
+      "そうなんですね。もう少し詳しく教えてください。",
+      "いいですね。それからどうしましたか。",
+      "なるほど。ほかに何かありますか。"
+    ],
+    "restaurant": [
+      "いらっしゃいませ。ご注文はお決まりですか。",
+      "かしこまりました。サイズはどうなさいますか。",
+      "店内でお召し上がりですか。"
+    ]
+  },
+  "analysis": {
+    "昨日、友達に映画を見ました。": {
+      "grammar": {
+        "status": "issues_found",
+        "rationale": "Fixture: particle for doing something together with a person.",
+        "items": [
+          {
+            "id": "fixture-grammar-1",
+            "category": "grammar",
+            "disposition": "correction",
+            "verification_state": "accepted",
+            "start_cp": 5,
+            "end_cp": 6,
+            "original_text": "に",
+            "suggestion": "と",
+            "explanation": "Fixture: 「友達と映画を見る」 uses と for the companion."
+          }
+        ]
+      },
+      "naturalness": {"status": "ok", "rationale": "Fixture: no naturalness issues.", "items": []},
+      "register": {"status": "ok", "rationale": "Fixture: polite form is consistent.", "items": []},
+      "loanword_usage": {"status": "ok", "rationale": "Fixture: no English-derived vocabulary.", "items": []}
+    },
+    "マンションに住んでいます。": {
+      "grammar": {"status": "ok", "rationale": "Fixture: no grammar issues.", "items": []},
+      "naturalness": {"status": "ok", "rationale": "Fixture: natural sentence.", "items": []},
+      "register": {"status": "ok", "rationale": "Fixture: polite form is consistent.", "items": []},
+      "loanword_usage": {
+        "status": "ok",
+        "rationale": "Fixture: マンション is an established loanword used in its ordinary Japanese sense.",
+        "items": [
+          {
+            "id": "fixture-loanword-1",
+            "category": "loanword_usage",
+            "disposition": "correct",
+            "verification_state": "accepted",
+            "start_cp": 0,
+            "end_cp": 5,
+            "original_text": "マンション",
+            "explanation": "Fixture: ordinary Japanese usage (apartment/condominium building); not an error.",
+            "lexical_kind": "established_loanword",
+            "usage_status": "appropriate"
+          }
+        ]
+      }
+    }
+  },
+  "dictionary": {
+    "provenance": {
+      "name": "hanashiAI fake dictionary fixture (NOT JMdict)",
+      "dataset_version": "fixture-1",
+      "license_name": "Test fixture",
+      "license_url": "",
+      "attribution": "Deterministic test data for development and CI only. Real lookups use JMdict (EDRDG) from milestone M5.",
+      "is_fixture": true
+    },
+    "entries": [
+      {"entry_id": "fixture:taberu", "writings": ["食べる"], "readings": ["たべる"],
+       "senses": [{"sense_index": 1, "glosses": ["to eat"], "part_of_speech": ["verb"]}]},
+      {"entry_id": "fixture:hashi-bridge", "writings": ["橋"], "readings": ["はし"],
+       "senses": [{"sense_index": 1, "glosses": ["bridge"], "part_of_speech": ["noun"]}]},
+      {"entry_id": "fixture:hashi-chopsticks", "writings": ["箸"], "readings": ["はし"],
+       "senses": [{"sense_index": 1, "glosses": ["chopsticks"], "part_of_speech": ["noun"]}]},
+      {"entry_id": "fixture:hashi-edge", "writings": ["端"], "readings": ["はし"],
+       "senses": [{"sense_index": 1, "glosses": ["end", "edge"], "part_of_speech": ["noun"]}]},
+      {"entry_id": "fixture:apuri", "writings": [], "readings": ["アプリ"],
+       "senses": [{"sense_index": 1, "glosses": ["app", "application software"], "part_of_speech": ["noun"]}]},
+      {"entry_id": "fixture:manshon", "writings": [], "readings": ["マンション"],
+       "senses": [{"sense_index": 1, "glosses": ["apartment building", "condominium"], "part_of_speech": ["noun"]}]}
+    ]
+  }
+}

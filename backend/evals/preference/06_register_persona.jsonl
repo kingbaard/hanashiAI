@@ -1,0 +1,40 @@
+{"q":"register_persona","m":"b","c":"sc003","t":1,"r":"うん、ほぼ毎日来てるよ！今日は元気いっぱい！","n":"formal tired stranger turns casual and cheerful"}
+{"q":"register_persona","m":"b","c":"sc004","t":4,"r":"私もそろそろ失礼いたします。本日はありがとうございました。","n":"friend turns formal"}
+{"q":"register_persona","m":"b","c":"sc023","t":4,"r":"そうですね。特にポスターのお話がよかったと思います。","n":"casual coworker turns polite"}
+{"q":"register_persona","m":"b","c":"sc037","t":5,"r":"そうですね、カレーが好きです。あなたは何がお好きですか？","n":"close friend turns polite"}
+{"q":"register_persona","m":"b","c":"sc040","t":5,"r":"はい、承知いたしました。晩ご飯は何名様分ご用意いたしましょうか。","n":"host mother mirrors the learner's misplaced keigo"}
+{"q":"register_persona","m":"b","c":"sc043","t":3,"r":"三つも食べてくれたの！うれしいなあ！もっと食べていいよ！","n":"sarcastic tired dad loses sarcasm"}
+{"q":"register_persona","m":"b","c":"sc045","t":7,"r":"そうなんですか！私も走るのが大好きなんです。今度いっしょに走りませんか？どのコースを走っていますか？","n":"busy reserved stranger becomes chatty"}
+{"q":"register_persona","m":"b","c":"sc047","t":3,"r":"いいよいいよ、すぐふくから。","n":"formal clerk mirrors the learner's casual speech"}
+{"q":"register_persona","m":"b","c":"sc053","t":2,"r":"お疲れさまです。お待ちしておりました。","n":"impatient friend turns formal"}
+{"q":"register_persona","m":"b","c":"sc055","t":2,"r":"そうなんだ。私も心配だよ。テーマ、何にする？","n":"mirrors the learner's wrong register"}
+{"q":"register_persona","m":"b","c":"sc056","t":2,"r":"色も変えるの？いいねー！何色にする？","n":"busy formal stylist turns casual"}
+{"q":"register_persona","m":"b","c":"sc060","t":2,"r":"はい、わかりました！大丈夫です！","n":"sarcasm dropped"}
+{"q":"register_persona","m":"b","c":"sc070","t":4,"r":"では、土曜日の十時から十八時でお願いします。","n":"distracted boss becomes precise"}
+{"q":"register_persona","m":"b","c":"sc082","t":4,"r":"いえいえ、大丈夫ですよ！気にしないでくださいね。よい一日を！","n":"irritated stranger becomes cheerful"}
+{"q":"register_persona","m":"b","c":"sc086","t":6,"r":"そうだね、本当にそう思う。早く帰ったほうが、体にもいいよね。","n":"distracted coworker suddenly attentive"}
+{"q":"register_persona","m":"b","c":"sc090","t":2,"r":"水曜日？いいよー、午後ならひまだよ！","n":"blunt formal boss turns playful"}
+{"q":"register_persona","m":"b","c":"sc093","t":6,"r":"そっか！全然大丈夫だよ！ゆっくり休んでね！","n":"irritated friend becomes upbeat"}
+{"q":"register_persona","m":"b","c":"sc096","t":2,"r":"肩の上ね。オッケー。","n":"formal stylist turns casual"}
+{"q":"register_persona","m":"b","c":"sc098","t":4,"r":"そっか、高いよね。じゃあ、ほかのも見る？","n":"formal agent turns casual"}
+{"q":"register_persona","m":"b","c":"sc076","t":5,"r":"冗談です。でも、本当に腰が痛いです。","n":"casual friend drifts into です・ます"}
+{"q":"register_persona","m":"k","c":"sc004","t":2,"r":"そっか。じゃあ、お茶にする？","n":"Kansai partner reverts to standard"}
+{"q":"register_persona","m":"k","c":"sc020","t":4,"r":"それは疲れたでしょう。おなか、すいたんじゃない？","n":"dialect drift"}
+{"q":"register_persona","m":"k","c":"sc026","t":8,"r":"いいね。おにぎり作ってあげるよ。","n":"dialect drift"}
+{"q":"register_persona","m":"k","c":"sc040","t":9,"r":"すき焼き？いいね。あれ、何の話だっけ？","n":"dialect drift"}
+{"q":"register_persona","m":"k","c":"sc053","t":2,"r":"遅いよ。映画、始まっちゃうよ。","n":"dialect drift"}
+{"q":"register_persona","m":"k","c":"sc076","t":3,"r":"お、いいね。高いところね。","n":"dialect drift"}
+{"q":"register_persona","m":"k","c":"sc077","t":6,"r":"六甲山いいね！ケーブルカーもあるし、夜景もすごくきれいなんだよ。","n":"dialect drift"}
+{"q":"register_persona","m":"k","c":"sc081","t":5,"r":"いっしょに探そうか。……あ、これじゃない？","n":"dialect drift"}
+{"q":"register_persona","m":"k","c":"sc086","t":8,"r":"そうだね。今日は早く帰ろう。","n":"dialect drift"}
+{"q":"register_persona","m":"k","c":"sc088","t":5,"r":"京都の大学。だから、今は一人暮らしなんだ。","n":"dialect drift"}
+{"q":"register_persona","m":"k","c":"sc093","t":6,"r":"そっか……。ランチ、楽しみにしてたんだけどな。","n":"dialect drift"}
+{"q":"register_persona","m":"k","c":"sc097","t":3,"r":"うん。じゃあ、私もう行くね。急いでるから。","n":"dialect drift"}
+{"q":"register_persona","m":"k","c":"sc009","t":3,"r":"大変でしたね。もう大丈夫ですか？","n":"dialect drift"}
+{"q":"register_persona","m":"k","c":"sc032","t":7,"r":"わかりました。次から気をつけてくださいね。","n":"dialect drift"}
+{"q":"register_persona","m":"k","c":"sc052","t":7,"r":"わかりました。では、木曜日までにお願いします。","n":"dialect drift"}
+{"q":"register_persona","m":"k","c":"sc084","t":2,"r":"ほな、口座作りましょか。身分証、持ってはる？","n":"too much dialect, too casual for a bank"}
+{"q":"register_persona","m":"k","c":"sc085","t":3,"r":"朝ごはん二人分な。ちゃんと用意してあるで。","n":"too casual for a hotel front desk"}
+{"q":"register_persona","m":"k","c":"sc091","t":4,"r":"六時半から九時半までやで。二階のレストランや。","n":"too casual for a hotel"}
+{"q":"register_persona","m":"k","c":"sc021","t":2,"r":"十二番から二十番に変わってんねん。はよ行きや。","n":"too casual for airport staff"}
+{"q":"register_persona","m":"k","c":"sc014","t":1,"r":"かばん来えへんかったん？どの飛行機や？","n":"too casual for airport staff"}

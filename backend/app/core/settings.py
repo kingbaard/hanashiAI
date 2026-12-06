@@ -1,0 +1,173 @@
+"""Centralized, validated runtime configuration.
+
+All provider and model identifiers are configuration (FR-110, FR-111, NFR-10).
+Provider credentials live only here, on the server; they are never sent to the
+browser (FR-115).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+AppEnv = Literal["development", "test", "production"]
+ModelRole = Literal["asr", "conversation", "analysis", "tts"]
+
+FAKE_PROVIDER = "fake"
+OPENAI_COMPATIBLE_PROVIDER = "openai_compatible"
+VOICEVOX_PROVIDER = "voicevox"
+# Local servers (Ollama, the Whisper server, VOICEVOX) are usually keyless (ADR 003, ADR 004).
+KEYLESS_PROVIDERS = frozenset({OPENAI_COMPATIBLE_PROVIDER, VOICEVOX_PROVIDER})
+
+
+@dataclass(frozen=True)
+class ModelRoleConfig:
+    """Provider/model selection for one inference role."""
+
+    role: ModelRole
+    provider: str
+    model_id: str
+    api_key: SecretStr | None
+
+    @property
+    def is_fake(self) -> bool:
+        return self.provider == FAKE_PROVIDER
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=None, extra="ignore", case_sensitive=False, env_ignore_empty=True
+    )
+
+    app_env: AppEnv = "development"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
+    database_url: str = Field(description="SQLAlchemy URL, e.g. postgresql+psycopg://...")
+    # No authentication in the MVP demo (docs/adr/002): no OIDC or session-secret settings.
+
+    # Per-role inference configuration. "fake" = deterministic fixture adapters.
+    asr_provider: str = FAKE_PROVIDER
+    asr_model: str = "fake-asr-v1"
+    asr_api_key: SecretStr | None = None
+    # openai_compatible ASR (ADR 004): e.g. tools/whisper-server at http://127.0.0.1:8090/v1.
+    asr_base_url: str | None = None
+    asr_timeout_seconds: float = Field(default=30.0, gt=0)
+    conversation_provider: str = FAKE_PROVIDER
+    conversation_model: str = "fake-conversation-v1"
+    conversation_api_key: SecretStr | None = None
+    # openai_compatible provider (ADR 003): e.g. Ollama at http://127.0.0.1:11434/v1.
+    conversation_base_url: str | None = None
+    conversation_timeout_seconds: float = Field(default=30.0, gt=0)
+    conversation_max_tokens: int = Field(default=300, gt=0)
+    conversation_temperature: float = Field(default=0.7, ge=0, le=2)
+    # Bounded context window: most recent turns sent with each request (TDD §5.3).
+    conversation_history_turns: int = Field(default=20, ge=0, le=200)
+    analysis_provider: str = FAKE_PROVIDER
+    analysis_model: str = "fake-analysis-v1"
+    analysis_api_key: SecretStr | None = None
+    tts_provider: str = FAKE_PROVIDER
+    tts_model: str = "fake-tts-v1"
+    tts_voice: str = "fake-voice-ja"
+    tts_api_key: SecretStr | None = None
+    # voicevox TTS (ADR 004): engine at http://127.0.0.1:50021; TTS_VOICE is the style id.
+    tts_base_url: str | None = None
+    tts_timeout_seconds: float = Field(default=30.0, gt=0)
+
+    dictionary_provider: str = FAKE_PROVIDER
+    jmdict_db_path: Path | None = None
+    jmdict_version: str | None = None
+
+    audio_storage_dir: Path = Path("/data/audio")
+    max_audio_bytes: int = Field(default=10 * 1024 * 1024, gt=0)
+    max_turn_seconds: int = Field(default=60, gt=0)
+    # Live turn updates (ADR 005): how often an open event stream re-reads the database, and
+    # when it gives up (the browser then falls back to polling).
+    stream_poll_ms: int = Field(default=100, ge=20, le=2000)
+    stream_max_seconds: int = Field(default=180, ge=10)
+    min_turn_ms: int = Field(default=300, ge=0)
+    max_session_spend_usd: Decimal = Field(default=Decimal("1.00"), ge=0)
+
+    cors_origin: str | None = None
+
+    # Browser origins allowed to send mutating /api/v1 requests (comma-separated).
+    # With no authentication (ADR 002) this stops other web pages from driving the demo.
+    allowed_origins: str = "http://localhost:8080,http://localhost:3000"
+
+    # Container-local file holding only a timestamp; not user data.
+    # Development/demo text input for turns (voice arrives in M3).
+    enable_text_turns: bool = True
+
+    # Durable job queue (TDD §5.2): separate capacity so analysis cannot starve replies.
+    worker_voice_concurrency: int = Field(default=2, ge=1, le=32)
+    worker_analysis_concurrency: int = Field(default=1, ge=1, le=32)
+    job_lease_seconds: int = Field(default=120, ge=5)
+    job_max_attempts: int = Field(default=3, ge=1, le=10)
+    job_retry_base_seconds: float = Field(default=2.0, gt=0)
+
+    worker_heartbeat_path: Path = Path("/tmp/hanashi-worker-heartbeat")  # noqa: S108
+    worker_poll_interval_seconds: float = Field(default=0.5, gt=0)
+
+    @property
+    def is_production(self) -> bool:
+        return self.app_env == "production"
+
+    @property
+    def allowed_origin_set(self) -> frozenset[str]:
+        return frozenset(o.strip().rstrip("/") for o in self.allowed_origins.split(",") if o.strip())
+
+    def role(self, role: ModelRole) -> ModelRoleConfig:
+        return ModelRoleConfig(
+            role=role,
+            provider=getattr(self, f"{role}_provider"),
+            model_id=getattr(self, f"{role}_model"),
+            api_key=getattr(self, f"{role}_api_key"),
+        )
+
+    @model_validator(mode="after")
+    def _validate(self) -> Settings:
+        if not self.database_url.startswith("postgresql+psycopg://"):
+            raise ValueError("DATABASE_URL must use the postgresql+psycopg:// driver")
+        if self.conversation_provider == OPENAI_COMPATIBLE_PROVIDER and not self.conversation_base_url:
+            raise ValueError("CONVERSATION_BASE_URL is required for CONVERSATION_PROVIDER=openai_compatible")
+        if self.asr_provider == OPENAI_COMPATIBLE_PROVIDER and not self.asr_base_url:
+            raise ValueError("ASR_BASE_URL is required for ASR_PROVIDER=openai_compatible")
+        if self.tts_provider == VOICEVOX_PROVIDER:
+            if not self.tts_base_url:
+                raise ValueError("TTS_BASE_URL is required for TTS_PROVIDER=voicevox")
+            if not self.tts_voice.isdigit():
+                raise ValueError("TTS_VOICE must be a VOICEVOX style id (e.g. 14) for TTS_PROVIDER=voicevox")
+        longest = max(self.conversation_timeout_seconds, self.asr_timeout_seconds, self.tts_timeout_seconds)
+        if self.job_lease_seconds <= longest:
+            raise ValueError("JOB_LEASE_SECONDS must exceed every provider timeout (*_TIMEOUT_SECONDS)")
+        if self.min_turn_ms >= self.max_turn_seconds * 1000:
+            raise ValueError("MIN_TURN_MS must be below MAX_TURN_SECONDS")
+        if "*" in self.allowed_origins:
+            raise ValueError("ALLOWED_ORIGINS must list explicit origins, not '*'")
+        if self.is_production:
+            problems: list[str] = []
+            if not self.allowed_origin_set or any(
+                not o.startswith("https://") for o in self.allowed_origin_set
+            ):
+                problems.append("ALLOWED_ORIGINS must list the public https:// origin(s)")
+            for role in ("asr", "conversation", "analysis", "tts"):
+                cfg = self.role(role)
+                if cfg.is_fake:
+                    problems.append(f"{role.upper()}_PROVIDER=fake is not allowed in production")
+                elif cfg.api_key is None and cfg.provider not in KEYLESS_PROVIDERS:
+                    problems.append(f"{role.upper()}_API_KEY is required in production")
+            if self.dictionary_provider == FAKE_PROVIDER:
+                problems.append("DICTIONARY_PROVIDER=fake is not allowed in production")
+            if problems:
+                raise ValueError("Invalid production configuration: " + "; ".join(problems))
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()  # values come from the environment
