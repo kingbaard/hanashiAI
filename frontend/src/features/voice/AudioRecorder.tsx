@@ -19,10 +19,13 @@ export function AudioRecorder({
   disabled,
   maxSeconds,
   onRecorded,
+  onRecordingChange,
 }: {
   disabled: boolean;
   maxSeconds: number;
   onRecorded: (recording: Recording) => void;
+  /** Told when recording starts and stops (the avatar listens). */
+  onRecordingChange?: (recording: boolean) => void;
 }) {
   const id = useId();
   const [announcement, setAnnouncement] = useState("");
@@ -36,6 +39,10 @@ export function AudioRecorder({
   });
   const recording = recorder.status === "recording";
   const failure = failureMessage(recorder.status);
+
+  useEffect(() => {
+    onRecordingChange?.(recording);
+  }, [recording, onRecordingChange]);
 
   useEffect(() => {
     if (!recording) return;

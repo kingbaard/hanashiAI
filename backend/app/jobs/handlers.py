@@ -24,10 +24,20 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.analysis.lexical import find_candidates
+from app.analysis.verify import verify_output
 from app.audio.normalize import AudioRejected, normalize
 from app.audio.wav import IncompatibleWav, concat_wav, wav_duration_ms
 from app.core.settings import Settings
-from app.db.models import AnalysisRun, ConversationSession, ReplyChunk, TranscriptRevision, Turn
+from app.db.models import (
+    AnalysisRun,
+    ConversationSession,
+    FeedbackItem,
+    Profile,
+    ReplyChunk,
+    TranscriptRevision,
+    Turn,
+)
 from app.jobs.queue import ClaimedJob, enqueue
 from app.providers.errors import ProviderError, ProviderErrorCode
 from app.providers.protocols import AudioStore
@@ -35,11 +45,10 @@ from app.providers.registry import ProviderSet
 from app.providers.types import (
     ConversationContext,
     ConversationReply,
-    ConversationTurn,
     ProviderUsage,
     ReplyAnalysisInput,
+    ReplyAnalysisOutput,
     SynthesizedAudio,
-    validate_spans,
 )
 from app.services.transcripts import ANALYSIS_ROLE
 from app.services.turns import (
@@ -56,6 +65,8 @@ from app.services.usage import record_usage
 from app.streaming.text import SentenceSplitter
 
 log = logging.getLogger("hanashi.jobs")
+# Turns before the analyzed one given to the analyzer as context (TDD §6.1 "nearby turns").
+NEARBY_TURNS = 4
 
 
 @dataclass(frozen=True)
@@ -660,16 +671,18 @@ class SynthesizeReplyHandler:
 
 
 class AnalyzeReplyHandler:
-    """Analyzes one exact transcript revision and stores the run (M4, TDD §4.3).
+    """Analyzes one exact transcript revision and stores the run (M4, M6; TDD §4.3, §6).
+
+    Before the call, katakana/Latin words are looked up in the dictionary (lexical candidates);
+    after it, the output is verified against the text and those lookups
+    (``app.analysis.verify``) and stored as a run plus one ``feedback_items`` row per item.
 
     The revision is checked twice: before calling the analyzer (a revision already replaced is
     not analyzed at all) and again, under the turn's row lock, when the result is written. A
     result whose revision was replaced meanwhile is recorded as ``superseded`` without its
     result, so it can never become current. One run per (turn, revision): a re-run after a
-    crash finds the stored run and does nothing.
-
-    PLACEHOLDER until M6: the analyzer's result is stored as JSON; feedback items, verification
-    and display arrive with M6.
+    crash finds the stored run and does nothing. Nothing here touches the reply path: the
+    conversation never waits for analysis (FR-113).
     """
 
     async def run(self, ctx: JobContext, job: ClaimedJob) -> None:
@@ -689,6 +702,12 @@ class AnalyzeReplyHandler:
             if session is None or revision is None:
                 return
             session_id = session.id
+            explanation_language = (
+                await db.scalar(
+                    select(Profile.explanation_language).where(Profile.user_id == session.owner_user_id)
+                )
+                or "en"
+            )
             if await _analysis_run_exists(db, turn_id, revision_no):
                 return
             if turn.current_revision_no != revision_no:
@@ -696,14 +715,23 @@ class AnalyzeReplyHandler:
                     db, turn, revision_no, state="superseded", provider=cfg.provider, model_id=cfg.model_id
                 )
                 return
-            analysis_input = ReplyAnalysisInput(
-                turn_id=str(turn_id),
-                revision_no=revision_no,
-                text=revision.text,
-                scenario=session.scenario,
-                target_register=session.register,
-                nearby_turns=tuple[ConversationTurn, ...](),
-            )
+            nearby = (await build_context(db, session, turn, history_turns=NEARBY_TURNS)).history
+            text, scenario, register = revision.text, session.scenario, session.register
+
+        dictionary = ctx.providers.dictionary
+        candidates = await asyncio.to_thread(find_candidates, text, dictionary)
+        dictionary_version = dictionary.get_version().dataset_version
+        analysis_input = ReplyAnalysisInput(
+            turn_id=str(turn_id),
+            revision_no=revision_no,
+            text=text,
+            scenario=scenario,
+            target_register=register,
+            nearby_turns=nearby,
+            lexical_candidates=candidates,
+            dictionary_version=dictionary_version,
+            explanation_language="ja" if explanation_language == "ja" else "en",
+        )
 
         output, _ = await _timed(
             ctx,
@@ -714,7 +742,7 @@ class AnalyzeReplyHandler:
             session_id=session_id,
             turn_id=turn_id,
         )
-        validate_spans(output, analysis_input.text)
+        output = verify_output(output, text, candidates, dictionary_version)
 
         async with ctx.sessionmaker() as db:
             turn = await db.get(Turn, turn_id, with_for_update=True)  # serializes with edits
@@ -731,7 +759,9 @@ class AnalyzeReplyHandler:
                 model_id=output.model_id,
                 prompt_version=output.prompt_version,
                 schema_version=output.schema_version,
-                result=output.model_dump(mode="json", exclude={"usage"}) if current else None,
+                result=_assessments(output) if current else None,
+                dictionary_version=dictionary_version,
+                items=output if current else None,
             )
         log.info(
             "analysis stored" if current else "analysis superseded by a newer revision",
@@ -783,24 +813,63 @@ async def _store_run(
     schema_version: str | None = None,
     result: dict[str, object] | None = None,
     error_code: str | None = None,
+    dictionary_version: str | None = None,
+    items: ReplyAnalysisOutput | None = None,
 ) -> None:
-    db.add(
-        AnalysisRun(
-            scope="turn",
-            session_id=turn.session_id,
-            turn_id=turn.id,
-            revision_no=revision_no,
-            model_role=ANALYSIS_ROLE,
-            provider=provider,
-            model_id=model_id,
-            prompt_version=prompt_version,
-            schema_version=schema_version,
-            state=state,
-            result_json=result,
-            error_code=error_code,
-        )
+    run = AnalysisRun(
+        scope="turn",
+        session_id=turn.session_id,
+        turn_id=turn.id,
+        revision_no=revision_no,
+        model_role=ANALYSIS_ROLE,
+        provider=provider,
+        model_id=model_id,
+        prompt_version=prompt_version,
+        schema_version=schema_version,
+        state=state,
+        result_json=result,
+        error_code=error_code,
+        dictionary_version=dictionary_version,
     )
+    db.add(run)
+    if items is not None and revision_no is not None:
+        await db.flush()  # run.id
+        for position, item in enumerate(items.all_items()):
+            db.add(
+                FeedbackItem(
+                    analysis_run_id=run.id,
+                    source_turn_id=turn.id,
+                    revision_no=revision_no,
+                    item_key=item.id,
+                    position=position,
+                    category=item.category,
+                    disposition=item.disposition,
+                    verification_state=item.verification_state,
+                    start_cp=item.start_cp,
+                    end_cp=item.end_cp,
+                    original_text=item.original_text,
+                    suggestion=item.suggestion,
+                    explanation=item.explanation,
+                    lexical_kind=item.lexical_kind,
+                    usage_status=item.usage_status,
+                    dictionary_refs=[r.model_dump(mode="json") for r in item.dictionary_refs],
+                    verification_note=item.verification_note,
+                )
+            )
     await db.commit()
+
+
+def _assessments(output: ReplyAnalysisOutput) -> dict[str, object]:
+    """Per-category status and rationale; the items themselves are ``feedback_items`` rows."""
+    return {
+        category: {"status": a.status, "rationale": a.rationale}
+        for category, a in (
+            ("grammar", output.grammar),
+            ("naturalness", output.naturalness),
+            ("register", output.register_),
+            ("loanword_usage", output.loanword_usage),
+        )
+    }
 
 
 HANDLERS: dict[str, Handler] = {

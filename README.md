@@ -15,7 +15,7 @@ What exists:
 
 No authentication by design: the MVP demo runs as a single built-in demo user and is meant for localhost or a private network ([ADR 002](docs/adr/002-defer-authentication-for-mvp-demo.md)).
 
-What does **not** exist yet: any Japanese analysis (M6; the analyzer is a fake placeholder) and the four-tab workspace (M7). Apart from the dated, single-machine measurements in ADR 004, latency, cost and correction-quality figures in the docs are targets, not measurements.
+What does **not** exist yet: a measured real analysis model (M6's pipeline, prompt and adapter exist, but only the fake fixture analyzer has been run; no quality figures) and the four-tab workspace (M7). Apart from the dated, single-machine measurements in ADR 004, latency, cost and correction-quality figures in the docs are targets, not measurements.
 
 ## Quick start
 

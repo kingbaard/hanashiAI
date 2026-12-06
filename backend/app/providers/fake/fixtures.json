@@ -38,14 +38,38 @@
           }
         ]
       },
-      "naturalness": {"status": "ok", "rationale": "Fixture: no naturalness issues.", "items": []},
-      "register": {"status": "ok", "rationale": "Fixture: polite form is consistent.", "items": []},
-      "loanword_usage": {"status": "ok", "rationale": "Fixture: no English-derived vocabulary.", "items": []}
+      "naturalness": {
+        "status": "ok",
+        "rationale": "Fixture: no naturalness issues.",
+        "items": []
+      },
+      "register": {
+        "status": "ok",
+        "rationale": "Fixture: polite form is consistent.",
+        "items": []
+      },
+      "loanword_usage": {
+        "status": "ok",
+        "rationale": "Fixture: no English-derived vocabulary.",
+        "items": []
+      }
     },
     "マンションに住んでいます。": {
-      "grammar": {"status": "ok", "rationale": "Fixture: no grammar issues.", "items": []},
-      "naturalness": {"status": "ok", "rationale": "Fixture: natural sentence.", "items": []},
-      "register": {"status": "ok", "rationale": "Fixture: polite form is consistent.", "items": []},
+      "grammar": {
+        "status": "ok",
+        "rationale": "Fixture: no grammar issues.",
+        "items": []
+      },
+      "naturalness": {
+        "status": "ok",
+        "rationale": "Fixture: natural sentence.",
+        "items": []
+      },
+      "register": {
+        "status": "ok",
+        "rationale": "Fixture: polite form is consistent.",
+        "items": []
+      },
       "loanword_usage": {
         "status": "ok",
         "rationale": "Fixture: マンション is an established loanword used in its ordinary Japanese sense.",
@@ -60,7 +84,219 @@
             "original_text": "マンション",
             "explanation": "Fixture: ordinary Japanese usage (apartment/condominium building); not an error.",
             "lexical_kind": "established_loanword",
+            "usage_status": "appropriate",
+            "dictionary_refs": [
+              {
+                "entry_id": "fixture:manshon",
+                "sense_index": 1,
+                "dataset_version": "as-claimed-by-model"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "新しいアプリを使っています。": {
+      "grammar": {
+        "status": "ok",
+        "rationale": "Fixture: no grammar issues.",
+        "items": []
+      },
+      "naturalness": {
+        "status": "ok",
+        "rationale": "Fixture: natural sentence.",
+        "items": []
+      },
+      "register": {
+        "status": "ok",
+        "rationale": "Fixture: polite form is consistent.",
+        "items": []
+      },
+      "loanword_usage": {
+        "status": "ok",
+        "rationale": "Fixture: アプリ is an established loanword.",
+        "items": [
+          {
+            "id": "x",
+            "category": "loanword_usage",
+            "disposition": "correct",
+            "verification_state": "accepted",
+            "original_text": "アプリ",
+            "explanation": "Fixture: アプリ (app) is ordinary Japanese; no change needed.",
+            "lexical_kind": "established_loanword",
+            "usage_status": "appropriate",
+            "dictionary_refs": [
+              {
+                "entry_id": "fixture:apuri",
+                "sense_index": 1,
+                "dataset_version": "as-claimed-by-model"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "コンビニでお弁当を買いました。": {
+      "grammar": {
+        "status": "ok",
+        "rationale": "Fixture: no grammar issues.",
+        "items": []
+      },
+      "naturalness": {
+        "status": "ok",
+        "rationale": "Fixture: natural sentence.",
+        "items": []
+      },
+      "register": {
+        "status": "ok",
+        "rationale": "Fixture: polite form is consistent.",
+        "items": []
+      },
+      "loanword_usage": {
+        "status": "ok",
+        "rationale": "Fixture: コンビニ is an established loanword.",
+        "items": [
+          {
+            "id": "x",
+            "category": "loanword_usage",
+            "disposition": "correct",
+            "verification_state": "accepted",
+            "original_text": "コンビニ",
+            "explanation": "Fixture: コンビニ (convenience store) is the everyday word; no change needed.",
+            "lexical_kind": "established_loanword",
             "usage_status": "appropriate"
+          }
+        ]
+      }
+    },
+    "free_conversation::その話のエビデンスはありますか。": {
+      "grammar": {
+        "status": "ok",
+        "rationale": "Fixture: no grammar issues.",
+        "items": []
+      },
+      "naturalness": {
+        "status": "ok",
+        "rationale": "Fixture: natural apart from the word choice below.",
+        "items": []
+      },
+      "register": {
+        "status": "ok",
+        "rationale": "Fixture: polite form is consistent.",
+        "items": []
+      },
+      "loanword_usage": {
+        "status": "issues_found",
+        "rationale": "Fixture: エビデンス is business jargon in a casual chat.",
+        "items": [
+          {
+            "id": "x",
+            "category": "loanword_usage",
+            "disposition": "suggestion",
+            "verification_state": "accepted",
+            "original_text": "エビデンス",
+            "explanation": "Fixture: In everyday conversation 証拠 is the usual word; エビデンス sounds like business or research jargon. Not a grammar error.",
+            "suggestion": "証拠",
+            "lexical_kind": "established_loanword",
+            "usage_status": "context_limited"
+          }
+        ]
+      }
+    },
+    "work_school::その話のエビデンスはありますか。": {
+      "grammar": {
+        "status": "ok",
+        "rationale": "Fixture: no grammar issues.",
+        "items": []
+      },
+      "naturalness": {
+        "status": "ok",
+        "rationale": "Fixture: natural sentence.",
+        "items": []
+      },
+      "register": {
+        "status": "ok",
+        "rationale": "Fixture: polite form suits a work exchange.",
+        "items": []
+      },
+      "loanword_usage": {
+        "status": "ok",
+        "rationale": "Fixture: エビデンス is common in business Japanese.",
+        "items": [
+          {
+            "id": "x",
+            "category": "loanword_usage",
+            "disposition": "correct",
+            "verification_state": "accepted",
+            "original_text": "エビデンス",
+            "explanation": "Fixture: At work, エビデンス (supporting evidence, records) is common and fits here.",
+            "lexical_kind": "established_loanword",
+            "usage_status": "appropriate"
+          }
+        ]
+      }
+    },
+    "週末は家で休みました。": {
+      "grammar": {
+        "status": "ok",
+        "rationale": "Fixture: correct; both 休みました and ゆっくりしました are grammatical.",
+        "items": []
+      },
+      "naturalness": {
+        "status": "issues_found",
+        "rationale": "Fixture: an optional alternative.",
+        "items": [
+          {
+            "id": "x",
+            "category": "naturalness",
+            "disposition": "suggestion",
+            "verification_state": "accepted",
+            "original_text": "休みました",
+            "explanation": "Fixture: Optional: ゆっくりしました sounds more like relaxing at leisure. 休みました is also correct.",
+            "suggestion": "ゆっくりしました"
+          }
+        ]
+      },
+      "register": {
+        "status": "ok",
+        "rationale": "Fixture: polite form is consistent.",
+        "items": []
+      },
+      "loanword_usage": {
+        "status": "ok",
+        "rationale": "Fixture: no English-derived vocabulary.",
+        "items": []
+      }
+    },
+    "スマートな人ですね。": {
+      "grammar": {
+        "status": "ok",
+        "rationale": "Fixture: no grammar issues.",
+        "items": []
+      },
+      "naturalness": {
+        "status": "ok",
+        "rationale": "Fixture: natural sentence.",
+        "items": []
+      },
+      "register": {
+        "status": "ok",
+        "rationale": "Fixture: polite form is consistent.",
+        "items": []
+      },
+      "loanword_usage": {
+        "status": "uncertain",
+        "rationale": "Fixture: the intended meaning of スマート is unclear.",
+        "items": [
+          {
+            "id": "x",
+            "category": "loanword_usage",
+            "disposition": "uncertain",
+            "verification_state": "accepted",
+            "original_text": "スマート",
+            "explanation": "Fixture: In Japanese スマート usually means slim or stylish. If you meant 'clever', 頭がいい is clearer; the conversation does not show which you meant.",
+            "lexical_kind": "false_friend",
+            "usage_status": "uncertain"
           }
         ]
       }
@@ -76,18 +312,125 @@
       "is_fixture": true
     },
     "entries": [
-      {"entry_id": "fixture:taberu", "writings": ["食べる"], "readings": ["たべる"],
-       "senses": [{"sense_index": 1, "glosses": ["to eat"], "part_of_speech": ["verb"]}]},
-      {"entry_id": "fixture:hashi-bridge", "writings": ["橋"], "readings": ["はし"],
-       "senses": [{"sense_index": 1, "glosses": ["bridge"], "part_of_speech": ["noun"]}]},
-      {"entry_id": "fixture:hashi-chopsticks", "writings": ["箸"], "readings": ["はし"],
-       "senses": [{"sense_index": 1, "glosses": ["chopsticks"], "part_of_speech": ["noun"]}]},
-      {"entry_id": "fixture:hashi-edge", "writings": ["端"], "readings": ["はし"],
-       "senses": [{"sense_index": 1, "glosses": ["end", "edge"], "part_of_speech": ["noun"]}]},
-      {"entry_id": "fixture:apuri", "writings": [], "readings": ["アプリ"],
-       "senses": [{"sense_index": 1, "glosses": ["app", "application software"], "part_of_speech": ["noun"]}]},
-      {"entry_id": "fixture:manshon", "writings": [], "readings": ["マンション"],
-       "senses": [{"sense_index": 1, "glosses": ["apartment building", "condominium"], "part_of_speech": ["noun"]}]}
+      {
+        "entry_id": "fixture:taberu",
+        "writings": [
+          "食べる"
+        ],
+        "readings": [
+          "たべる"
+        ],
+        "senses": [
+          {
+            "sense_index": 1,
+            "glosses": [
+              "to eat"
+            ],
+            "part_of_speech": [
+              "verb"
+            ]
+          }
+        ]
+      },
+      {
+        "entry_id": "fixture:hashi-bridge",
+        "writings": [
+          "橋"
+        ],
+        "readings": [
+          "はし"
+        ],
+        "senses": [
+          {
+            "sense_index": 1,
+            "glosses": [
+              "bridge"
+            ],
+            "part_of_speech": [
+              "noun"
+            ]
+          }
+        ]
+      },
+      {
+        "entry_id": "fixture:hashi-chopsticks",
+        "writings": [
+          "箸"
+        ],
+        "readings": [
+          "はし"
+        ],
+        "senses": [
+          {
+            "sense_index": 1,
+            "glosses": [
+              "chopsticks"
+            ],
+            "part_of_speech": [
+              "noun"
+            ]
+          }
+        ]
+      },
+      {
+        "entry_id": "fixture:hashi-edge",
+        "writings": [
+          "端"
+        ],
+        "readings": [
+          "はし"
+        ],
+        "senses": [
+          {
+            "sense_index": 1,
+            "glosses": [
+              "end",
+              "edge"
+            ],
+            "part_of_speech": [
+              "noun"
+            ]
+          }
+        ]
+      },
+      {
+        "entry_id": "fixture:apuri",
+        "writings": [],
+        "readings": [
+          "アプリ"
+        ],
+        "senses": [
+          {
+            "sense_index": 1,
+            "glosses": [
+              "app",
+              "application software"
+            ],
+            "part_of_speech": [
+              "noun"
+            ]
+          }
+        ]
+      },
+      {
+        "entry_id": "fixture:manshon",
+        "writings": [],
+        "readings": [
+          "マンション"
+        ],
+        "senses": [
+          {
+            "sense_index": 1,
+            "glosses": [
+              "apartment building",
+              "condominium"
+            ],
+            "part_of_speech": [
+              "noun"
+            ]
+          }
+        ]
+      }
     ]
   }
 }

@@ -9,7 +9,7 @@ import httpx
 import pytest
 from sqlalchemy import select, text
 
-from app.db.models import AnalysisRun
+from app.db.models import AnalysisRun, FeedbackItem
 from app.db.models import Turn as TurnRow
 from app.providers.errors import ProviderErrorCode
 from app.providers.fake import FakeAnalysisModel, FakeConversationModel, FakeSpeechRecognizer
@@ -80,14 +80,16 @@ async def _current_findings(ctx: Any, tid: str) -> tuple[int | None, list[str]]:
         turn = await db.get(TurnRow, uuid.UUID(tid))
         assert turn is not None
         run = await current_analysis(db, turn)
-    if run is None or run.result_json is None:
-        return (run.revision_no if run else None), []
-    items = [
-        i
-        for cat in ("grammar", "naturalness", "register", "loanword_usage")
-        for i in run.result_json[cat]["items"]
-    ]
-    return run.revision_no, [i.get("suggestion") or i["original_text"] for i in items]
+        if run is None or run.result_json is None:
+            return (run.revision_no if run else None), []
+        items = (
+            await db.scalars(
+                select(FeedbackItem)
+                .where(FeedbackItem.analysis_run_id == run.id)
+                .order_by(FeedbackItem.position)
+            )
+        ).all()
+    return run.revision_no, [i.suggestion or i.original_text for i in items]
 
 
 async def test_asr_correction_withdraws_the_particle_error(api: httpx.AsyncClient, job_ctx: Any) -> None:

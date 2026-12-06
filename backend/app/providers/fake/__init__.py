@@ -19,6 +19,7 @@ from typing import Any
 from app.providers.errors import ProviderError, ProviderErrorCode
 from app.providers.protocols import DeltaCallback
 from app.providers.types import (
+    REPLY_ANALYSIS_SCHEMA_VERSION,
     AsrResult,
     CategoryAssessment,
     ConversationContext,
@@ -37,7 +38,7 @@ from app.providers.types import (
 PROVIDER = "fake"
 FIXTURE_PATH = Path(__file__).with_name("fixtures.json")
 FAKE_PROMPT_VERSION = "fake-prompt-0"
-FAKE_SCHEMA_VERSION = "reply-analysis-0"
+FAKE_SCHEMA_VERSION = REPLY_ANALYSIS_SCHEMA_VERSION
 
 
 @lru_cache
@@ -123,10 +124,14 @@ class FakeAnalysisModel(_FailureInjection):
     def __init__(self, model_id: str, **kw: Any) -> None:
         super().__init__(**kw)
         self.model_id = model_id
+        self.inputs: list[ReplyAnalysisInput] = []
 
     async def analyze_reply(self, context: ReplyAnalysisInput) -> ReplyAnalysisOutput:
+        """Fixture keyed ``"<scenario>::<text>"`` (scenario-dependent judgements), else by text."""
         self._enter()
-        fixture = load_fixtures()["analysis"].get(context.text)
+        self.inputs.append(context)
+        fixtures = load_fixtures()["analysis"]
+        fixture = fixtures.get(f"{context.scenario}::{context.text}") or fixtures.get(context.text)
         if fixture is None:
             # No fixture: abstain rather than inventing feedback.
             na = CategoryAssessment(

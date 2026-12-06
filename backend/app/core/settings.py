@@ -71,6 +71,13 @@ class Settings(BaseSettings):
     analysis_provider: str = FAKE_PROVIDER
     analysis_model: str = "fake-analysis-v1"
     analysis_api_key: SecretStr | None = None
+    # openai_compatible analysis (M6): a stronger model than the conversation one (FR-110).
+    analysis_base_url: str | None = None
+    analysis_timeout_seconds: float = Field(default=90.0, gt=0)  # must stay below JOB_LEASE_SECONDS
+    analysis_max_tokens: int = Field(default=2000, gt=0)
+    analysis_temperature: float = Field(default=0.0, ge=0, le=2)
+    # json_schema: strict structured output; json_object: plain JSON mode for servers without it.
+    analysis_response_format: Literal["json_schema", "json_object"] = "json_schema"
     tts_provider: str = FAKE_PROVIDER
     tts_model: str = "fake-tts-v1"
     tts_voice: str = "fake-voice-ja"
@@ -133,6 +140,8 @@ class Settings(BaseSettings):
     def _validate(self) -> Settings:
         if not self.database_url.startswith("postgresql+psycopg://"):
             raise ValueError("DATABASE_URL must use the postgresql+psycopg:// driver")
+        if self.analysis_provider == OPENAI_COMPATIBLE_PROVIDER and not self.analysis_base_url:
+            raise ValueError("ANALYSIS_BASE_URL is required for ANALYSIS_PROVIDER=openai_compatible")
         if self.conversation_provider == OPENAI_COMPATIBLE_PROVIDER and not self.conversation_base_url:
             raise ValueError("CONVERSATION_BASE_URL is required for CONVERSATION_PROVIDER=openai_compatible")
         if self.asr_provider == OPENAI_COMPATIBLE_PROVIDER and not self.asr_base_url:
@@ -142,7 +151,12 @@ class Settings(BaseSettings):
                 raise ValueError("TTS_BASE_URL is required for TTS_PROVIDER=voicevox")
             if not self.tts_voice.isdigit():
                 raise ValueError("TTS_VOICE must be a VOICEVOX style id (e.g. 14) for TTS_PROVIDER=voicevox")
-        longest = max(self.conversation_timeout_seconds, self.asr_timeout_seconds, self.tts_timeout_seconds)
+        longest = max(
+            self.conversation_timeout_seconds,
+            self.asr_timeout_seconds,
+            self.tts_timeout_seconds,
+            self.analysis_timeout_seconds,
+        )
         if self.job_lease_seconds <= longest:
             raise ValueError("JOB_LEASE_SECONDS must exceed every provider timeout (*_TIMEOUT_SECONDS)")
         if self.min_turn_ms >= self.max_turn_seconds * 1000:

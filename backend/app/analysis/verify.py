@@ -1,0 +1,165 @@
+"""Server-side verification of analyzer output (M6; FR-033, FR-034, FR-066, FR-067, TDD §6.1).
+
+The model's output is schema-valid by the time it gets here; this checks it against the text
+and the dictionary lookups that were actually made, and withholds (``abstained``) what it
+cannot support instead of showing it. It never invents feedback and never upgrades an item to
+a more severe label. Deterministic checks only: they catch fabricated quotes, dictionary
+references that were never retrieved, and inconsistent labels; they cannot tell whether a
+well-formed correction is linguistically right (that needs the native-reviewed benchmark).
+
+Rules, per item:
+
+1. The quote must occur in the analyzed text. A wrong or missing span is repaired from the
+   quote (nearest occurrence); a quote that is not in the text withholds the item.
+2. Dictionary references are kept only if that entry and sense were in the lookup results given
+   to the analyzer, and are stamped with the dictionary release used. Others are removed.
+3. ``correction`` is a grammar or loanword-meaning label. In naturalness and register it
+   becomes ``suggestion``: those are choices, not errors (AT-02).
+4. A correction or suggestion needs a replacement that differs from the quote.
+5. Loanword items need a kind and usage status that agree with the label: ``appropriate`` is
+   ``correct``, ``uncertain`` is ``uncertain``, ``context_limited`` is at most a suggestion.
+6. The model cannot mark items ``disputed`` (that is the learner's action).
+
+Item IDs are reassigned per category (``grammar-1`` …) so they are unique within a run.
+"""
+
+from __future__ import annotations
+
+from app.providers.types import (
+    CATEGORIES,
+    CategoryAssessment,
+    DictionaryRef,
+    FeedbackItem,
+    LexicalCandidate,
+    ReplyAnalysisOutput,
+)
+
+ACTIONABLE = ("correction", "suggestion")
+
+
+def _locate(text: str, quote: str, near: int | None) -> tuple[int, int] | None:
+    """Code-point span of ``quote`` in ``text``; the occurrence nearest ``near`` if several."""
+    if not quote:
+        return None
+    starts: list[int] = []
+    i = text.find(quote)
+    while i != -1:
+        starts.append(i)
+        i = text.find(quote, i + 1)
+    if not starts:
+        return None
+    start = min(starts, key=lambda s: abs(s - near)) if near is not None else starts[0]
+    return start, start + len(quote)  # Python str offsets are code points
+
+
+def _withhold(item: FeedbackItem, note: str) -> FeedbackItem:
+    return item.model_copy(update={"verification_state": "abstained", "verification_note": note})
+
+
+def _verify_item(
+    item: FeedbackItem,
+    category: str,
+    text: str,
+    retrieved: set[tuple[str, int]],
+    dictionary_version: str | None,
+) -> FeedbackItem:
+    notes: list[str] = []
+    update: dict[str, object] = {"category": category}
+
+    # 1. span
+    start, end = item.start_cp, item.end_cp
+    if start is None or end is None or text[start:end] != item.original_text:
+        found = _locate(text, item.original_text, start)
+        if found is None:
+            return _withhold(
+                item.model_copy(update={**update, "start_cp": None, "end_cp": None}),
+                "The quoted words are not in this transcript.",
+            )
+        update["start_cp"], update["end_cp"] = found
+        if start is not None:
+            notes.append("Position corrected to match the quoted words.")
+
+    # 2. dictionary references
+    kept = tuple(
+        DictionaryRef(entry_id=r.entry_id, sense_index=r.sense_index, dataset_version=dictionary_version)
+        for r in item.dictionary_refs
+        if (r.entry_id, r.sense_index) in retrieved and dictionary_version
+    )
+    if len(kept) != len(item.dictionary_refs):
+        notes.append("A dictionary reference that was not looked up was removed.")
+    update["dictionary_refs"] = kept
+
+    # 3. corrections only for grammar and loanword meaning
+    disposition = item.disposition
+    if disposition == "correction" and category in ("naturalness", "register"):
+        disposition = "suggestion"
+        notes.append(f"{category.capitalize()} points are suggestions, not errors.")
+    update["disposition"] = disposition
+    verified = item.model_copy(update=update)
+    if notes:
+        verified = verified.model_copy(update={"verification_note": " ".join(notes)})
+
+    if item.verification_state != "accepted":
+        # 6. the model may abstain itself; it may not claim a learner dispute
+        return verified.model_copy(
+            update={
+                "verification_state": "abstained",
+                "verification_note": verified.verification_note
+                or "The analyzer was not confident enough to show this point.",
+            }
+        )
+
+    # 4. actionable items need a real replacement
+    if disposition in ACTIONABLE and (
+        not item.suggestion or item.suggestion.strip() == item.original_text.strip()
+    ):
+        return _withhold(verified, "No replacement wording was given, so this point is not shown.")
+
+    # 5. loanword labels must agree
+    if category == "loanword_usage":
+        status, kind = item.usage_status, item.lexical_kind
+        if status is None or kind is None:
+            return _withhold(verified, "The loanword assessment was incomplete.")
+        allowed = {
+            "appropriate": ("correct",),
+            "uncertain": ("uncertain",),
+            "context_limited": ("suggestion",),
+            "meaning_mismatch": ("correction", "suggestion"),
+        }[status]
+        if disposition not in allowed:
+            return _withhold(verified, "The loanword assessment contradicted itself.")
+    return verified
+
+
+def verify_output(
+    output: ReplyAnalysisOutput,
+    text: str,
+    candidates: tuple[LexicalCandidate, ...],
+    dictionary_version: str | None,
+) -> ReplyAnalysisOutput:
+    retrieved = {(e.entry_id, s.sense_index) for c in candidates for e in c.entries for s in e.senses}
+    assessments: dict[str, CategoryAssessment] = {}
+    for category in CATEGORIES:
+        assessment: CategoryAssessment = getattr(output, "register_" if category == "register" else category)
+        items = tuple(
+            _verify_item(item, category, text, retrieved, dictionary_version).model_copy(
+                update={"id": f"{category}-{n}"}
+            )
+            for n, item in enumerate(assessment.items, start=1)
+        )
+        shown = [i for i in items if i.verification_state == "accepted"]
+        status = assessment.status
+        if any(i.disposition in ACTIONABLE for i in shown):
+            status = "issues_found"
+        elif status == "issues_found":
+            # Every problem the model reported was withheld or was not actionable.
+            status = "uncertain"
+        assessments[category] = CategoryAssessment(status=status, rationale=assessment.rationale, items=items)
+    return output.model_copy(
+        update={
+            "grammar": assessments["grammar"],
+            "naturalness": assessments["naturalness"],
+            "register_": assessments["register"],
+            "loanword_usage": assessments["loanword_usage"],
+        }
+    )

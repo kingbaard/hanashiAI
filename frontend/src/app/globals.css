@@ -697,3 +697,402 @@ button:disabled {
 .warning {
   color: #8a5a00;
 }
+
+/* --- Reply feedback (M6) ---------------------------------------------------- */
+
+.reply-analysis {
+  margin-top: 4px;
+  font-size: 0.92rem;
+}
+
+.reply-analysis summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.reply-analysis summary:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.analysis-body {
+  margin-top: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+.assessments {
+  display: grid;
+  gap: 2px;
+  margin: 0 0 8px;
+}
+
+.assessment {
+  display: grid;
+  grid-template-columns: 11rem 1fr;
+  gap: 8px;
+}
+
+.assessment dt {
+  font-weight: 600;
+}
+
+.assessment dd {
+  margin: 0;
+}
+
+.findings {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.finding {
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+
+.finding p {
+  margin: 2px 0;
+}
+
+.finding-text {
+  font-size: 1.05rem;
+}
+
+.finding mark {
+  background: rgba(230, 170, 40, 0.35);
+  border-radius: 2px;
+}
+
+.badge {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+}
+
+.finding-correction .badge {
+  border-color: #b3541e;
+  color: #b3541e;
+}
+
+.finding-suggestion .badge {
+  border-color: #2f6db5;
+  color: #2f6db5;
+}
+
+.finding-correct .badge {
+  border-color: #2e7d4f;
+  color: #2e7d4f;
+}
+
+.withheld {
+  margin-top: 6px;
+  font-size: 0.85rem;
+}
+
+/* --- Robot avatar (AI partner) ----------------------------------------------- */
+
+.compose-row {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+}
+
+.compose-row > .stack {
+  flex: 1;
+  min-width: 0;
+}
+
+.robot {
+  flex: none;
+  width: 88px;
+  height: 88px;
+}
+
+.robot svg {
+  display: block;
+  overflow: visible;
+}
+
+.robot * {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.robot-head {
+  fill: #e8eef7;
+  stroke: #33415c;
+  stroke-width: 2.5;
+}
+
+.robot-face {
+  fill: #1d2738;
+}
+
+.robot-ear,
+.robot-body {
+  fill: #c9d5e8;
+  stroke: #33415c;
+  stroke-width: 2;
+}
+
+.robot-stroke,
+.robot-stroke-thin {
+  stroke: #33415c;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  fill: none;
+}
+
+.robot-stroke-thin {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.robot-stroke-face {
+  stroke: #7fe3ff;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  fill: none;
+}
+
+.robot-eye {
+  fill: #7fe3ff;
+}
+
+.robot-glint {
+  fill: #ffffff;
+}
+
+.robot-mouth-talk {
+  fill: #7fe3ff;
+}
+
+.robot-cheek {
+  fill: #ff9fb2;
+  opacity: 0.55;
+}
+
+.robot-bulb {
+  fill: #9aa7bd;
+  stroke: #33415c;
+  stroke-width: 2;
+}
+
+.robot-heart {
+  fill: var(--accent);
+  opacity: 0.7;
+}
+
+.robot-thought circle {
+  fill: #c9d5e8;
+}
+
+.robot-zzz text {
+  font:
+    700 12px system-ui,
+    sans-serif;
+  fill: var(--muted);
+}
+
+/* What each mood shows. Default: open eyes and a smile; extras hidden. */
+.robot-thought,
+.robot-zzz,
+.robot-waves,
+.robot-eyes-closed,
+.robot-mouth {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.robot-mouth-smile,
+.robot-listening .robot-waves,
+.robot-thinking .robot-thought,
+.robot-sleeping .robot-zzz,
+.robot-sleeping .robot-eyes-closed,
+.robot-speaking .robot-mouth-talk,
+.robot-confused .robot-mouth-wavy,
+.robot-thinking .robot-mouth-flat,
+.robot-listening .robot-mouth-flat,
+.robot-sleeping .robot-mouth-flat {
+  opacity: 1;
+}
+
+.robot-speaking .robot-mouth-smile,
+.robot-confused .robot-mouth-smile,
+.robot-thinking .robot-mouth-smile,
+.robot-listening .robot-mouth-smile,
+.robot-sleeping .robot-mouth-smile,
+.robot-sleeping .robot-eyes-open {
+  opacity: 0;
+}
+
+.robot-eyes-open {
+  transition:
+    transform 0.25s,
+    opacity 0.2s;
+}
+
+.robot-figure {
+  transition: transform 0.3s;
+}
+
+/* Antenna light per mood. */
+.robot-ready .robot-bulb,
+.robot-idle .robot-bulb {
+  fill: #7fb2ff;
+}
+.robot-listening .robot-bulb {
+  fill: #4cc3ff;
+}
+.robot-thinking .robot-bulb {
+  fill: #ffc94d;
+}
+.robot-speaking .robot-bulb {
+  fill: #5fd38d;
+}
+.robot-confused .robot-bulb {
+  fill: #ff7a7a;
+}
+
+/* Poses (no motion needed). */
+.robot-listening .robot-figure {
+  transform: rotate(-6deg);
+}
+.robot-listening .robot-eyes-open {
+  transform: scale(1.15);
+}
+.robot-thinking .robot-eyes-open {
+  transform: translate(3px, -3px);
+}
+.robot-confused .robot-figure {
+  transform: rotate(7deg);
+}
+.robot-sleeping .robot-figure {
+  transform: translateY(3px);
+}
+
+/* Motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .robot-idle .robot-figure,
+  .robot-ready .robot-figure {
+    animation: robot-float 4s ease-in-out infinite;
+  }
+  .robot-idle .robot-eyes-open,
+  .robot-ready .robot-eyes-open,
+  .robot-speaking .robot-eyes-open {
+    animation: robot-blink 4.5s infinite;
+  }
+  .robot-listening .robot-waves path {
+    animation: robot-wave 1.2s ease-in-out infinite;
+  }
+  .robot-listening .robot-waves path:nth-child(even) {
+    animation-delay: 0.3s;
+  }
+  .robot-listening .robot-bulb {
+    animation: robot-glow 1.2s ease-in-out infinite;
+  }
+  .robot-thinking .robot-thought circle {
+    animation: robot-think 1.4s ease-in-out infinite;
+  }
+  .robot-thinking .robot-thought circle:nth-child(2) {
+    animation-delay: 0.2s;
+  }
+  .robot-thinking .robot-thought circle:nth-child(3) {
+    animation-delay: 0.4s;
+  }
+  .robot-thinking .robot-bulb {
+    animation: robot-glow 0.8s ease-in-out infinite;
+  }
+  .robot-speaking .robot-mouth-talk {
+    animation: robot-talk 0.32s ease-in-out infinite alternate;
+  }
+  .robot-speaking .robot-figure {
+    animation: robot-bob 0.64s ease-in-out infinite;
+  }
+  .robot-sleeping .robot-zzz text {
+    animation: robot-zzz 2.4s ease-in-out infinite;
+  }
+  .robot-sleeping .robot-zzz text:nth-child(2) {
+    animation-delay: 0.8s;
+  }
+}
+
+@keyframes robot-float {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes robot-bob {
+  50% {
+    transform: translateY(-2px) rotate(1deg);
+  }
+}
+
+@keyframes robot-blink {
+  0%,
+  94%,
+  100% {
+    transform: scaleY(1);
+  }
+  97% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes robot-wave {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes robot-glow {
+  50% {
+    filter: brightness(1.35);
+  }
+}
+
+@keyframes robot-think {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.5;
+  }
+  50% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}
+
+@keyframes robot-talk {
+  from {
+    transform: scaleY(0.3);
+  }
+  to {
+    transform: scaleY(1.1);
+  }
+}
+
+@keyframes robot-zzz {
+  0% {
+    opacity: 0;
+    transform: translate(0, 4px);
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(4px, -6px);
+  }
+}

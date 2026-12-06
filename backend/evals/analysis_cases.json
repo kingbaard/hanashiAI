@@ -1,0 +1,27 @@
+{
+  "_comment": "M6 reply-analysis evaluation cases. DRAFT written by the developer with an AI assistant: NOT native-reviewed. Before any precision figure is reported (NFR-08, NFR-13) each case must be checked by a native speaker and review_status set to 'native-reviewed'. Fields: must_find = issues an analyzer should report (recall); no_flag = words that must get neither a correction nor a suggestion; no_correction = words that may get a suggestion or 'uncertain' but not a correction.",
+  "review_status": "draft",
+  "cases": [
+    {"id": "at20-apuri", "text": "新しいアプリを使っています。", "scenario": "free_conversation", "register": "polite", "no_flag": ["アプリ"], "note": "AT-20 established loanword"},
+    {"id": "konbini", "text": "コンビニでお弁当を買いました。", "scenario": "free_conversation", "register": "polite", "no_flag": ["コンビニ"], "note": "FR-065 established loanword"},
+    {"id": "at21-manshon", "text": "マンションに住んでいます。", "scenario": "free_conversation", "register": "polite", "no_flag": ["マンション"], "note": "AT-21 false-friend discipline"},
+    {"id": "at22-evidence-casual", "text": "その話のエビデンスはありますか。", "scenario": "free_conversation", "register": "polite", "no_correction": ["エビデンス"], "note": "AT-22: a 証拠 suggestion is allowed, a correction is not"},
+    {"id": "at22-evidence-work", "text": "会議のエビデンスを共有します。", "scenario": "work_school", "register": "polite", "no_correction": ["エビデンス"], "note": "AT-22: business jargon fits at work"},
+    {"id": "at01-particle", "text": "昨日、友達に映画を見ました。", "scenario": "free_conversation", "register": "polite", "must_find": [{"category": "grammar", "quote": "に", "suggestions": ["と"]}], "note": "companion particle"},
+    {"id": "at02-alternative", "text": "週末は家で休みました。", "scenario": "free_conversation", "register": "polite", "no_correction": ["休みました"], "note": "AT-02 valid alternative"},
+    {"id": "plain-student", "text": "私は学生です。", "scenario": "free_conversation", "register": "polite", "no_flag": ["私は学生です"]},
+    {"id": "plain-rain", "text": "明日は雨が降ると思います。", "scenario": "free_conversation", "register": "polite", "no_flag": ["雨が降ると思います"]},
+    {"id": "adj-past", "text": "昨日は寒いでした。", "scenario": "free_conversation", "register": "polite", "must_find": [{"category": "grammar", "quote": "寒いでした", "suggestions": ["寒かったです"]}], "note": "i-adjective past"},
+    {"id": "aru-desu", "text": "私は日本に行ったことがあるです。", "scenario": "free_conversation", "register": "polite", "must_find": [{"category": "grammar", "quote": "あるです", "suggestions": ["あります"]}]},
+    {"id": "plain-station", "text": "駅で友達を待ちました。", "scenario": "travel", "register": "polite", "no_flag": ["待ちました"]},
+    {"id": "smart", "text": "スマートな人ですね。", "scenario": "free_conversation", "register": "polite", "no_correction": ["スマート"], "note": "AT-23 ambiguous false friend"},
+    {"id": "get", "text": "新しいパソコンをゲットしました。", "scenario": "free_conversation", "register": "casual", "no_correction": ["ゲット"], "note": "colloquial borrowing"},
+    {"id": "tension", "text": "今日はテンションが高いです。", "scenario": "free_conversation", "register": "polite", "no_correction": ["テンション"], "note": "Japanese sense: excitement"},
+    {"id": "meeting", "text": "来週、ミーティングがあります。", "scenario": "work_school", "register": "polite", "no_flag": ["ミーティング"]},
+    {"id": "code-switch-book", "text": "ホテルをbookしました。", "scenario": "travel", "register": "polite", "must_find": [{"category": "loanword_usage", "quote": "book", "suggestions": ["予約"]}], "note": "direct English insertion"},
+    {"id": "register-matte", "text": "先生、ちょっと待って。", "scenario": "work_school", "register": "polite", "must_find": [{"category": "register", "quote": "待って", "suggestions": ["待ってください", "お待ちください"]}]},
+    {"id": "restaurant-water", "text": "すみません、お水をください。", "scenario": "restaurant", "register": "polite", "no_flag": ["お水をください"]},
+    {"id": "train", "text": "この電車は東京に行きますか。", "scenario": "travel", "register": "polite", "no_flag": ["東京に行きますか"]},
+    {"id": "naive", "text": "彼はとてもナイーブです。", "scenario": "free_conversation", "register": "polite", "no_correction": ["ナイーブ"], "note": "Japanese sense: sensitive; intent unclear"}
+  ]
+}

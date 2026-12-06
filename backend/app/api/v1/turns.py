@@ -14,6 +14,7 @@ from app.api.errors import error_responses
 from app.audio.normalize import ALLOWED_MIME_TYPES, base_mime_type
 from app.audio.store import AudioObjectNotFound
 from app.db.models import User
+from app.schemas.analysis import TurnAnalysis
 from app.schemas.dictionary import TurnTokens
 from app.schemas.turns import (
     InterruptRequest,
@@ -23,7 +24,7 @@ from app.schemas.turns import (
     TurnEvents,
     TurnList,
 )
-from app.services import text_annotations, transcripts, turns
+from app.services import analysis, text_annotations, transcripts, turns
 from app.services.errors import DomainError, NotFound
 
 router = APIRouter(tags=["turns"])
@@ -273,6 +274,20 @@ async def get_turn_tokens(
     is false when the revision has been replaced. 404 ``unknown_revision``; 409
     ``transcript_not_editable`` while there is no text yet."""
     return await text_annotations.turn_tokens(db, user, turn_id, revision_no=revision_no)
+
+
+@router.get(
+    "/turns/{turn_id}/analysis",
+    response_model=TurnAnalysis,
+    operation_id="getTurnAnalysis",
+    responses=error_responses(404),
+)
+async def get_turn_analysis(turn_id: uuid.UUID, db: DbSession, user: CurrentUser) -> TurnAnalysis:
+    """Feedback on a learner turn's current transcript revision (M6; FR-032–034, FR-039, FR-066).
+
+    Poll while ``pending`` or ``stale``. Findings of earlier revisions are never returned;
+    ``withheld`` lists points that could not be verified, which are not learner mistakes."""
+    return await analysis.turn_analysis(db, user, turn_id)
 
 
 @router.get(

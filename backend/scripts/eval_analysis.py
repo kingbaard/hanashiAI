@@ -1,0 +1,213 @@
+"""Run the reply-analysis pipeline on the evaluation cases and score it (M6; NFR-08, NFR-13).
+
+Each case goes through the production path: lexical candidates from the dictionary, the
+analyzer, then server-side verification. Only verified (accepted) findings are scored.
+
+    # fake analyzer (pipeline check only; fixtures cover a few cases)
+    uv run python scripts/eval_analysis.py --fake
+    # an OpenAI-compatible server, e.g. a local model (loads it into memory!) or a hosted API
+    uv run python scripts/eval_analysis.py --base-url http://127.0.0.1:11434/v1 --model qwen3:14b \\
+        --jmdict ../.data/dictionary/jmdict.sqlite
+
+Reported per run, from ``evals/analysis_cases.json``:
+- coverage: cases whose analysis completed (not failed).
+- recall: ``must_find`` issues reported as an accepted correction/suggestion overlapping the quote
+  in the right category (suggested wording is shown for review, not required to match).
+- false flags: corrections/suggestions on ``no_flag`` words, and corrections on
+  ``no_correction`` words: the false-correction rate the PRD cares most about.
+- unexpected corrections: corrections not matching any ``must_find``. They may be right or
+  wrong; a person has to judge them, which is why no precision figure is computed here.
+
+The case file is a DRAFT, not native-reviewed: these numbers are a development signal, not the
+NFR-08 measurement. Writes ``../.data/evals/analysis-<time>/report.md`` and ``results.jsonl``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import sys
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.analysis.lexical import find_candidates
+from app.analysis.verify import verify_output
+from app.providers.errors import ProviderError
+from app.providers.fake import FakeAnalysisModel, FakeDictionaryProvider
+from app.providers.jmdict import JmdictDictionaryProvider
+from app.providers.openai_compatible import OpenAICompatibleAnalysisModel
+from app.providers.protocols import AnalysisModel, DictionaryProvider
+from app.providers.types import FeedbackItem, ReplyAnalysisInput
+
+CASES = Path(__file__).resolve().parent.parent / "evals" / "analysis_cases.json"
+FLAGS = ("correction", "suggestion")
+
+
+def _overlaps(item: FeedbackItem, text: str, quote: str) -> bool:
+    start = text.find(quote)
+    if start == -1 or item.start_cp is None or item.end_cp is None:
+        return False
+    return item.start_cp < start + len(quote) and start < item.end_cp
+
+
+async def _run_case(
+    case: dict[str, Any], analyzer: AnalysisModel, dictionary: DictionaryProvider
+) -> dict[str, Any]:
+    text = case["text"]
+    candidates = find_candidates(text, dictionary)
+    version = dictionary.get_version().dataset_version
+    started = time.monotonic()
+    try:
+        output = await analyzer.analyze_reply(
+            ReplyAnalysisInput(
+                turn_id=case["id"],
+                revision_no=1,
+                text=text,
+                scenario=case["scenario"],
+                target_register=case["register"],
+                lexical_candidates=candidates,
+                dictionary_version=version,
+            )
+        )
+    except ProviderError as exc:
+        return {"id": case["id"], "text": text, "failed": str(exc), "seconds": time.monotonic() - started}
+    verified = verify_output(output, text, candidates, version)
+    items = [i for i in verified.all_items() if i.verification_state == "accepted"]
+    withheld = [i for i in verified.all_items() if i.verification_state != "accepted"]
+
+    found = []
+    for want in case.get("must_find", []):
+        hit = next(
+            (
+                i
+                for i in items
+                if i.disposition in FLAGS
+                and i.category == want["category"]
+                and _overlaps(i, text, want["quote"])
+            ),
+            None,
+        )
+        found.append({**want, "found": hit is not None, "got": hit.suggestion if hit else None})
+    false_flags = [
+        {"word": w, "item": i.model_dump(mode="json")}
+        for w in case.get("no_flag", [])
+        for i in items
+        if i.disposition in FLAGS and _overlaps(i, text, w)
+    ] + [
+        {"word": w, "item": i.model_dump(mode="json")}
+        for w in case.get("no_correction", [])
+        for i in items
+        if i.disposition == "correction" and _overlaps(i, text, w)
+    ]
+    expected_quotes = [w["quote"] for w in case.get("must_find", [])]
+    unexpected = [
+        i.model_dump(mode="json")
+        for i in items
+        if i.disposition == "correction" and not any(_overlaps(i, text, q) for q in expected_quotes)
+    ]
+    return {
+        "id": case["id"],
+        "text": text,
+        "scenario": case["scenario"],
+        "seconds": round(time.monotonic() - started, 2),
+        "must_find": found,
+        "false_flags": false_flags,
+        "unexpected_corrections": unexpected,
+        "items": [i.model_dump(mode="json") for i in items],
+        "withheld": [i.model_dump(mode="json") for i in withheld],
+    }
+
+
+def _report(results: list[dict[str, Any]], label: str, review_status: str) -> str:
+    done = [r for r in results if "failed" not in r]
+    wanted = [f for r in done for f in r["must_find"]]
+    hits = sum(f["found"] for f in wanted)
+    false = sum(len(r["false_flags"]) for r in done)
+    unexpected = sum(len(r["unexpected_corrections"]) for r in done)
+    lines = [
+        f"# Reply-analysis evaluation: {label}",
+        "",
+        f"Cases: {len(results)} (review status: **{review_status}**; not the NFR-08 measurement).",
+        f"- coverage: {len(done)}/{len(results)} completed",
+        f"- recall on must_find: {hits}/{len(wanted)}",
+        f"- false flags on accepted words: {false}",
+        f"- corrections needing human judgement: {unexpected}",
+        f"- withheld by verification: {sum(len(r['withheld']) for r in done)}",
+        "",
+    ]
+    for r in results:
+        lines.append(f"## {r['id']}: {r['text']}")
+        if "failed" in r:
+            lines.append(f"FAILED: {r['failed']}\n")
+            continue
+        for f in r["must_find"]:
+            lines.append(
+                f"- must find {f['category']} 「{f['quote']}」: {'yes' if f['found'] else 'NO'} ({f['got']})"
+            )
+        for f in r["false_flags"]:
+            lines.append(
+                f"- FALSE FLAG on 「{f['word']}」: {f['item']['disposition']} → {f['item']['suggestion']}"
+            )
+        for i in r["items"]:
+            head = f"- [{i['category']}/{i['disposition']}] 「{i['original_text']}」"
+            lines.append(f"{head}→ {i['suggestion']}: {i['explanation']}")
+        for i in r["withheld"]:
+            lines.append(f"- (withheld) 「{i['original_text']}」: {i['verification_note']}")
+        lines.append("")
+    return "\n".join(lines)
+
+
+async def main() -> None:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("--fake", action="store_true", help="use the fake analyzer")
+    parser.add_argument("--base-url")
+    parser.add_argument("--model")
+    parser.add_argument("--api-key-env", help="environment variable holding the API key")
+    parser.add_argument("--response-format", choices=["json_schema", "json_object"], default="json_schema")
+    parser.add_argument("--timeout", type=float, default=120)
+    parser.add_argument("--jmdict", type=Path, help="JMdict SQLite (default: fake dictionary)")
+    args = parser.parse_args()
+
+    analyzer: AnalysisModel
+    if args.fake:
+        analyzer, label = FakeAnalysisModel("fake-analysis-v1"), "fake analyzer"
+    else:
+        if not (args.base_url and args.model):
+            parser.error("--base-url and --model are required (or --fake)")
+        analyzer = OpenAICompatibleAnalysisModel(
+            base_url=args.base_url,
+            model_id=args.model,
+            api_key=os.environ.get(args.api_key_env) if args.api_key_env else None,
+            timeout_seconds=args.timeout,
+            max_tokens=2000,
+            temperature=0.0,
+            response_format=args.response_format,
+        )
+        label = args.model
+    dictionary: DictionaryProvider = (
+        JmdictDictionaryProvider(args.jmdict) if args.jmdict else FakeDictionaryProvider()
+    )
+    data = json.loads(CASES.read_text(encoding="utf-8"))
+    results = [await _run_case(c, analyzer, dictionary) for c in data["cases"]]
+
+    out = Path("../.data/evals") / f"analysis-{datetime.now(UTC):%Y%m%dT%H%M%S}"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "results.jsonl").write_text(
+        "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in results), encoding="utf-8"
+    )
+    report = _report(results, label, data["review_status"])
+    (out / "report.md").write_text(report, encoding="utf-8")
+    print("\n".join(report.splitlines()[:8]))
+    print(f"\nreport: {out / 'report.md'}")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

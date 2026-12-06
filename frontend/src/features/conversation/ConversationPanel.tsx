@@ -22,7 +22,9 @@ import { HandsFreeControls } from "@/features/voice/HandsFreeControls";
 import { useHandsFree } from "@/features/voice/useHandsFree";
 import type { Recording } from "@/features/voice/useRecorder";
 import { DUCKED_VOLUME, ReplyPlayer } from "./replyPlayer";
+import { ReplyAnalysis } from "@/features/analysis/ReplyAnalysis";
 import { AnnotatedJapaneseText } from "@/features/dictionary/AnnotatedJapaneseText";
+import { RobotAvatar, type RobotMood } from "./RobotAvatar";
 import { TranscriptEditor, transcriptLabel } from "./TranscriptEditor";
 import { openTurnStream } from "./turnStream";
 
@@ -33,6 +35,7 @@ const AUTOPLAY_KEY = "hanashi.autoplay-replies";
 const MODE_KEY = "hanashi.input-mode";
 const THINKING_SOUND_KEY = "hanashi.thinking-sound";
 const FURIGANA_KEY = "hanashi.furigana";
+const AVATAR_KEY = "hanashi.avatar";
 /** In hands-free, a soft sound plays if the reply has not started this long after the turn. */
 const THINKING_CUE_MS = 1500;
 
@@ -131,6 +134,10 @@ export function ConversationPanel({
       cancelled = true;
     };
   }, []);
+  const [avatar, setAvatar] = useState(
+    () => typeof window === "undefined" || window.localStorage.getItem(AVATAR_KEY) !== "0",
+  );
+  const [pttRecording, setPttRecording] = useState(false);
   const [thinkingSound, setThinkingSound] = useState(
     () => typeof window === "undefined" || window.localStorage.getItem(THINKING_SOUND_KEY) !== "0",
   );
@@ -392,6 +399,20 @@ export function ConversationPanel({
   // speaking yet (ADR 005 slice 4: thinking cue).
   const thinking = active && (sending || !!pending) && !aiSpeaking && !bargingIn;
   const lastTurn = turns?.at(-1);
+  // The robot avatar mirrors the conversation; the same states are given as text elsewhere.
+  const mood: RobotMood = !active
+    ? "sleeping"
+    : aiSpeaking
+      ? "speaking"
+      : bargingIn || handsFree.state === "hearing" || pttRecording
+        ? "listening"
+        : thinking
+          ? "thinking"
+          : submitError || loadError || lastTurn?.status === "failed"
+            ? "confused"
+            : handsFree.state === "listening"
+              ? "ready"
+              : "idle";
   useEffect(() => {
     if (!thinking || !handsFree.on || !thinkingSound) return;
     const timer = setTimeout(() => player.cue(), THINKING_CUE_MS);
@@ -549,6 +570,17 @@ export function ConversationPanel({
           />
           <span>Furigana</span>
         </label>
+        <label className="inline-field">
+          <input
+            type="checkbox"
+            checked={avatar}
+            onChange={(e) => {
+              setAvatar(e.target.checked);
+              window.localStorage.setItem(AVATAR_KEY, e.target.checked ? "1" : "0");
+            }}
+          />
+          <span>Robot</span>
+        </label>
         {mode === "push-to-talk" && (
           <label className="inline-field">
             <input
@@ -597,87 +629,93 @@ export function ConversationPanel({
         {announcement}
       </p>
 
-      <div className="compose stack" ref={compose}>
-        {mode === "hands-free" ? (
-          <HandsFreeControls
-            handsFree={handsFree}
-            disabled={!active}
-            busyText={busyText}
-            maxSeconds={MAX_SECONDS}
-            onStart={() => setAutoplayId(null)}
-            thinkingSound={thinkingSound}
-            onThinkingSoundChange={(on) => {
-              setThinkingSound(on);
-              window.localStorage.setItem(THINKING_SOUND_KEY, on ? "1" : "0");
-            }}
-          />
-        ) : (
-          <>
-            <AudioRecorder
-              disabled={!canSend}
-              maxSeconds={MAX_SECONDS}
-              onRecorded={(recording) => void sendVoice({ recording, ...newIds() })}
-            />
-            <p className="muted" aria-live="polite">
-              {disabledReason}
-            </p>
-          </>
-        )}
-        {failedVoice && (
-          <button type="button" onClick={() => void sendVoice(failedVoice)} disabled={sending}>
-            Retry sending the recording
-          </button>
-        )}
-        {submitError && <p role="alert">{submitError}</p>}
+      <div className="compose" ref={compose}>
+        <div className="compose-row">
+          {avatar && <RobotAvatar mood={mood} />}
+          <div className="stack">
+            {mode === "hands-free" ? (
+              <HandsFreeControls
+                handsFree={handsFree}
+                disabled={!active}
+                busyText={busyText}
+                maxSeconds={MAX_SECONDS}
+                onStart={() => setAutoplayId(null)}
+                thinkingSound={thinkingSound}
+                onThinkingSoundChange={(on) => {
+                  setThinkingSound(on);
+                  window.localStorage.setItem(THINKING_SOUND_KEY, on ? "1" : "0");
+                }}
+              />
+            ) : (
+              <>
+                <AudioRecorder
+                  disabled={!canSend}
+                  maxSeconds={MAX_SECONDS}
+                  onRecorded={(recording) => void sendVoice({ recording, ...newIds() })}
+                  onRecordingChange={setPttRecording}
+                />
+                <p className="muted" aria-live="polite">
+                  {disabledReason}
+                </p>
+              </>
+            )}
+            {failedVoice && (
+              <button type="button" onClick={() => void sendVoice(failedVoice)} disabled={sending}>
+                Retry sending the recording
+              </button>
+            )}
+            {submitError && <p role="alert">{submitError}</p>}
 
-        <div className="actions">
-          <button
-            type="button"
-            className="link-button"
-            onClick={() => switchMode(mode === "hands-free" ? "push-to-talk" : "hands-free")}
-          >
-            {mode === "hands-free" ? "Use push-to-talk instead" : "Use hands-free instead"}
-          </button>
-          <button
-            type="button"
-            className="link-button"
-            aria-expanded={typing}
-            aria-controls={`${id}-typed`}
-            onClick={() => setTyping((v) => !v)}
-          >
-            {typing ? "Hide typing" : "Type instead"}
-          </button>
-        </div>
-        {typing && (
-          <form id={`${id}-typed`} onSubmit={sendText} className="stack">
-            <label className="field" htmlFor={`${id}-input`}>
-              <span>Typed reply (text mode)</span>
-            </label>
-            <textarea
-              id={`${id}-input`}
-              lang="ja"
-              rows={3}
-              maxLength={MAX_CHARS}
-              value={draft.text}
-              disabled={!active}
-              aria-describedby={`${id}-hint`}
-              onChange={(e) => setDraft({ ...draft, text: e.target.value })}
-              onKeyDown={onKeyDown}
-            />
-            <div className="actions compose-actions">
-              <span id={`${id}-hint`} className="muted">
-                Ctrl+Enter (⌘+Enter) to send
-              </span>
+            <div className="actions">
               <button
-                type="submit"
-                className="primary"
-                disabled={!canSend || draft.text.trim() === ""}
+                type="button"
+                className="link-button"
+                onClick={() => switchMode(mode === "hands-free" ? "push-to-talk" : "hands-free")}
               >
-                {sending ? "Sending…" : "Send"}
+                {mode === "hands-free" ? "Use push-to-talk instead" : "Use hands-free instead"}
+              </button>
+              <button
+                type="button"
+                className="link-button"
+                aria-expanded={typing}
+                aria-controls={`${id}-typed`}
+                onClick={() => setTyping((v) => !v)}
+              >
+                {typing ? "Hide typing" : "Type instead"}
               </button>
             </div>
-          </form>
-        )}
+            {typing && (
+              <form id={`${id}-typed`} onSubmit={sendText} className="stack">
+                <label className="field" htmlFor={`${id}-input`}>
+                  <span>Typed reply (text mode)</span>
+                </label>
+                <textarea
+                  id={`${id}-input`}
+                  lang="ja"
+                  rows={3}
+                  maxLength={MAX_CHARS}
+                  value={draft.text}
+                  disabled={!active}
+                  aria-describedby={`${id}-hint`}
+                  onChange={(e) => setDraft({ ...draft, text: e.target.value })}
+                  onKeyDown={onKeyDown}
+                />
+                <div className="actions compose-actions">
+                  <span id={`${id}-hint`} className="muted">
+                    Ctrl+Enter (⌘+Enter) to send
+                  </span>
+                  <button
+                    type="submit"
+                    className="primary"
+                    disabled={!canSend || draft.text.trim() === ""}
+                  >
+                    {sending ? "Sending…" : "Send"}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
       </div>
     </section>
   );
@@ -817,6 +855,9 @@ function TurnItem({
             "You can send another reply."
           )}
         </span>
+      )}
+      {learner && turn.text && turn.revision_no !== null && (
+        <ReplyAnalysis turnId={turn.id} revisionNo={turn.revision_no} text={turn.text} />
       )}
     </li>
   );

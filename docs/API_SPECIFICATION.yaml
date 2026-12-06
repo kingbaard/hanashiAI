@@ -6,7 +6,7 @@ info:
     Authoritative external API contract for hanashiAI (see docs/TECHNICAL_DESIGN.md §8).
 
     This file is grown milestone by milestone (ADR 001). It currently contains
-    the M0–M5 surface. `backend/tests/test_openapi_contract.py` fails if the
+    the M0–M6 surface. `backend/tests/test_openapi_contract.py` fails if the
     FastAPI-generated OpenAPI diverges from the `paths` and `components.schemas`
     below (descriptions, summaries and titles are ignored by the comparison).
 
@@ -18,7 +18,6 @@ info:
     `{"error": {"code": "...", "message": "..."}}`.
 
     Planned P0 surface (PRD §8.5), to be added with its milestone:
-    M6 `/api/v1/turns/{id}/analysis`;
     M8 `/api/v1/sessions/{id}/analysis`, export, `DELETE /api/v1/sessions/{id}`.
 
     Voice turns are uploaded to `/api/v1/sessions/{id}/turns/voice` (multipart) rather than
@@ -749,6 +748,43 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DictionaryProvenance'
+  /api/v1/turns/{turn_id}/analysis:
+    get:
+      tags:
+      - turns
+      description: 'Feedback on a learner turn''s current transcript revision (M6; FR-032–034, FR-039, FR-066).
+
+
+        Poll while ``pending`` or ``stale``. Findings of earlier revisions are never returned;
+
+        ``withheld`` lists points that could not be verified, which are not learner mistakes.'
+      operationId: getTurnAnalysis
+      parameters:
+      - name: turn_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TurnAnalysis'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
 components:
   parameters:
     TurnId:
@@ -1403,3 +1439,240 @@ components:
       - surface
       - lemma
       - reading
+    AnalysisProvenance:
+      properties:
+        provider:
+          type: string
+        model_id:
+          type: string
+        prompt_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+        schema_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+        dictionary_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+        is_fixture:
+          type: boolean
+          description: 'The fake analyzer: test data, not a language model.'
+        analyzed_at:
+          type: string
+          format: date-time
+      type: object
+      required:
+      - provider
+      - model_id
+      - prompt_version
+      - schema_version
+      - dictionary_version
+      - is_fixture
+      - analyzed_at
+    Assessments:
+      properties:
+        grammar:
+          $ref: '#/components/schemas/CategoryStatus'
+        naturalness:
+          $ref: '#/components/schemas/CategoryStatus'
+        register:
+          $ref: '#/components/schemas/CategoryStatus'
+        loanword_usage:
+          $ref: '#/components/schemas/CategoryStatus'
+      type: object
+      required:
+      - grammar
+      - naturalness
+      - register
+      - loanword_usage
+      description: 'Independent assessments: correct grammar can coexist with a naturalness suggestion.'
+    CategoryStatus:
+      properties:
+        status:
+          type: string
+          enum:
+          - ok
+          - issues_found
+          - uncertain
+          - not_assessed
+        rationale:
+          type: string
+      type: object
+      required:
+      - status
+      - rationale
+    DictionaryRef:
+      properties:
+        entry_id:
+          type: string
+        sense_index:
+          type: integer
+          minimum: 1.0
+        dataset_version:
+          type: string
+      additionalProperties: false
+      type: object
+      required:
+      - entry_id
+      - sense_index
+      - dataset_version
+      description: Only populated when a dictionary lookup actually supported the claim.
+    FeedbackItemOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+        key:
+          type: string
+          description: Stable within the run, e.g. grammar-1.
+        category:
+          type: string
+          enum:
+          - grammar
+          - naturalness
+          - register
+          - loanword_usage
+        disposition:
+          type: string
+          enum:
+          - correct
+          - correction
+          - suggestion
+          - uncertain
+        verification_state:
+          type: string
+          enum:
+          - accepted
+          - abstained
+          - disputed
+        start_cp:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          description: Code-point offset into `text`, inclusive.
+        end_cp:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          description: Code-point offset into `text`, exclusive.
+        original_text:
+          type: string
+        suggestion:
+          anyOf:
+          - type: string
+          - type: 'null'
+        explanation:
+          type: string
+        lexical_kind:
+          anyOf:
+          - type: string
+            enum:
+            - established_loanword
+            - wasei_eigo
+            - false_friend
+            - code_switch
+            - other
+          - type: 'null'
+        usage_status:
+          anyOf:
+          - type: string
+            enum:
+            - appropriate
+            - context_limited
+            - meaning_mismatch
+            - uncertain
+          - type: 'null'
+        dictionary_refs:
+          items:
+            $ref: '#/components/schemas/DictionaryRef'
+          type: array
+          description: Only entries and senses the dictionary actually returned for this text.
+        verification_note:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Why the server withheld or adjusted the item.
+      type: object
+      required:
+      - id
+      - key
+      - category
+      - disposition
+      - verification_state
+      - start_cp
+      - end_cp
+      - original_text
+      - suggestion
+      - explanation
+      - lexical_kind
+      - usage_status
+      - dictionary_refs
+      - verification_note
+    TurnAnalysis:
+      properties:
+        turn_id:
+          type: string
+          format: uuid
+        revision_no:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        state:
+          type: string
+          enum:
+          - pending
+          - completed
+          - failed
+          - stale
+          - not_applicable
+        text:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: The exact text the offsets refer to.
+        assessments:
+          anyOf:
+          - $ref: '#/components/schemas/Assessments'
+          - type: 'null'
+        items:
+          items:
+            $ref: '#/components/schemas/FeedbackItemOut'
+          type: array
+          description: Verified findings (accepted), in order.
+        withheld:
+          items:
+            $ref: '#/components/schemas/FeedbackItemOut'
+          type: array
+          description: Points the analyzer or verification did not support; not learner mistakes.
+        provenance:
+          anyOf:
+          - $ref: '#/components/schemas/AnalysisProvenance'
+          - type: 'null'
+        error_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+      type: object
+      required:
+      - turn_id
+      - revision_no
+      - state
+      - text
+      - assessments
+      - items
+      - withheld
+      - provenance
+      - error_code
+      description: 'Analysis of a learner turn''s **current** transcript revision only.
+
+
+        ``pending``: not analyzed yet. ``stale``: the transcript changed since the last analysis;
+
+        the old findings no longer apply and are not returned, the new revision is being analyzed.
+
+        ``failed``: analysis failed (the conversation is unaffected). ``not_applicable``: AI replies
+
+        and turns without text.'

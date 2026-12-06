@@ -209,6 +209,8 @@ The sequence below is optimized for testability, not strict prerequisites: M4 ca
 **PRD trace:** FR-032–034, FR-039, FR-064–067, FR-110–114, AT-02, AT-20–23, NFR-08/NFR-13.  
 **Deliver:** robust `AnalysisModel`, prompt versioning, Pydantic structured output, grammar/naturalness/register/loanword assessments, source-linked feedback, verification/abstention, background status UI.
 
+**Status (2026-12-05): pipeline implemented on the fake analyzer; quality gate open.** Done: `feedback_items` (migration 0008), lexical candidates from the dictionary, server-side verification and abstention, `GET /turns/{id}/analysis` with `pending/completed/failed/stale`, per-reply feedback panel, OpenAI-compatible analyzer with policy prompt `reply-analysis-prompt-1` (structured JSON, one repair attempt), draft evaluation set `backend/evals/analysis_cases.json` and `scripts/eval_analysis.py` (decisions: TDD §6.4). Exit tests pass on fixtures (`backend/tests/test_analysis.py`, `test_analysis_adapter.py`, `frontend/tests/analysis.test.tsx`). **Not done:** no real analysis model has been run (GPU reserved; model choice pending); the evaluation cases are not native-reviewed; no precision, recall or coverage of a real model has been measured. Fake fixture results say nothing about linguistic quality.
+
 **Tasks**
 - Write a versioned Japanese analyzer policy prompt that evaluates correct usage, false corrections, register, semantic fit, and *mandatory English influence* for every learner utterance.
 - Separate grammar corrections from naturalness suggestions and contextual loanword recommendations.

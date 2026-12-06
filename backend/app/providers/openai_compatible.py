@@ -1,5 +1,5 @@
-"""OpenAI-compatible adapters (ADR 003, ADR 004): Chat Completions for the conversation role
-and ``/audio/transcriptions`` for ASR.
+"""OpenAI-compatible adapters (ADR 003, ADR 004): Chat Completions for the conversation and
+analysis roles and ``/audio/transcriptions`` for ASR.
 
 Work with local servers (Ollama ``/v1``, llama.cpp, vLLM, LM Studio, ``tools/whisper-server``,
 Speaches) and hosted OpenAI-compatible APIs. Plain ``httpx``; no vendor SDK.
@@ -16,17 +16,35 @@ import re
 from typing import Any
 
 import httpx
+from pydantic import ValidationError
 
+from app.prompts import analysis as analysis_prompt
 from app.prompts.conversation import PROMPT_VERSION, build_messages
 from app.providers.errors import ProviderError, ProviderErrorCode
 from app.providers.http import json_body, make_client, send, status_error
 from app.providers.protocols import DeltaCallback
-from app.providers.types import AsrResult, ConversationContext, ConversationReply, ProviderUsage
+from app.providers.types import (
+    REPLY_ANALYSIS_SCHEMA_VERSION,
+    AsrResult,
+    Category,
+    CategoryAssessment,
+    ConversationContext,
+    ConversationReply,
+    DictionaryRef,
+    FeedbackItem,
+    ProviderUsage,
+    ReplyAnalysisInput,
+    ReplyAnalysisOutput,
+    SessionAnalysisInput,
+    SessionAnalysisOutput,
+)
 from app.streaming.text import ThinkFilter
 
 PROVIDER = "openai_compatible"
 # Some local reasoning models emit hidden reasoning inline; it is never shown to learners.
 _THINK_BLOCK = re.compile(r"<think>.*?</think>", re.DOTALL)
+# Some models wrap JSON in a Markdown code fence even in JSON mode.
+_FENCE = re.compile(r"```(?:json)?\s*(.*?)\s*```", re.DOTALL)
 
 
 class OpenAICompatibleConversationModel:
@@ -231,3 +249,161 @@ class OpenAICompatibleSpeechRecognizer:
             if isinstance(duration, int | float)
             else None,
         )
+
+
+class OpenAICompatibleAnalysisModel:
+    """Reply analysis over Chat Completions with structured JSON output (M6, TDD §6.1).
+
+    Sends the versioned policy prompt (``app.prompts.analysis``) with ``response_format`` set to
+    the strict JSON schema (``json_schema``) or plain JSON mode (``json_object``) for servers
+    without schema support. The answer is validated with Pydantic regardless of what the server
+    promises. One repair request is allowed for malformed output; a second failure raises
+    ``INVALID_RESPONSE``, which the job records as a failed analysis (no further retries).
+    Items the model marks ``confident: false`` arrive ``abstained``. Spans, IDs and dictionary
+    references are settled by server-side verification, not trusted from the model.
+    """
+
+    role = "analysis"
+
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        model_id: str,
+        api_key: str | None,
+        timeout_seconds: float,
+        max_tokens: int,
+        temperature: float,
+        response_format: str = "json_schema",
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        self.model_id = model_id
+        self._max_tokens = max_tokens
+        self._temperature = temperature
+        self._response_format = response_format
+        self._client = make_client(
+            base_url, timeout_seconds=timeout_seconds, api_key=api_key, transport=transport
+        )
+
+    def _error(self, code: ProviderErrorCode, message: str) -> ProviderError:
+        return ProviderError(code, role=self.role, provider=PROVIDER, message=message)
+
+    async def aclose(self) -> None:
+        await self._client.aclose()
+
+    def _format(self) -> dict[str, Any]:
+        if self._response_format == "json_object":
+            return {"type": "json_object"}
+        return {
+            "type": "json_schema",
+            "json_schema": {
+                "name": "reply_analysis",
+                "strict": True,
+                "schema": analysis_prompt.json_schema(),
+            },
+        }
+
+    async def _complete(self, messages: list[dict[str, str]]) -> tuple[str, dict[str, Any], httpx.Response]:
+        body = {
+            "model": self.model_id,
+            "messages": messages,
+            "max_tokens": self._max_tokens,
+            "temperature": self._temperature,
+            "stream": False,
+            "response_format": self._format(),
+        }
+        response = await send(
+            self._client.post("chat/completions", json=body), role=self.role, provider=PROVIDER
+        )
+        data = json_body(response, role=self.role, provider=PROVIDER)
+        try:
+            content = data["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError):
+            raise self._error(ProviderErrorCode.INVALID_RESPONSE, "unexpected response shape") from None
+        if not isinstance(content, str):
+            raise self._error(ProviderErrorCode.INVALID_RESPONSE, "content is not text")
+        return content, data, response
+
+    @staticmethod
+    def _parse(content: str) -> analysis_prompt.WireOutput:
+        text = _THINK_BLOCK.sub("", content).strip()
+        fenced = _FENCE.fullmatch(text)
+        if fenced:
+            text = fenced.group(1)
+        return analysis_prompt.WireOutput.model_validate_json(text)
+
+    async def analyze_reply(self, context: ReplyAnalysisInput) -> ReplyAnalysisOutput:
+        messages = analysis_prompt.build_messages(context)
+        usage: dict[str, Any] = {}
+        data: dict[str, Any] = {}
+        wire: analysis_prompt.WireOutput | None = None
+        for attempt in range(2):  # the answer, then at most one repair
+            content, data, _ = await self._complete(messages)
+            for key, value in (data.get("usage") or {}).items():
+                if isinstance(value, int):
+                    usage[key] = usage.get(key, 0) + value
+            try:
+                wire = self._parse(content)
+                break
+            except ValidationError as exc:
+                if attempt == 1:
+                    raise self._error(
+                        ProviderErrorCode.INVALID_RESPONSE, "analysis output invalid after one repair"
+                    ) from None
+                error = "; ".join(
+                    f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in exc.errors()[:5]
+                )
+                messages = [*messages, {"role": "assistant", "content": content[:8000]}]
+                messages.append(analysis_prompt.repair_message(error))
+        if wire is None:  # unreachable: the loop breaks with output or raises
+            raise self._error(ProviderErrorCode.INVALID_RESPONSE, "no analysis output")
+
+        def assessment(category: Category, a: analysis_prompt.WireAssessment) -> CategoryAssessment:
+            return CategoryAssessment(
+                status=a.status,
+                rationale=a.rationale,
+                items=tuple(
+                    FeedbackItem(
+                        id=f"{category}-{n}",
+                        category=category,
+                        disposition=i.disposition,
+                        verification_state="accepted" if i.confident else "abstained",
+                        original_text=i.quote,
+                        suggestion=i.suggestion or None,
+                        explanation=i.explanation,
+                        lexical_kind=i.lexical_kind if category == "loanword_usage" else None,
+                        usage_status=i.usage_status if category == "loanword_usage" else None,
+                        dictionary_refs=tuple(
+                            DictionaryRef(
+                                entry_id=r.entry_id,
+                                sense_index=r.sense_index,
+                                dataset_version=context.dictionary_version or "unknown",
+                            )
+                            for r in i.dictionary_refs
+                        ),
+                    )
+                    for n, i in enumerate(a.items, start=1)
+                ),
+            )
+
+        return ReplyAnalysisOutput(
+            grammar=assessment("grammar", wire.grammar),
+            naturalness=assessment("naturalness", wire.naturalness),
+            register_=assessment("register", wire.register_),
+            loanword_usage=assessment("loanword_usage", wire.loanword_usage),
+            provider=PROVIDER,
+            model_id=str(data.get("model") or self.model_id),
+            prompt_version=analysis_prompt.PROMPT_VERSION,
+            schema_version=REPLY_ANALYSIS_SCHEMA_VERSION,
+            usage=ProviderUsage(
+                input_units=usage.get("prompt_tokens"),
+                output_units=usage.get("completion_tokens"),
+                unit="tokens",
+            )
+            if usage
+            else None,
+        )
+
+    async def analyze_session(self, context: SessionAnalysisInput) -> SessionAnalysisOutput:
+        # Conversation summaries are M8.
+        raise self._error(ProviderErrorCode.CONFIGURATION_ERROR, "session analysis is not implemented (M8)")

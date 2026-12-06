@@ -531,6 +531,28 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/turns/{turn_id}/analysis": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description Feedback on a learner turn's current transcript revision (M6; FR-032–034, FR-039, FR-066).
+     *
+     *     Poll while ``pending`` or ``stale``. Findings of earlier revisions are never returned;
+     *     ``withheld`` lists points that could not be verified, which are not learner mistakes.
+     */
+    get: operations["getTurnAnalysis"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -892,6 +914,85 @@ export interface components {
       surface: string;
       lemma: string;
       reading: string;
+    };
+    AnalysisProvenance: {
+      provider: string;
+      model_id: string;
+      prompt_version: string | null;
+      schema_version: string | null;
+      dictionary_version: string | null;
+      /** @description The fake analyzer: test data, not a language model. */
+      is_fixture: boolean;
+      /** Format: date-time */
+      analyzed_at: string;
+    };
+    /** @description Independent assessments: correct grammar can coexist with a naturalness suggestion. */
+    Assessments: {
+      grammar: components["schemas"]["CategoryStatus"];
+      naturalness: components["schemas"]["CategoryStatus"];
+      register: components["schemas"]["CategoryStatus"];
+      loanword_usage: components["schemas"]["CategoryStatus"];
+    };
+    CategoryStatus: {
+      /** @enum {string} */
+      status: "ok" | "issues_found" | "uncertain" | "not_assessed";
+      rationale: string;
+    };
+    /** @description Only populated when a dictionary lookup actually supported the claim. */
+    DictionaryRef: {
+      entry_id: string;
+      sense_index: number;
+      dataset_version: string;
+    };
+    FeedbackItemOut: {
+      /** Format: uuid */
+      id: string;
+      /** @description Stable within the run, e.g. grammar-1. */
+      key: string;
+      /** @enum {string} */
+      category: "grammar" | "naturalness" | "register" | "loanword_usage";
+      /** @enum {string} */
+      disposition: "correct" | "correction" | "suggestion" | "uncertain";
+      /** @enum {string} */
+      verification_state: "accepted" | "abstained" | "disputed";
+      /** @description Code-point offset into `text`, inclusive. */
+      start_cp: number | null;
+      /** @description Code-point offset into `text`, exclusive. */
+      end_cp: number | null;
+      original_text: string;
+      suggestion: string | null;
+      explanation: string;
+      lexical_kind:
+        ("established_loanword" | "wasei_eigo" | "false_friend" | "code_switch" | "other") | null;
+      usage_status: ("appropriate" | "context_limited" | "meaning_mismatch" | "uncertain") | null;
+      /** @description Only entries and senses the dictionary actually returned for this text. */
+      dictionary_refs: components["schemas"]["DictionaryRef"][];
+      /** @description Why the server withheld or adjusted the item. */
+      verification_note: string | null;
+    };
+    /**
+     * @description Analysis of a learner turn's **current** transcript revision only.
+     *
+     *     ``pending``: not analyzed yet. ``stale``: the transcript changed since the last analysis;
+     *     the old findings no longer apply and are not returned, the new revision is being analyzed.
+     *     ``failed``: analysis failed (the conversation is unaffected). ``not_applicable``: AI replies
+     *     and turns without text.
+     */
+    TurnAnalysis: {
+      /** Format: uuid */
+      turn_id: string;
+      revision_no: number | null;
+      /** @enum {string} */
+      state: "pending" | "completed" | "failed" | "stale" | "not_applicable";
+      /** @description The exact text the offsets refer to. */
+      text: string | null;
+      assessments: components["schemas"]["Assessments"] | null;
+      /** @description Verified findings (accepted), in order. */
+      items: components["schemas"]["FeedbackItemOut"][];
+      /** @description Points the analyzer or verification did not support; not learner mistakes. */
+      withheld: components["schemas"]["FeedbackItemOut"][];
+      provenance: components["schemas"]["AnalysisProvenance"] | null;
+      error_code: string | null;
     };
   };
   responses: {
@@ -1782,6 +1883,46 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["DictionaryProvenance"];
+        };
+      };
+    };
+  };
+  getTurnAnalysis: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        turn_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TurnAnalysis"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };

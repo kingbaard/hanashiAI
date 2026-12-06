@@ -117,6 +117,8 @@ describe("voice turns", () => {
 
     const stop = await screen.findByRole("button", { name: "Stop and send" });
     expect(stop).toHaveAttribute("aria-pressed", "true");
+    // The robot avatar listens while the learner records.
+    expect(document.querySelector("[data-mood]")).toHaveAttribute("data-mood", "listening");
     expect(screen.getByText(/Recording\. Speak now/)).toHaveAttribute("role", "status");
     await user.click(stop);
 

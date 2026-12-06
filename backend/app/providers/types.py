@@ -88,6 +88,9 @@ Disposition = Literal["correct", "correction", "suggestion", "uncertain"]
 VerificationState = Literal["accepted", "abstained", "disputed"]
 LexicalKind = Literal["established_loanword", "wasei_eigo", "false_friend", "code_switch", "other"]
 LexicalUsageStatus = Literal["appropriate", "context_limited", "meaning_mismatch", "uncertain"]
+CATEGORIES: tuple[Category, ...] = ("grammar", "naturalness", "register", "loanword_usage")
+# Version of the reply-analysis output contract (TDD §6.1); stored with every run.
+REPLY_ANALYSIS_SCHEMA_VERSION = "reply-analysis-1"
 
 
 class DictionaryRef(_Frozen):
@@ -111,6 +114,9 @@ class FeedbackItem(_Frozen):
     lexical_kind: LexicalKind | None = None
     usage_status: LexicalUsageStatus | None = None
     dictionary_refs: tuple[DictionaryRef, ...] = ()
+    # Set by server-side verification (app.analysis.verify), never by the model: why the item
+    # was withheld or changed. Shown to the learner when they open withheld points.
+    verification_note: str | None = None
 
     @model_validator(mode="after")
     def _check_span(self) -> FeedbackItem:
@@ -127,6 +133,20 @@ class CategoryAssessment(_Frozen):
     items: tuple[FeedbackItem, ...] = ()
 
 
+class LexicalCandidate(_Frozen):
+    """A katakana or Latin-script word in the learner's text, with what the dictionary actually
+    returned for it (M6, TDD §6.2). Found by the tokenizer, not by the model; it marks words to
+    check, not words that are wrong. ``entries`` is empty when the dictionary has no entry,
+    which is not evidence of an error (FR-067)."""
+
+    start_cp: int = Field(ge=0)
+    end_cp: int = Field(ge=1)
+    surface: str
+    lemma: str
+    reading: str
+    entries: tuple[DictionaryCandidate, ...] = ()
+
+
 class ReplyAnalysisInput(_Frozen):
     turn_id: str
     revision_no: int = Field(ge=1)
@@ -134,6 +154,10 @@ class ReplyAnalysisInput(_Frozen):
     scenario: str
     target_register: Register
     nearby_turns: tuple[ConversationTurn, ...] = ()
+    lexical_candidates: tuple[LexicalCandidate, ...] = ()
+    # Release of the dictionary the candidates came from; references must name it.
+    dictionary_version: str | None = None
+    explanation_language: Literal["en", "ja"] = "en"
 
 
 class ReplyAnalysisOutput(_Frozen):
@@ -224,3 +248,8 @@ class DictionaryEntry(_Frozen):
     writings: tuple[str, ...]
     readings: tuple[str, ...]
     senses: tuple[DictionarySense, ...]
+
+
+# Defined before the dictionary types they refer to.
+LexicalCandidate.model_rebuild()
+ReplyAnalysisInput.model_rebuild()
