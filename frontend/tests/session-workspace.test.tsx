@@ -52,7 +52,13 @@ describe("SessionWorkspace", () => {
     expect(confirm).toHaveBeenCalled();
     expect(await screen.findByText("This session has ended.")).toBeInTheDocument();
     const controls = screen.getByRole("group", { name: "Session controls" });
-    expect(within(controls).queryByRole("button")).not.toBeInTheDocument();
+    // Only export and delete remain once a session has ended (M8).
+    expect(
+      within(controls)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Delete session"]);
+    expect(within(controls).getByRole("link", { name: "Export JSON" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start conversation" })).toBeDisabled();
     expect(calls.filter((c) => c.method === "POST").map((c) => c.path.split("/").pop())).toEqual([
       "pause",

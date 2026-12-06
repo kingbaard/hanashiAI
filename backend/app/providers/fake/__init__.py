@@ -20,6 +20,7 @@ from app.providers.errors import ProviderError, ProviderErrorCode
 from app.providers.protocols import DeltaCallback
 from app.providers.types import (
     REPLY_ANALYSIS_SCHEMA_VERSION,
+    SESSION_SUMMARY_SCHEMA_VERSION,
     AsrResult,
     CategoryAssessment,
     ConversationContext,
@@ -32,6 +33,7 @@ from app.providers.types import (
     ReplyAnalysisOutput,
     SessionAnalysisInput,
     SessionAnalysisOutput,
+    SummaryPoint,
     SynthesizedAudio,
 )
 
@@ -125,6 +127,7 @@ class FakeAnalysisModel(_FailureInjection):
         super().__init__(**kw)
         self.model_id = model_id
         self.inputs: list[ReplyAnalysisInput] = []
+        self.session_inputs: list[SessionAnalysisInput] = []
 
     async def analyze_reply(self, context: ReplyAnalysisInput) -> ReplyAnalysisOutput:
         """Fixture keyed ``"<scenario>::<text>"`` (scenario-dependent judgements), else by text."""
@@ -153,16 +156,35 @@ class FakeAnalysisModel(_FailureInjection):
         )
 
     async def analyze_session(self, context: SessionAnalysisInput) -> SessionAnalysisOutput:
+        """A canned, clearly labelled summary built only from the input: it counts replies and
+        cites the analyzed replies that have no correction or suggestion. Topics come from the
+        fixture for the scenario (none by default). Not a language judgement."""
         self._enter()
-        cited = tuple(sorted({f.id for f in context.accepted_findings}))
+        self.session_inputs.append(context)
+        replies = [t.label for t in context.turns if t.label]
+        flagged = {
+            f.reply for f in context.accepted_findings if f.disposition in ("correction", "suggestion")
+        }
+        clear = [r for r in replies if r not in flagged and r not in context.unanalyzed_replies]
+        strengths = (
+            (
+                SummaryPoint(
+                    text="Fixture: no corrections or suggestions in these replies.",
+                    replies=tuple(clear[:10]),
+                ),
+            )
+            if clear
+            else ()
+        )
+        topics = load_fixtures().get("session_topics", {}).get(context.scenario, [])
         return SessionAnalysisOutput(
-            recap=f"Fake summary of {len(context.turn_ids)} turn(s).",
-            cited_turn_ids=tuple(context.turn_ids),
-            recurring_patterns=cited,
+            recap=f"Fixture summary of {len(replies)} learner repl{'y' if len(replies) == 1 else 'ies'}.",
+            topics=tuple(topics),
+            strengths=strengths,
             provider=PROVIDER,
             model_id=self.model_id,
             prompt_version=FAKE_PROMPT_VERSION,
-            schema_version="session-analysis-0",
+            schema_version=SESSION_SUMMARY_SCHEMA_VERSION,
         )
 
 

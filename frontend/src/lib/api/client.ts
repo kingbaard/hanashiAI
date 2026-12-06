@@ -48,3 +48,4 @@ export type VocabularyItem = components["schemas"]["VocabularyItem"];
 export type SessionGrammar = components["schemas"]["SessionGrammar"];
 export type GrammarPatternUse = components["schemas"]["GrammarPatternUse"];
 export type Occurrence = components["schemas"]["Occurrence"];
+export type SessionSummary = components["schemas"]["SessionSummary"];

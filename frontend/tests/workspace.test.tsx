@@ -170,12 +170,26 @@ const GRAMMAR = {
   ],
 };
 
-function routes(o: { analyses?: unknown[]; turns?: Turn[]; vocabulary?: unknown } = {}) {
+function routes(
+  o: {
+    analyses?: unknown[];
+    turns?: Turn[];
+    vocabulary?: unknown;
+    ended?: boolean;
+    summary?: () => { status: number; body?: unknown };
+  } = {},
+) {
   const analyses = o.analyses ?? [analysis(T1, TEXT1, [NI]), analysis(T2, TEXT2, [MANSHON])];
   const ok = (body: unknown) => () => ({ status: 200, body });
   return {
     "GET /api/v1/scenarios": ok(SCENARIOS),
-    [`GET /api/v1/sessions/${SID}`]: ok(session({ turn_count: 4 })),
+    [`GET /api/v1/sessions/${SID}`]: ok(
+      session({
+        turn_count: 4,
+        ...(o.ended ? { status: "ended", ended_at: "2026-12-02T10:20:00Z" } : {}),
+      }),
+    ),
+    [`GET /api/v1/sessions/${SID}/summary`]: o.summary ?? ok(summary()),
     [`GET /api/v1/sessions/${SID}/turns`]: ok({ items: o.turns ?? TURNS }),
     [`GET /api/v1/sessions/${SID}/analyses`]: ok({ session_id: SID, replies: analyses }),
     [`GET /api/v1/turns/${T1}/analysis`]: ok(analyses[0]),
@@ -185,8 +199,55 @@ function routes(o: { analyses?: unknown[]; turns?: Turn[]; vocabulary?: unknown 
   };
 }
 
-async function workspace(o: Parameters<typeof routes>[0] = {}) {
-  const calls = mockApi(routes(o));
+function summary(o: Record<string, unknown> = {}) {
+  const none = { corrections: [], suggestions: [], uncertain: [] };
+  return {
+    session_id: SID,
+    state: "completed",
+    recap: "You told your partner about a film you saw with a friend.",
+    topics: ["a film with a friend", "where you live"],
+    strengths: [{ text: "Described where you live clearly.", turn_ids: [T2] }],
+    counts: [
+      {
+        category: "grammar",
+        ...none,
+        corrections: [{ turn_id: T1, revision_no: 1, item_id: NI.id }],
+      },
+      { category: "naturalness", ...none },
+      { category: "register", ...none },
+      { category: "loanword_usage", ...none },
+    ],
+    practice: ["grammar"],
+    replies: 2,
+    unanalyzed_turn_ids: [],
+    provenance: {
+      provider: "openai_compatible",
+      model_id: "test-model",
+      prompt_version: "session-summary-prompt-1",
+      schema_version: "session-summary-1",
+      is_fixture: false,
+      generated_at: "2026-12-02T10:21:00Z",
+    },
+    error_code: null,
+    ...o,
+  };
+}
+
+const EMPTY_SUMMARY = {
+  recap: null,
+  topics: [],
+  strengths: [],
+  counts: [],
+  practice: [],
+  replies: 0,
+  provenance: null,
+};
+
+async function workspace(
+  o: Parameters<typeof routes>[0] = {},
+  extra: Parameters<typeof mockApi>[0] = {},
+) {
+  const calls = mockApi({ ...routes(o), ...extra });
   const user = userEvent.setup();
   const view = render(<SessionWorkspace sessionId={SID} />);
   const panel = await screen.findByRole("region", { name: "Analysis" });
@@ -449,5 +510,150 @@ describe("overview counts", () => {
     expect(duration("2026-12-02T10:00:00Z", "2026-12-02T10:00:20Z")).toBe("under a minute");
     expect(duration("2026-12-02T10:00:00Z", "2026-12-02T10:12:00Z")).toBe("12 min");
     expect(duration("2026-12-02T10:00:00Z", "2026-12-02T11:05:00Z")).toBe("1 h 5 min");
+  });
+});
+
+describe("Conversation summary, export and deletion (M8)", () => {
+  async function conversationTab(
+    o: Parameters<typeof routes>[0] = {},
+    extra: Parameters<typeof mockApi>[0] = {},
+  ) {
+    const w = await workspace(o, extra);
+    await w.user.click(tab("Conversation Analysis"));
+    const section = await within(w.panel).findByRole("region", { name: "Conversation summary" });
+    return { ...w, section };
+  }
+
+  it("makes no summary before the session ends", async () => {
+    const { section, calls } = await conversationTab();
+    expect(section).toHaveTextContent("A written summary is made when you end the session.");
+    expect(calls.some((c) => c.path.endsWith("/summary"))).toBe(false);
+  });
+
+  it("shows the summary of an ended session, with topics and strengths linked to replies", async () => {
+    const { section, panel, user } = await conversationTab({ ended: true });
+    expect(
+      await within(section).findByText("You told your partner about a film you saw with a friend."),
+    ).toBeInTheDocument();
+    expect(within(section).getByText(/Written by test-model/)).toBeInTheDocument();
+    const facts = within(panel).getByText("Topics").closest("div")!;
+    expect(facts).toHaveTextContent("a film with a friend, where you live");
+    // The cited reply opens in Reply Analysis.
+    await user.click(within(section).getByRole("button", { name: "Reply 2" }));
+    expect(tab("Reply Analysis")).toHaveAttribute("aria-selected", "true");
+    expect(within(panel).getByRole("combobox", { name: "Reply" })).toHaveValue(T2);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await axe.run(panel, { rules: { "color-contrast": { enabled: false } } })).toMatchObject(
+      { violations: [] },
+    );
+  });
+
+  it("never shows a summary made for replies that have changed since", async () => {
+    const { section } = await conversationTab({
+      ended: true,
+      summary: () => ({ status: 200, body: summary({ state: "stale", ...EMPTY_SUMMARY }) }),
+    });
+    expect(
+      await within(section).findByText("Updating the summary for your changed replies…"),
+    ).toHaveAttribute("role", "status");
+    expect(section).not.toHaveTextContent("film");
+    expect(screen.queryByText("Topics")).not.toBeInTheDocument();
+  });
+
+  it("says which replies the summary could not judge", async () => {
+    const { section } = await conversationTab({
+      ended: true,
+      summary: () => ({
+        status: 200,
+        body: summary({
+          unanalyzed_turn_ids: [T1],
+          provenance: { ...summary().provenance, is_fixture: true },
+        }),
+      }),
+    });
+    expect(
+      await within(section).findByText(
+        "The analysis of reply 1 was not ready, so the summary does not comment on its accuracy.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(section).getByText(/fixture analyzer, not a language model/)).toBeInTheDocument();
+  });
+
+  it("offers to try again after a failed summary", async () => {
+    let failed = true;
+    const { section, user, calls } = await conversationTab(
+      {
+        ended: true,
+        summary: () => ({
+          status: 200,
+          body: failed
+            ? summary({ state: "failed", ...EMPTY_SUMMARY, error_code: "timeout" })
+            : summary(),
+        }),
+      },
+      {
+        [`POST /api/v1/sessions/${SID}/summary/retry`]: () => {
+          failed = false;
+          return { status: 200, body: summary({ state: "pending", ...EMPTY_SUMMARY }) };
+        },
+      },
+    );
+    expect(await within(section).findByRole("alert")).toHaveTextContent(
+      "The summary could not be made.",
+    );
+    await user.click(within(section).getByRole("button", { name: "Try again" }));
+    expect(await within(section).findByText(/film you saw/)).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === "POST").map((c) => c.path)).toEqual([
+      `/api/v1/sessions/${SID}/summary/retry`,
+    ]);
+  });
+
+  it("exports the session as a JSON download", async () => {
+    await workspace();
+    const link = screen.getByRole("link", { name: "Export JSON" });
+    expect(link).toHaveAttribute("href", `/api/v1/sessions/${SID}/export`);
+    expect(link).toHaveAttribute("download");
+  });
+
+  it("deletes the session after confirmation and says so", async () => {
+    const deleted: string[] = [];
+    const { user } = await workspace(
+      {},
+      {
+        [`DELETE /api/v1/sessions/${SID}`]: () => {
+          deleted.push(SID);
+          return { status: 204 };
+        },
+      },
+    );
+    const confirm = vi
+      .spyOn(window, "confirm")
+      .mockReturnValueOnce(false)
+      .mockReturnValueOnce(true);
+    await user.click(screen.getByRole("button", { name: "Delete session" }));
+    expect(deleted).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Delete session" }));
+    const heading = await screen.findByRole("heading", { name: "Session deleted" });
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(deleted).toEqual([SID]);
+    expect(screen.getByRole("link", { name: "Back to sessions" })).toHaveAttribute("href", "/");
+    confirm.mockRestore();
+  });
+
+  it("keeps the session and reports a failed deletion", async () => {
+    const { user } = await workspace(
+      {},
+      {
+        [`DELETE /api/v1/sessions/${SID}`]: () => ({
+          status: 503,
+          body: { error: { code: "not_ready", message: "Database unavailable." } },
+        }),
+      },
+    );
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    await user.click(screen.getByRole("button", { name: "Delete session" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Database unavailable.");
+    expect(screen.getByRole("region", { name: "Analysis" })).toBeInTheDocument();
+    confirm.mockRestore();
   });
 });

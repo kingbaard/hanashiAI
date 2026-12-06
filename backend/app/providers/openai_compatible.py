@@ -16,15 +16,17 @@ import re
 from typing import Any
 
 import httpx
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from app.prompts import analysis as analysis_prompt
+from app.prompts import session_summary as summary_prompt
 from app.prompts.conversation import PROMPT_VERSION, build_messages
 from app.providers.errors import ProviderError, ProviderErrorCode
 from app.providers.http import json_body, make_client, send, status_error
 from app.providers.protocols import DeltaCallback
 from app.providers.types import (
     REPLY_ANALYSIS_SCHEMA_VERSION,
+    SESSION_SUMMARY_SCHEMA_VERSION,
     AsrResult,
     Category,
     CategoryAssessment,
@@ -37,6 +39,7 @@ from app.providers.types import (
     ReplyAnalysisOutput,
     SessionAnalysisInput,
     SessionAnalysisOutput,
+    SummaryPoint,
 )
 from app.streaming.text import ThinkFilter
 
@@ -291,26 +294,21 @@ class OpenAICompatibleAnalysisModel:
     async def aclose(self) -> None:
         await self._client.aclose()
 
-    def _format(self) -> dict[str, Any]:
+    def _format(self, name: str, schema: dict[str, Any]) -> dict[str, Any]:
         if self._response_format == "json_object":
             return {"type": "json_object"}
-        return {
-            "type": "json_schema",
-            "json_schema": {
-                "name": "reply_analysis",
-                "strict": True,
-                "schema": analysis_prompt.json_schema(),
-            },
-        }
+        return {"type": "json_schema", "json_schema": {"name": name, "strict": True, "schema": schema}}
 
-    async def _complete(self, messages: list[dict[str, str]]) -> tuple[str, dict[str, Any], httpx.Response]:
+    async def _complete(
+        self, messages: list[dict[str, str]], response_format: dict[str, Any]
+    ) -> tuple[str, dict[str, Any], httpx.Response]:
         body = {
             "model": self.model_id,
             "messages": messages,
             "max_tokens": self._max_tokens,
             "temperature": self._temperature,
             "stream": False,
-            "response_format": self._format(),
+            "response_format": response_format,
         }
         response = await send(
             self._client.post("chat/completions", json=body), role=self.role, provider=PROVIDER
@@ -325,38 +323,56 @@ class OpenAICompatibleAnalysisModel:
         return content, data, response
 
     @staticmethod
-    def _parse(content: str) -> analysis_prompt.WireOutput:
+    def _parse[W: BaseModel](content: str, wire_type: type[W]) -> W:
         text = _THINK_BLOCK.sub("", content).strip()
         fenced = _FENCE.fullmatch(text)
         if fenced:
             text = fenced.group(1)
-        return analysis_prompt.WireOutput.model_validate_json(text)
+        return wire_type.model_validate_json(text)
 
-    async def analyze_reply(self, context: ReplyAnalysisInput) -> ReplyAnalysisOutput:
-        messages = analysis_prompt.build_messages(context)
+    async def _structured[W: BaseModel](
+        self, messages: list[dict[str, str]], wire_type: type[W], name: str, schema: dict[str, Any]
+    ) -> tuple[W, dict[str, Any], ProviderUsage | None]:
+        """One structured answer, with at most one repair request for invalid output."""
+        response_format = self._format(name, schema)
         usage: dict[str, Any] = {}
-        data: dict[str, Any] = {}
-        wire: analysis_prompt.WireOutput | None = None
         for attempt in range(2):  # the answer, then at most one repair
-            content, data, _ = await self._complete(messages)
+            content, data, _ = await self._complete(messages, response_format)
             for key, value in (data.get("usage") or {}).items():
                 if isinstance(value, int):
                     usage[key] = usage.get(key, 0) + value
             try:
-                wire = self._parse(content)
-                break
+                wire = self._parse(content, wire_type)
             except ValidationError as exc:
                 if attempt == 1:
                     raise self._error(
-                        ProviderErrorCode.INVALID_RESPONSE, "analysis output invalid after one repair"
+                        ProviderErrorCode.INVALID_RESPONSE, f"{name} output invalid after one repair"
                     ) from None
                 error = "; ".join(
                     f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in exc.errors()[:5]
                 )
                 messages = [*messages, {"role": "assistant", "content": content[:8000]}]
                 messages.append(analysis_prompt.repair_message(error))
-        if wire is None:  # unreachable: the loop breaks with output or raises
-            raise self._error(ProviderErrorCode.INVALID_RESPONSE, "no analysis output")
+                continue
+            totals = (
+                ProviderUsage(
+                    input_units=usage.get("prompt_tokens"),
+                    output_units=usage.get("completion_tokens"),
+                    unit="tokens",
+                )
+                if usage
+                else None
+            )
+            return wire, data, totals
+        raise self._error(ProviderErrorCode.INVALID_RESPONSE, f"no {name} output")  # unreachable
+
+    async def analyze_reply(self, context: ReplyAnalysisInput) -> ReplyAnalysisOutput:
+        wire, data, usage = await self._structured(
+            analysis_prompt.build_messages(context),
+            analysis_prompt.WireOutput,
+            "reply_analysis",
+            analysis_prompt.json_schema(),
+        )
 
         def assessment(category: Category, a: analysis_prompt.WireAssessment) -> CategoryAssessment:
             return CategoryAssessment(
@@ -395,15 +411,24 @@ class OpenAICompatibleAnalysisModel:
             model_id=str(data.get("model") or self.model_id),
             prompt_version=analysis_prompt.PROMPT_VERSION,
             schema_version=REPLY_ANALYSIS_SCHEMA_VERSION,
-            usage=ProviderUsage(
-                input_units=usage.get("prompt_tokens"),
-                output_units=usage.get("completion_tokens"),
-                unit="tokens",
-            )
-            if usage
-            else None,
+            usage=usage,
         )
 
     async def analyze_session(self, context: SessionAnalysisInput) -> SessionAnalysisOutput:
-        # Conversation summaries are M8.
-        raise self._error(ProviderErrorCode.CONFIGURATION_ERROR, "session analysis is not implemented (M8)")
+        """Conversation summary (M8, TDD §6.3). Reply labels are checked by the caller."""
+        wire, data, usage = await self._structured(
+            summary_prompt.build_messages(context),
+            summary_prompt.WireSummary,
+            "session_summary",
+            summary_prompt.json_schema(),
+        )
+        return SessionAnalysisOutput(
+            recap=wire.recap,
+            topics=tuple(wire.topics[:5]),
+            strengths=tuple(SummaryPoint(text=s.text, replies=tuple(s.replies)) for s in wire.strengths[:3]),
+            provider=PROVIDER,
+            model_id=str(data.get("model") or self.model_id),
+            prompt_version=summary_prompt.PROMPT_VERSION,
+            schema_version=SESSION_SUMMARY_SCHEMA_VERSION,
+            usage=usage,
+        )

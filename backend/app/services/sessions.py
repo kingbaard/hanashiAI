@@ -18,6 +18,7 @@ from app.db.models import ConversationSession, Turn, User
 from app.domain.catalog import SCENARIOS_BY_ID
 from app.schemas.sessions import Session, SessionCreate
 from app.services.errors import InvalidTransition, NotFound
+from app.services.session_summary import enqueue_summary
 from app.services.users import get_skill_level
 
 Action = Literal["pause", "resume", "end"]
@@ -109,7 +110,11 @@ async def get_session(db: AsyncSession, owner: User, session_id: uuid.UUID) -> S
     return _to_schema(session, (await _turn_counts(db, [session.id])).get(session.id, 0))
 
 
-async def transition(db: AsyncSession, owner: User, session_id: uuid.UUID, action: Action) -> Session:
+async def transition(
+    db: AsyncSession, owner: User, session_id: uuid.UUID, action: Action, *, max_attempts: int
+) -> Session:
+    """Ending a session queues its conversation summary in the same transaction (FR-120); the
+    request does not wait for it."""
     sources, target = TRANSITIONS[action]
     session = await _load(db, owner, session_id, for_update=True)
     current = session.status
@@ -120,6 +125,7 @@ async def transition(db: AsyncSession, owner: User, session_id: uuid.UUID, actio
         session.status = target
         if target == "ended":
             session.ended_at = datetime.now(UTC)
+            await enqueue_summary(db, session, max_attempts=max_attempts)
     # Commit also when unchanged (idempotent repeat). expire_on_commit=False keeps
     # the loaded row usable afterwards; refresh picks up the server-side updated_at.
     await db.commit()

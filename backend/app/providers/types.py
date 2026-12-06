@@ -191,21 +191,53 @@ def validate_spans(output: ReplyAnalysisOutput, text: str) -> None:
             raise ValueError(f"feedback {item.id}: original_text does not match span")
 
 
+# Version of the session-summary output contract (TDD §6.3); stored with every summary run.
+SESSION_SUMMARY_SCHEMA_VERSION = "session-summary-1"
+
+
+class SummaryTurn(_Frozen):
+    """One turn of the conversation as the summarizer sees it. Learner replies are labelled
+    ``R1``, ``R2`` … in order; the model cites these labels, never database IDs."""
+
+    speaker: Literal["learner", "assistant"]
+    text: str
+    label: str | None = None  # learner replies only
+    interrupted: bool = False
+
+
+class SummaryFinding(_Frozen):
+    """An accepted finding of a reply's current analysis, as given to the summarizer."""
+
+    reply: str  # the reply label, e.g. "R2"
+    category: Category
+    disposition: Disposition
+    original_text: str
+    suggestion: str | None = None
+
+
 class SessionAnalysisInput(_Frozen):
     session_id: str
     scenario: str
     target_register: Register
-    turn_ids: tuple[str, ...]
-    accepted_findings: tuple[FeedbackItem, ...]
-    missing_or_uncertain_turn_ids: tuple[str, ...] = ()
+    turns: tuple[SummaryTurn, ...]
+    accepted_findings: tuple[SummaryFinding, ...] = ()
+    # Replies whose current text has no completed analysis (pending or failed).
+    unanalyzed_replies: tuple[str, ...] = ()
+    explanation_language: Literal["en", "ja"] = "en"
+
+
+class SummaryPoint(_Frozen):
+    text: str = Field(min_length=1, max_length=400)
+    replies: tuple[str, ...] = Field(default=(), max_length=10)
 
 
 class SessionAnalysisOutput(_Frozen):
-    recap: str
-    strengths: tuple[str, ...] = ()
-    recurring_patterns: tuple[str, ...] = ()
-    practice_priorities: tuple[str, ...] = Field(default=(), max_length=3)
-    cited_turn_ids: tuple[str, ...] = ()
+    """What a conversation summary may contain (FR-040, FR-041, FR-043). Counts and practice
+    priorities are not here: the server computes them from verified findings."""
+
+    recap: str = Field(min_length=1, max_length=1200)
+    topics: tuple[str, ...] = Field(default=(), max_length=8)
+    strengths: tuple[SummaryPoint, ...] = Field(default=(), max_length=5)
     provider: str
     model_id: str
     prompt_version: str

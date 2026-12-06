@@ -2,7 +2,9 @@
 
 Voice lane:    transcribe_turn -> conversation_reply (streams the reply text and speaks it
                sentence by sentence, ADR 005) [-> synthesize_reply: whole-reply speech on retry]
-Analysis lane: analyze_reply (never awaited by the voice lane)
+Analysis lane: analyze_reply (never awaited by the voice lane); summarize_session (after the
+               session ends and whenever a reply analysis of an ended session is stored);
+               purge_session (session deletion, M8)
 
 Every stage persists its result before queueing the next one in the same transaction,
 so a crash or retry resumes at the failed stage without repeating earlier provider calls.
@@ -27,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.analysis.lexical import find_candidates
 from app.analysis.verify import verify_output
 from app.audio.normalize import AudioRejected, normalize
+from app.audio.store import AudioObjectNotFound
 from app.audio.wav import IncompatibleWav, concat_wav, wav_duration_ms
 from app.core.settings import Settings
 from app.db.models import (
@@ -49,6 +52,16 @@ from app.providers.types import (
     ReplyAnalysisInput,
     ReplyAnalysisOutput,
     SynthesizedAudio,
+)
+from app.services import deletion
+from app.services.session_summary import (
+    KIND_SUMMARIZE_SESSION,
+    SUMMARY_ROLE,
+    build_input,
+    enqueue_summary,
+    load_snapshot,
+    summary_run,
+    verified_result,
 )
 from app.services.transcripts import ANALYSIS_ROLE
 from app.services.turns import (
@@ -102,7 +115,7 @@ async def _timed[T](
     provider: str,
     model_id: str,
     session_id: uuid.UUID,
-    turn_id: uuid.UUID,
+    turn_id: uuid.UUID | None,
 ) -> tuple[T, int]:
     """Await a provider call and record usage telemetry for success or a typed failure."""
     start = time.monotonic()
@@ -712,7 +725,13 @@ class AnalyzeReplyHandler:
                 return
             if turn.current_revision_no != revision_no:
                 await _store_run(
-                    db, turn, revision_no, state="superseded", provider=cfg.provider, model_id=cfg.model_id
+                    db,
+                    turn,
+                    revision_no,
+                    state="superseded",
+                    provider=cfg.provider,
+                    model_id=cfg.model_id,
+                    max_attempts=ctx.settings.job_max_attempts,
                 )
                 return
             nearby = (await build_context(db, session, turn, history_turns=NEARBY_TURNS)).history
@@ -762,6 +781,7 @@ class AnalyzeReplyHandler:
                 result=_assessments(output) if current else None,
                 dictionary_version=dictionary_version,
                 items=output if current else None,
+                max_attempts=ctx.settings.job_max_attempts,
             )
         log.info(
             "analysis stored" if current else "analysis superseded by a newer revision",
@@ -786,6 +806,7 @@ class AnalyzeReplyHandler:
                 provider=cfg.provider,
                 model_id=cfg.model_id,
                 error_code=error_code,
+                max_attempts=ctx.settings.job_max_attempts,
             )
 
 
@@ -815,7 +836,10 @@ async def _store_run(
     error_code: str | None = None,
     dictionary_version: str | None = None,
     items: ReplyAnalysisOutput | None = None,
+    max_attempts: int,
 ) -> None:
+    """Store the run (and its findings). A completed or failed run of an ended session changes
+    the session's summary inputs, so a refresh is queued in the same transaction (M8)."""
     run = AnalysisRun(
         scope="turn",
         session_id=turn.session_id,
@@ -856,6 +880,11 @@ async def _store_run(
                     verification_note=item.verification_note,
                 )
             )
+    if state in ("completed", "failed"):
+        session = await db.get(ConversationSession, turn.session_id)
+        if session is not None and session.status == "ended":
+            await db.flush()  # the snapshot includes this run
+            await enqueue_summary(db, session, max_attempts=max_attempts)
     await db.commit()
 
 
@@ -872,9 +901,158 @@ def _assessments(output: ReplyAnalysisOutput) -> dict[str, object]:
     }
 
 
+class SummarizeSessionHandler:
+    """Conversation summary of an ended session (M8; TDD §6.3).
+
+    Works only on the snapshot named by the job: if the session's inputs have changed since,
+    a job for the new snapshot exists (queued by the change), so this one does nothing. The
+    summary is stored only if the snapshot is still current at commit, under the session lock
+    that transcript edits also take; otherwise it is stored as ``superseded`` without content
+    and the current snapshot is queued. One completed summary per snapshot.
+    """
+
+    async def run(self, ctx: JobContext, job: ClaimedJob) -> None:
+        session_id = uuid.UUID(job.payload["session_id"])
+        cfg = ctx.providers.analysis_config
+        async with ctx.sessionmaker() as db:
+            session = await db.get(ConversationSession, session_id)
+            if session is None or session.status != "ended":
+                return
+            snapshot = await load_snapshot(db, session)
+            if snapshot.hash != job.payload["snapshot_hash"]:
+                return
+            existing = await summary_run(db, session_id, snapshot.hash)
+            if existing is not None and existing.state == "completed":
+                return
+            language = (
+                await db.scalar(
+                    select(Profile.explanation_language).where(Profile.user_id == session.owner_user_id)
+                )
+                or "en"
+            )
+            context, findings = await build_input(db, session, snapshot, explanation_language=language)
+
+        output, _ = await _timed(
+            ctx,
+            ctx.providers.analysis.analyze_session(context),
+            stage="session_analysis",
+            provider=cfg.provider,
+            model_id=cfg.model_id,
+            session_id=session_id,
+            turn_id=None,
+        )
+        result = verified_result(output, snapshot, findings)
+
+        async with ctx.sessionmaker() as db:
+            session = await db.get(ConversationSession, session_id, with_for_update=True)
+            existing = await summary_run(db, session_id, snapshot.hash)
+            if session is None or session.status != "ended" or (existing and existing.state == "completed"):
+                await db.commit()
+                return
+            current = await load_snapshot(db, session)
+            fresh = current.hash == snapshot.hash
+            db.add(
+                AnalysisRun(
+                    scope="session",
+                    session_id=session_id,
+                    model_role=SUMMARY_ROLE,
+                    provider=output.provider,
+                    model_id=output.model_id,
+                    prompt_version=output.prompt_version,
+                    schema_version=output.schema_version,
+                    state="completed" if fresh else "superseded",
+                    result_json=result if fresh else None,
+                    source_snapshot_hash=snapshot.hash,
+                )
+            )
+            if not fresh:
+                await enqueue_summary(
+                    db, session, max_attempts=ctx.settings.job_max_attempts, snapshot=current
+                )
+            await db.commit()
+        log.info("summary stored" if fresh else "summary superseded", extra={"job_id": str(job.id)})
+
+    async def on_permanent_failure(self, ctx: JobContext, job: ClaimedJob, error_code: str) -> None:
+        log.warning("summary failed permanently", extra={"job_id": str(job.id), "error_code": error_code})
+        session_id = uuid.UUID(job.payload["session_id"])
+        snapshot_hash = str(job.payload["snapshot_hash"])
+        cfg = ctx.providers.analysis_config
+        async with ctx.sessionmaker() as db:
+            session = await db.get(ConversationSession, session_id, with_for_update=True)
+            existing = await summary_run(db, session_id, snapshot_hash)
+            if session is None or session.status != "ended" or (existing and existing.state == "completed"):
+                await db.commit()
+                return
+            db.add(
+                AnalysisRun(
+                    scope="session",
+                    session_id=session_id,
+                    model_role=SUMMARY_ROLE,
+                    provider=cfg.provider,
+                    model_id=cfg.model_id,
+                    state="failed",
+                    error_code=error_code,
+                    source_snapshot_hash=snapshot_hash,
+                )
+            )
+            await db.commit()
+
+
+class PurgeSessionHandler:
+    """Deletes a session marked ``deleting`` and its audio objects (M8; ``app.services.deletion``).
+    Every step is repeatable; storage errors and still-running jobs are retried with backoff."""
+
+    async def run(self, ctx: JobContext, job: ClaimedJob) -> None:
+        session_id = uuid.UUID(job.payload["session_id"])
+        async with ctx.sessionmaker() as db:
+            if await deletion.stop_session_jobs(db, session_id):
+                raise deletion.PurgeBusy("a job of the session is still running")
+        async with ctx.sessionmaker() as db:
+            keys = await deletion.detach_content(db, session_id)
+        if keys is None:
+            return
+        for key in keys:
+            try:
+                await ctx.audio_store.delete(key)
+            except AudioObjectNotFound:
+                pass  # an invalid key names no object
+        async with ctx.sessionmaker() as db:
+            await deletion.finish(db, session_id)
+        log.info("session purged", extra={"job_id": str(job.id), "audio_objects": len(keys)})
+
+    async def on_permanent_failure(self, ctx: JobContext, job: ClaimedJob, error_code: str) -> None:
+        # The session stays hidden (``deleting``) with its pending keys listed; see README, Data.
+        log.error("session purge failed", extra={"job_id": str(job.id), "error_code": error_code})
+
+
+async def target_deleted(ctx: JobContext, job: ClaimedJob) -> bool:
+    """True if the job's session is being deleted (or is gone): the job must not call any
+    provider with its content. The purge job itself is exempt."""
+    if job.kind == deletion.KIND_PURGE_SESSION:
+        return False
+    async with ctx.sessionmaker() as db:
+        if "turn_id" in job.payload:
+            status = await db.scalar(
+                select(ConversationSession.status)
+                .join(Turn, Turn.session_id == ConversationSession.id)
+                .where(Turn.id == uuid.UUID(job.payload["turn_id"]))
+            )
+        elif "session_id" in job.payload:
+            status = await db.scalar(
+                select(ConversationSession.status).where(
+                    ConversationSession.id == uuid.UUID(job.payload["session_id"])
+                )
+            )
+        else:
+            return False
+    return status is None or status == "deleting"
+
+
 HANDLERS: dict[str, Handler] = {
     KIND_TRANSCRIBE: TranscribeTurnHandler(),
     KIND_CONVERSATION_REPLY: ConversationReplyHandler(),
     KIND_SYNTHESIZE: SynthesizeReplyHandler(),
     KIND_ANALYZE_REPLY: AnalyzeReplyHandler(),
+    KIND_SUMMARIZE_SESSION: SummarizeSessionHandler(),
+    deletion.KIND_PURGE_SESSION: PurgeSessionHandler(),
 }

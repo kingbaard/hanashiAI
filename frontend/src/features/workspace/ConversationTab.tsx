@@ -1,36 +1,53 @@
 "use client";
 
-import type { Session, Turn, TurnAnalysis } from "@/lib/api/client";
+import { useState } from "react";
+import type { Session, SessionSummary, Turn, TurnAnalysis } from "@/lib/api/client";
 import { CATEGORY_LABELS } from "@/features/analysis/ReplyAnalysis";
 import { REGISTER_LABELS } from "@/lib/labels";
 import { duration, overview, type Finding, type Reply } from "./aggregate";
 import type { Target } from "./AnalysisPanel";
 
+export type SummaryView = {
+  summary: SessionSummary | null;
+  error: boolean;
+  retry: () => Promise<void>;
+};
+
 /**
- * Conversation Analysis (M7; PRD §3.2, FR-041–043). Facts and counts only: every count is the
- * list of verified findings it is made from, each opening its reply with the finding selected.
- * The written conversation summary is generated when the session ends (M8) and is not shown or
- * imitated here.
+ * Conversation Analysis (M7, M8; PRD §3.2, FR-040–043). The written summary appears once the
+ * session has ended, and only for the replies as they are now. Facts and counts are computed
+ * here from the current analyses: every count is the list of verified findings it is made from,
+ * each opening its reply with the finding selected.
  */
 export function ConversationTab({
   session,
   turns,
   replies,
   analyses,
+  summary,
   onOpen,
 }: {
   session: Session;
   turns: Turn[];
   replies: Reply[];
   analyses: Map<string, TurnAnalysis>;
+  summary: SummaryView;
   onOpen: (target: Target) => void;
 }) {
   const o = overview(replies, analyses);
   const last = turns.at(-1)?.created_at;
   const end = session.ended_at ?? last;
+  const done = summary.summary?.state === "completed" ? summary.summary : null;
 
   return (
     <div className="conversation-tab">
+      <SummarySection
+        ended={session.status === "ended"}
+        view={summary}
+        replies={replies}
+        onOpen={onOpen}
+      />
+
       <h3>Session facts</h3>
       <dl className="facts">
         <div>
@@ -49,6 +66,12 @@ export function ConversationTab({
             {o.failed > 0 && ` (${o.failed} could not be analyzed)`}
           </dd>
         </div>
+        {done && done.topics.length > 0 && (
+          <div>
+            <dt>Topics</dt>
+            <dd>{done.topics.join(", ")}</dd>
+          </div>
+        )}
         {end && (
           <div>
             <dt>Duration</dt>
@@ -60,8 +83,7 @@ export function ConversationTab({
         )}
       </dl>
       <p className="muted source-note">
-        Counts include only verified feedback on the current text of each reply. A written summary
-        of the conversation is not available yet.
+        Counts include only verified feedback on the current text of each reply.
       </p>
 
       {o.replies === 0 ? (
@@ -172,5 +194,116 @@ function FindingLinks({
         </li>
       ))}
     </ul>
+  );
+}
+
+function replyList(numbers: number[]): string {
+  if (numbers.length === 1) return `reply ${numbers[0]}`;
+  return `replies ${numbers.slice(0, -1).join(", ")} and ${numbers.at(-1)}`;
+}
+
+/** FR-040, FR-120: the written summary, never one made for replies that have changed since. */
+function SummarySection({
+  ended,
+  view,
+  replies,
+  onOpen,
+}: {
+  ended: boolean;
+  view: SummaryView;
+  replies: Reply[];
+  onOpen: (target: Target) => void;
+}) {
+  const [retrying, setRetrying] = useState(false);
+  const s = view.summary;
+  const number = (turnId: string) => replies.find((r) => r.turn.id === turnId)?.number;
+
+  let body;
+  if (!ended) {
+    body = <p className="muted">A written summary is made when you end the session.</p>;
+  } else if (!s) {
+    body = (
+      <p className="muted" role="status">
+        {view.error ? "The summary could not be loaded." : "Loading the summary…"}
+      </p>
+    );
+  } else if (s.state === "pending" || s.state === "stale" || s.state === "not_ended") {
+    body = (
+      <p className="muted" role="status">
+        {s.state === "stale"
+          ? "Updating the summary for your changed replies…"
+          : "Writing the summary…"}
+      </p>
+    );
+  } else if (s.state === "failed") {
+    body = (
+      <>
+        <p role="alert">The summary could not be made.</p>
+        <button
+          type="button"
+          disabled={retrying}
+          onClick={async () => {
+            setRetrying(true);
+            await view.retry();
+            setRetrying(false);
+          }}
+        >
+          Try again
+        </button>
+      </>
+    );
+  } else {
+    const unanalyzed = s.unanalyzed_turn_ids
+      .map(number)
+      .filter((n): n is number => n !== undefined);
+    body = (
+      <>
+        <p>{s.recap}</p>
+        {s.strengths.length > 0 && (
+          <>
+            <h4>What went well</h4>
+            <ul className="strengths">
+              {s.strengths.map((point, i) => (
+                <li key={i}>
+                  {point.text}{" "}
+                  <span className="cited-replies">
+                    {point.turn_ids.map((turnId) => {
+                      const n = number(turnId);
+                      return n === undefined ? null : (
+                        <button
+                          key={turnId}
+                          type="button"
+                          className="link-button"
+                          onClick={() => onOpen({ turnId })}
+                        >
+                          Reply {n}
+                        </button>
+                      );
+                    })}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {unanalyzed.length > 0 && (
+          <p className="muted">
+            {`The analysis of ${replyList(unanalyzed)} was not ready, so the summary does not comment on ${unanalyzed.length === 1 ? "its" : "their"} accuracy.`}
+          </p>
+        )}
+        <p className="muted source-note">
+          {s.provenance?.is_fixture
+            ? "Test summary from the built-in fixture analyzer, not a language model."
+            : `Written by ${s.provenance?.model_id ?? "the analysis model"} from your replies and their verified feedback. It can be wrong; the counts below come from the feedback itself.`}
+        </p>
+      </>
+    );
+  }
+
+  return (
+    <section className="summary" aria-label="Conversation summary">
+      <h3>Summary</h3>
+      {body}
+    </section>
   );
 }

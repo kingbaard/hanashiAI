@@ -263,6 +263,8 @@ The sequence below is optimized for testability, not strict prerequisites: M4 ca
 - Deleting a session removes it from account access and deletes private audio through tracked cleanup.
 - Exported JSON preserves provenance and annotations for selected revision.
 
+**Status (2026-12-06): implemented on the fake analyzer.** Migration `0009_session_summaries_deletion`; summary job `summarize_session` keyed by a snapshot hash, `GET /sessions/{id}/summary` (+ `/summary/retry`), `GET /sessions/{id}/export`, `DELETE /sessions/{id}` with the `purge_session` job; summary, export link and delete in the workspace (TDD §6.6). All three exit tests are automated (`backend/tests/test_session_summary.py::test_correcting_an_early_reply_refreshes_counts_links_and_summary`, `backend/tests/test_deletion_export.py`), plus frontend tests in `frontend/tests/workspace.test.tsx`. **Not done:** the summary has only been produced by the fixture analyzer; the real-model prompt (`session-summary-prompt-1`) is tested against a mocked HTTP server only, so FR-040's "does not invent topics" is unverified for a real model (M6/M9 quality gate). History is the existing session list (no search or filters). No in-browser check of the new controls beyond jsdom tests.
+
 ## M9 — Release hardening and model selection
 
 **PRD trace:** NFR-01–13; AT-01–23; §12 risks.  

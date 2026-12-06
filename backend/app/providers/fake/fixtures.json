@@ -19,6 +19,9 @@
       "店内でお召し上がりですか。"
     ]
   },
+  "session_topics": {
+    "free_conversation": ["Fixture topic: weekend plans"]
+  },
   "analysis": {
     "昨日、友達に映画を見ました。": {
       "grammar": {

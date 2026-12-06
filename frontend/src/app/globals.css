@@ -151,7 +151,8 @@ h2 {
   gap: 8px;
 }
 
-button {
+button,
+a.button {
   font: inherit;
   padding: 8px 16px;
   border-radius: 6px;
@@ -159,6 +160,12 @@ button {
   background: var(--panel);
   color: var(--fg);
   cursor: pointer;
+}
+
+a.button {
+  display: inline-block;
+  text-decoration: none;
+  line-height: normal;
 }
 
 button.primary {
@@ -1402,4 +1409,29 @@ mark.hl-selected {
 
 .check-flagged {
   color: #b3541e;
+}
+
+/* M8: conversation summary */
+.summary {
+  margin-bottom: 16px;
+}
+
+.summary h4 {
+  margin: 12px 0 4px;
+  font-size: 1rem;
+}
+
+.strengths {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+.strengths li + li {
+  margin-top: 4px;
+}
+
+.cited-replies {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
 }

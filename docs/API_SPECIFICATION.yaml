@@ -6,7 +6,7 @@ info:
     Authoritative external API contract for hanashiAI (see docs/TECHNICAL_DESIGN.md §8).
 
     This file is grown milestone by milestone (ADR 001). It currently contains
-    the M0–M7 surface. `backend/tests/test_openapi_contract.py` fails if the
+    the M0–M8 surface. `backend/tests/test_openapi_contract.py` fails if the
     FastAPI-generated OpenAPI diverges from the `paths` and `components.schemas`
     below (descriptions, summaries and titles are ignored by the comparison).
 
@@ -17,8 +17,8 @@ info:
     Errors other than request validation (422) use `ErrorResponse`:
     `{"error": {"code": "...", "message": "..."}}`.
 
-    Planned P0 surface (PRD §8.5), to be added with its milestone:
-    M8 `/api/v1/sessions/{id}/analysis`, export, `DELETE /api/v1/sessions/{id}`.
+    M8 named the conversation summary `/api/v1/sessions/{id}/summary` (it is one
+    view of the session analysis; per-reply analyses are `/sessions/{id}/analyses`).
 
     Voice turns are uploaded to `/api/v1/sessions/{id}/turns/voice` (multipart) rather than
     content-negotiated on `/turns`, so each request body has one schema (M3 decision).
@@ -159,6 +159,52 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '422': {$ref: '#/components/responses/ValidationFailed'}
         '503': {$ref: '#/components/responses/NotReady'}
+    delete:
+      tags:
+      - sessions
+      summary: Delete Session
+      description: 'Delete a session with its recordings, transcripts, replies and analyses (M8; FR-100).
+
+
+        The session disappears from every endpoint at once (404 afterwards); a background job then
+
+        removes the audio files and the stored data, retrying until it succeeds. Not reversible.'
+      operationId: deleteSession
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Session Id
+      responses:
+        '204':
+          description: Successful Response
+        '403':
+          description: Origin not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/sessions/{session_id}/pause:
     post:
       tags: [sessions]
@@ -332,6 +378,136 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SessionGrammar'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sessions/{session_id}/summary:
+    get:
+      tags:
+      - sessions
+      summary: Get Session Summary
+      description: 'The conversation summary of an ended session, for its current replies and analyses only
+
+        (M8; FR-040–043, FR-120). Poll while ``pending`` or ``stale``.'
+      operationId: getSessionSummary
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Session Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionSummary'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sessions/{session_id}/summary/retry:
+    post:
+      tags:
+      - sessions
+      summary: Retry Session Summary
+      description: Try again after the summary failed. A no-op otherwise.
+      operationId: retrySessionSummary
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Session Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionSummary'
+        '403':
+          description: Origin not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sessions/{session_id}/export:
+    get:
+      tags:
+      - sessions
+      summary: Export Session
+      description: 'Download the session as JSON: turns, every transcript revision, AI replies, every analysis
+
+        run with its provenance, and summaries (M8; FR-102, AT-15). Audio is not included.'
+      operationId: exportSession
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Session Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionExport'
         '404':
           description: Not found
           content:
@@ -1983,3 +2159,653 @@ components:
       - detector
       - patterns
       title: SessionGrammar
+    CategoryCount:
+      properties:
+        category:
+          type: string
+          enum:
+          - grammar
+          - naturalness
+          - register
+          - loanword_usage
+          title: Category
+        corrections:
+          items:
+            $ref: '#/components/schemas/FindingRef'
+          type: array
+          title: Corrections
+        suggestions:
+          items:
+            $ref: '#/components/schemas/FindingRef'
+          type: array
+          title: Suggestions
+        uncertain:
+          items:
+            $ref: '#/components/schemas/FindingRef'
+          type: array
+          title: Uncertain
+      type: object
+      required:
+      - category
+      - corrections
+      - suggestions
+      - uncertain
+      title: CategoryCount
+      description: 'Verified findings of one category, each traceable to its reply (FR-042). Computed by the
+
+        server from accepted findings, not by the summarizer.'
+    ExportAnalysisRun:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        state:
+          type: string
+          enum:
+          - completed
+          - failed
+          - superseded
+          title: State
+          description: 'superseded: the revision was replaced before the analysis finished; no result kept.'
+        current:
+          type: boolean
+          title: Current
+          description: The analysis the app shows for the current revision.
+        provider:
+          type: string
+          title: Provider
+        model_id:
+          type: string
+          title: Model Id
+        prompt_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Prompt Version
+        schema_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Schema Version
+        dictionary_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Dictionary Version
+        is_fixture:
+          type: boolean
+          title: Is Fixture
+          description: 'The fake analyzer: test data, not a language model.'
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        error_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Error Code
+        assessments:
+          anyOf:
+          - $ref: '#/components/schemas/Assessments'
+          - type: 'null'
+        findings:
+          items:
+            $ref: '#/components/schemas/FeedbackItemOut'
+          type: array
+          title: Findings
+          description: AI suggestions that passed verification.
+        withheld:
+          items:
+            $ref: '#/components/schemas/FeedbackItemOut'
+          type: array
+          title: Withheld
+          description: AI output withheld by verification; not mistakes.
+      type: object
+      required:
+      - id
+      - state
+      - current
+      - provider
+      - model_id
+      - prompt_version
+      - schema_version
+      - dictionary_version
+      - is_fixture
+      - created_at
+      - error_code
+      - assessments
+      - findings
+      - withheld
+      title: ExportAnalysisRun
+    ExportAssistantTurn:
+      properties:
+        in_reply_to_turn_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: In Reply To Turn Id
+        text:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Text
+        heard_text:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Heard Text
+          description: What was played before the learner interrupted, if so.
+        interrupted_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Interrupted At
+        provider:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Provider
+        model_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Model Id
+        prompt_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Prompt Version
+        speech:
+          anyOf:
+          - $ref: '#/components/schemas/ExportSpeech'
+          - type: 'null'
+      type: object
+      required:
+      - in_reply_to_turn_id
+      - text
+      - heard_text
+      - interrupted_at
+      - provider
+      - model_id
+      - prompt_version
+      - speech
+      title: ExportAssistantTurn
+    ExportLearnerTurn:
+      properties:
+        input_mode:
+          anyOf:
+          - type: string
+            enum:
+            - text
+            - voice
+          - type: 'null'
+          title: Input Mode
+        raw_asr_text:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Raw Asr Text
+          description: Speech recognizer output, never edited.
+        asr_provider:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Asr Provider
+        asr_model_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Asr Model Id
+        recording:
+          anyOf:
+          - $ref: '#/components/schemas/ExportRecording'
+          - type: 'null'
+        current_revision_no:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Current Revision No
+        revisions:
+          items:
+            $ref: '#/components/schemas/ExportRevision'
+          type: array
+          title: Revisions
+      type: object
+      required:
+      - input_mode
+      - raw_asr_text
+      - asr_provider
+      - asr_model_id
+      - recording
+      - current_revision_no
+      - revisions
+      title: ExportLearnerTurn
+    ExportRecording:
+      properties:
+        mime_type:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Mime Type
+        duration_ms:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Duration Ms
+        included:
+          type: boolean
+          const: false
+          title: Included
+          description: Audio is not part of the JSON export.
+          default: false
+      type: object
+      required:
+      - mime_type
+      - duration_ms
+      title: ExportRecording
+    ExportRevision:
+      properties:
+        revision_no:
+          type: integer
+          title: Revision No
+        text:
+          type: string
+          title: Text
+        actor:
+          type: string
+          enum:
+          - asr
+          - learner
+          title: Actor
+          description: 'asr: the speech recognizer; learner: an edit.'
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        confirmed_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Confirmed At
+        current:
+          type: boolean
+          title: Current
+        analyses:
+          items:
+            $ref: '#/components/schemas/ExportAnalysisRun'
+          type: array
+          title: Analyses
+      type: object
+      required:
+      - revision_no
+      - text
+      - actor
+      - created_at
+      - confirmed_at
+      - current
+      - analyses
+      title: ExportRevision
+    ExportSpeech:
+      properties:
+        provider:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Provider
+        model_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Model Id
+        voice:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Voice
+        voice_label:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Voice Label
+        credit:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Credit
+      type: object
+      required:
+      - provider
+      - model_id
+      - voice
+      - voice_label
+      - credit
+      title: ExportSpeech
+    ExportSummary:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        state:
+          type: string
+          enum:
+          - completed
+          - failed
+          - superseded
+          title: State
+        current:
+          type: boolean
+          title: Current
+          description: Made from the session's current replies and analyses.
+        source_snapshot_hash:
+          type: string
+          title: Source Snapshot Hash
+        provider:
+          type: string
+          title: Provider
+        model_id:
+          type: string
+          title: Model Id
+        prompt_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Prompt Version
+        schema_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Schema Version
+        is_fixture:
+          type: boolean
+          title: Is Fixture
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        error_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Error Code
+        content:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Content
+          description: Recap, topics and cited strengths (AI-written), and server-computed counts.
+      type: object
+      required:
+      - id
+      - state
+      - current
+      - source_snapshot_hash
+      - provider
+      - model_id
+      - prompt_version
+      - schema_version
+      - is_fixture
+      - created_at
+      - error_code
+      - content
+      title: ExportSummary
+    ExportTurn:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        sequence_no:
+          type: integer
+          title: Sequence No
+        speaker:
+          type: string
+          enum:
+          - learner
+          - assistant
+          title: Speaker
+        status:
+          type: string
+          title: Status
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        learner:
+          anyOf:
+          - $ref: '#/components/schemas/ExportLearnerTurn'
+          - type: 'null'
+        assistant:
+          anyOf:
+          - $ref: '#/components/schemas/ExportAssistantTurn'
+          - type: 'null'
+      type: object
+      required:
+      - id
+      - sequence_no
+      - speaker
+      - status
+      - created_at
+      - learner
+      - assistant
+      title: ExportTurn
+    FindingRef:
+      properties:
+        turn_id:
+          type: string
+          format: uuid
+          title: Turn Id
+        revision_no:
+          type: integer
+          title: Revision No
+        item_id:
+          type: string
+          format: uuid
+          title: Item Id
+      type: object
+      required:
+      - turn_id
+      - revision_no
+      - item_id
+      title: FindingRef
+      description: One verified finding of a reply's current analysis (``item_id`` is ``FeedbackItemOut.id``).
+    SessionExport:
+      properties:
+        format:
+          type: string
+          const: hanashi.session-export
+          title: Format
+          default: hanashi.session-export
+        format_version:
+          type: integer
+          const: 1
+          title: Format Version
+          default: 1
+        exported_at:
+          type: string
+          format: date-time
+          title: Exported At
+        session:
+          $ref: '#/components/schemas/Session'
+        scenario_title:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Scenario Title
+        turns:
+          items:
+            $ref: '#/components/schemas/ExportTurn'
+          type: array
+          title: Turns
+        summaries:
+          items:
+            $ref: '#/components/schemas/ExportSummary'
+          type: array
+          title: Summaries
+        dictionary:
+          $ref: '#/components/schemas/DictionaryProvenance'
+          description: Dictionary release in use at export time.
+        notes:
+          items:
+            type: string
+          type: array
+          title: Notes
+      type: object
+      required:
+      - exported_at
+      - session
+      - scenario_title
+      - turns
+      - summaries
+      - dictionary
+      - notes
+      title: SessionExport
+    SessionSummary:
+      properties:
+        session_id:
+          type: string
+          format: uuid
+          title: Session Id
+        state:
+          type: string
+          enum:
+          - not_ended
+          - pending
+          - stale
+          - completed
+          - failed
+          title: State
+        recap:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Recap
+        topics:
+          items:
+            type: string
+          type: array
+          title: Topics
+        strengths:
+          items:
+            $ref: '#/components/schemas/SummaryStrength'
+          type: array
+          title: Strengths
+        counts:
+          items:
+            $ref: '#/components/schemas/CategoryCount'
+          type: array
+          title: Counts
+        practice:
+          items:
+            type: string
+            enum:
+            - grammar
+            - naturalness
+            - register
+            - loanword_usage
+          type: array
+          maxItems: 3
+          title: Practice
+          description: At most three categories, ranked by verified corrections then suggestions.
+        replies:
+          type: integer
+          title: Replies
+          description: Learner replies the summary covers.
+        unanalyzed_turn_ids:
+          items:
+            type: string
+            format: uuid
+          type: array
+          title: Unanalyzed Turn Ids
+        provenance:
+          anyOf:
+          - $ref: '#/components/schemas/SummaryProvenance'
+          - type: 'null'
+        error_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Error Code
+      type: object
+      required:
+      - session_id
+      - state
+      - recap
+      - topics
+      - strengths
+      - counts
+      - practice
+      - replies
+      - unanalyzed_turn_ids
+      - provenance
+      - error_code
+      title: SessionSummary
+      description: 'The conversation summary for the session''s **current** replies and analyses.
+
+
+        ``state``: ``not_ended`` (summaries are made after the session ends, FR-120); ``pending``
+
+        (being made); ``stale`` (an earlier summary exists but a reply or its analysis has changed
+
+        since; it is not returned, and a new one is on its way); ``completed``; ``failed``. Content is
+
+        returned only when ``completed``. ``unanalyzed_turn_ids`` are replies whose analysis was not
+
+        ready when the summary was made: the summary says nothing about their accuracy.'
+    SummaryProvenance:
+      properties:
+        provider:
+          type: string
+          title: Provider
+        model_id:
+          type: string
+          title: Model Id
+        prompt_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Prompt Version
+        schema_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Schema Version
+        is_fixture:
+          type: boolean
+          title: Is Fixture
+        generated_at:
+          type: string
+          format: date-time
+          title: Generated At
+      type: object
+      required:
+      - provider
+      - model_id
+      - prompt_version
+      - schema_version
+      - is_fixture
+      - generated_at
+      title: SummaryProvenance
+    SummaryStrength:
+      properties:
+        text:
+          type: string
+          title: Text
+        turn_ids:
+          items:
+            type: string
+            format: uuid
+          type: array
+          title: Turn Ids
+          description: Learner replies the summarizer cited (checked).
+      type: object
+      required:
+      - text
+      - turn_ids
+      title: SummaryStrength

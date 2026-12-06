@@ -162,7 +162,9 @@ async def test_queries_are_owner_scoped(api: httpx.AsyncClient, migrated_db_url:
 async def test_deleting_sessions_are_hidden(api: httpx.AsyncClient, migrated_db_url: str) -> None:
     sid = (await _create(api))["id"]
     with psycopg.connect(migrated_db_url.replace("postgresql+psycopg://", "postgresql://", 1)) as conn:
-        conn.execute("UPDATE sessions SET status = 'deleting' WHERE id = %s", (sid,))
+        conn.execute(
+            "UPDATE sessions SET status = 'deleting', deletion_requested_at = now() WHERE id = %s", (sid,)
+        )
     assert (await api.get(f"/api/v1/sessions/{sid}")).status_code == 404
     assert (await api.get("/api/v1/sessions")).json()["items"] == []
 

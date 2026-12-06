@@ -365,7 +365,7 @@ async def test_audio_is_owner_scoped_and_unknown_turns_404(api: httpx.AsyncClien
     assert (await api.get(f"/api/v1/turns/{tid}/audio")).status_code == 200
     # A session being deleted (M8) is unreadable, including its audio.
     async with job_ctx.sessionmaker() as db:
-        await db.execute(text("UPDATE sessions SET status = 'deleting'"))
+        await db.execute(text("UPDATE sessions SET status = 'deleting', deletion_requested_at = now()"))
         await db.commit()
     assert (await api.get(f"/api/v1/turns/{tid}/audio")).status_code == 404
 

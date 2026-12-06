@@ -139,7 +139,14 @@ export interface paths {
     get: operations["getSession"];
     put?: never;
     post?: never;
-    delete?: never;
+    /**
+     * Delete Session
+     * @description Delete a session with its recordings, transcripts, replies and analyses (M8; FR-100).
+     *
+     *     The session disappears from every endpoint at once (404 afterwards); a background job then
+     *     removes the audio files and the stored data, retrying until it succeeds. Not reversible.
+     */
+    delete: operations["deleteSession"];
     options?: never;
     head?: never;
     patch?: never;
@@ -261,6 +268,68 @@ export interface paths {
      *     to its spans (M7; FR-060). Use is not a correctness judgement; see the reply analyses.
      */
     get: operations["getSessionGrammar"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/sessions/{session_id}/summary": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Session Summary
+     * @description The conversation summary of an ended session, for its current replies and analyses only
+     *     (M8; FR-040–043, FR-120). Poll while ``pending`` or ``stale``.
+     */
+    get: operations["getSessionSummary"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/sessions/{session_id}/summary/retry": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Retry Session Summary
+     * @description Try again after the summary failed. A no-op otherwise.
+     */
+    post: operations["retrySessionSummary"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/sessions/{session_id}/export": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Export Session
+     * @description Download the session as JSON: turns, every transcript revision, AI replies, every analysis
+     *     run with its provenance, and summaries (M8; FR-102, AT-15). Audio is not included.
+     */
+    get: operations["exportSession"];
     put?: never;
     post?: never;
     delete?: never;
@@ -1181,6 +1250,357 @@ export interface components {
        */
       patterns: components["schemas"]["GrammarPatternUse"][];
     };
+    /**
+     * CategoryCount
+     * @description Verified findings of one category, each traceable to its reply (FR-042). Computed by the
+     *     server from accepted findings, not by the summarizer.
+     */
+    CategoryCount: {
+      /**
+       * Category
+       * @enum {string}
+       */
+      category: "grammar" | "naturalness" | "register" | "loanword_usage";
+      /** Corrections */
+      corrections: components["schemas"]["FindingRef"][];
+      /** Suggestions */
+      suggestions: components["schemas"]["FindingRef"][];
+      /** Uncertain */
+      uncertain: components["schemas"]["FindingRef"][];
+    };
+    /** ExportAnalysisRun */
+    ExportAnalysisRun: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * State
+       * @description superseded: the revision was replaced before the analysis finished; no result kept.
+       * @enum {string}
+       */
+      state: "completed" | "failed" | "superseded";
+      /**
+       * Current
+       * @description The analysis the app shows for the current revision.
+       */
+      current: boolean;
+      /** Provider */
+      provider: string;
+      /** Model Id */
+      model_id: string;
+      /** Prompt Version */
+      prompt_version: string | null;
+      /** Schema Version */
+      schema_version: string | null;
+      /** Dictionary Version */
+      dictionary_version: string | null;
+      /**
+       * Is Fixture
+       * @description The fake analyzer: test data, not a language model.
+       */
+      is_fixture: boolean;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Error Code */
+      error_code: string | null;
+      assessments: components["schemas"]["Assessments"] | null;
+      /**
+       * Findings
+       * @description AI suggestions that passed verification.
+       */
+      findings: components["schemas"]["FeedbackItemOut"][];
+      /**
+       * Withheld
+       * @description AI output withheld by verification; not mistakes.
+       */
+      withheld: components["schemas"]["FeedbackItemOut"][];
+    };
+    /** ExportAssistantTurn */
+    ExportAssistantTurn: {
+      /** In Reply To Turn Id */
+      in_reply_to_turn_id: string | null;
+      /** Text */
+      text: string | null;
+      /**
+       * Heard Text
+       * @description What was played before the learner interrupted, if so.
+       */
+      heard_text: string | null;
+      /** Interrupted At */
+      interrupted_at: string | null;
+      /** Provider */
+      provider: string | null;
+      /** Model Id */
+      model_id: string | null;
+      /** Prompt Version */
+      prompt_version: string | null;
+      speech: components["schemas"]["ExportSpeech"] | null;
+    };
+    /** ExportLearnerTurn */
+    ExportLearnerTurn: {
+      /** Input Mode */
+      input_mode: ("text" | "voice") | null;
+      /**
+       * Raw Asr Text
+       * @description Speech recognizer output, never edited.
+       */
+      raw_asr_text: string | null;
+      /** Asr Provider */
+      asr_provider: string | null;
+      /** Asr Model Id */
+      asr_model_id: string | null;
+      recording: components["schemas"]["ExportRecording"] | null;
+      /** Current Revision No */
+      current_revision_no: number | null;
+      /** Revisions */
+      revisions: components["schemas"]["ExportRevision"][];
+    };
+    /** ExportRecording */
+    ExportRecording: {
+      /** Mime Type */
+      mime_type: string | null;
+      /** Duration Ms */
+      duration_ms: number | null;
+      /**
+       * Included
+       * @description Audio is not part of the JSON export.
+       * @default false
+       * @constant
+       */
+      included: false;
+    };
+    /** ExportRevision */
+    ExportRevision: {
+      /** Revision No */
+      revision_no: number;
+      /** Text */
+      text: string;
+      /**
+       * Actor
+       * @description asr: the speech recognizer; learner: an edit.
+       * @enum {string}
+       */
+      actor: "asr" | "learner";
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Confirmed At */
+      confirmed_at: string | null;
+      /** Current */
+      current: boolean;
+      /** Analyses */
+      analyses: components["schemas"]["ExportAnalysisRun"][];
+    };
+    /** ExportSpeech */
+    ExportSpeech: {
+      /** Provider */
+      provider: string | null;
+      /** Model Id */
+      model_id: string | null;
+      /** Voice */
+      voice: string | null;
+      /** Voice Label */
+      voice_label: string | null;
+      /** Credit */
+      credit: string | null;
+    };
+    /** ExportSummary */
+    ExportSummary: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * State
+       * @enum {string}
+       */
+      state: "completed" | "failed" | "superseded";
+      /**
+       * Current
+       * @description Made from the session's current replies and analyses.
+       */
+      current: boolean;
+      /** Source Snapshot Hash */
+      source_snapshot_hash: string;
+      /** Provider */
+      provider: string;
+      /** Model Id */
+      model_id: string;
+      /** Prompt Version */
+      prompt_version: string | null;
+      /** Schema Version */
+      schema_version: string | null;
+      /** Is Fixture */
+      is_fixture: boolean;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Error Code */
+      error_code: string | null;
+      /**
+       * Content
+       * @description Recap, topics and cited strengths (AI-written), and server-computed counts.
+       */
+      content: {
+        [key: string]: unknown;
+      } | null;
+    };
+    /** ExportTurn */
+    ExportTurn: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Sequence No */
+      sequence_no: number;
+      /**
+       * Speaker
+       * @enum {string}
+       */
+      speaker: "learner" | "assistant";
+      /** Status */
+      status: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      learner: components["schemas"]["ExportLearnerTurn"] | null;
+      assistant: components["schemas"]["ExportAssistantTurn"] | null;
+    };
+    /**
+     * FindingRef
+     * @description One verified finding of a reply's current analysis (``item_id`` is ``FeedbackItemOut.id``).
+     */
+    FindingRef: {
+      /**
+       * Turn Id
+       * Format: uuid
+       */
+      turn_id: string;
+      /** Revision No */
+      revision_no: number;
+      /**
+       * Item Id
+       * Format: uuid
+       */
+      item_id: string;
+    };
+    /** SessionExport */
+    SessionExport: {
+      /**
+       * Format
+       * @default hanashi.session-export
+       * @constant
+       */
+      format: "hanashi.session-export";
+      /**
+       * Format Version
+       * @default 1
+       * @constant
+       */
+      format_version: 1;
+      /**
+       * Exported At
+       * Format: date-time
+       */
+      exported_at: string;
+      session: components["schemas"]["Session"];
+      /** Scenario Title */
+      scenario_title: string | null;
+      /** Turns */
+      turns: components["schemas"]["ExportTurn"][];
+      /** Summaries */
+      summaries: components["schemas"]["ExportSummary"][];
+      /** @description Dictionary release in use at export time. */
+      dictionary: components["schemas"]["DictionaryProvenance"];
+      /** Notes */
+      notes: string[];
+    };
+    /**
+     * SessionSummary
+     * @description The conversation summary for the session's **current** replies and analyses.
+     *
+     *     ``state``: ``not_ended`` (summaries are made after the session ends, FR-120); ``pending``
+     *     (being made); ``stale`` (an earlier summary exists but a reply or its analysis has changed
+     *     since; it is not returned, and a new one is on its way); ``completed``; ``failed``. Content is
+     *     returned only when ``completed``. ``unanalyzed_turn_ids`` are replies whose analysis was not
+     *     ready when the summary was made: the summary says nothing about their accuracy.
+     */
+    SessionSummary: {
+      /**
+       * Session Id
+       * Format: uuid
+       */
+      session_id: string;
+      /**
+       * State
+       * @enum {string}
+       */
+      state: "not_ended" | "pending" | "stale" | "completed" | "failed";
+      /** Recap */
+      recap: string | null;
+      /** Topics */
+      topics: string[];
+      /** Strengths */
+      strengths: components["schemas"]["SummaryStrength"][];
+      /** Counts */
+      counts: components["schemas"]["CategoryCount"][];
+      /**
+       * Practice
+       * @description At most three categories, ranked by verified corrections then suggestions.
+       */
+      practice: ("grammar" | "naturalness" | "register" | "loanword_usage")[];
+      /**
+       * Replies
+       * @description Learner replies the summary covers.
+       */
+      replies: number;
+      /** Unanalyzed Turn Ids */
+      unanalyzed_turn_ids: string[];
+      provenance: components["schemas"]["SummaryProvenance"] | null;
+      /** Error Code */
+      error_code: string | null;
+    };
+    /** SummaryProvenance */
+    SummaryProvenance: {
+      /** Provider */
+      provider: string;
+      /** Model Id */
+      model_id: string;
+      /** Prompt Version */
+      prompt_version: string | null;
+      /** Schema Version */
+      schema_version: string | null;
+      /** Is Fixture */
+      is_fixture: boolean;
+      /**
+       * Generated At
+       * Format: date-time
+       */
+      generated_at: string;
+    };
+    /** SummaryStrength */
+    SummaryStrength: {
+      /** Text */
+      text: string;
+      /**
+       * Turn Ids
+       * @description Learner replies the summarizer cited (checked).
+       */
+      turn_ids: string[];
+    };
   };
   responses: {
     /** @description Origin not allowed */
@@ -1432,6 +1852,62 @@ export interface operations {
       503: components["responses"]["NotReady"];
     };
   };
+  deleteSession: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Origin not allowed */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Not ready */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
   pauseSession: {
     parameters: {
       query?: never;
@@ -1629,6 +2105,162 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["SessionGrammar"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Not ready */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  getSessionSummary: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SessionSummary"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Not ready */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  retrySessionSummary: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SessionSummary"];
+        };
+      };
+      /** @description Origin not allowed */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Not ready */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  exportSession: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SessionExport"];
         };
       };
       /** @description Not found */

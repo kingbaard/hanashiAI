@@ -3,14 +3,16 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Request, status
+from fastapi import APIRouter, Query, Request, Response, status
 
 from app.api.deps import CurrentUser, DbSession
 from app.api.errors import error_responses
 from app.providers.protocols import DictionaryProvider
+from app.schemas.export import SessionExport
 from app.schemas.insights import SessionAnalyses, SessionGrammar, SessionVocabulary
 from app.schemas.sessions import Session, SessionCreate, SessionList
-from app.services import session_insights, sessions
+from app.schemas.summary import SessionSummary
+from app.services import deletion, export, session_insights, session_summary, sessions
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
@@ -42,9 +44,26 @@ async def get_session(session_id: uuid.UUID, db: DbSession, user: CurrentUser) -
     return await sessions.get_session(db, user, session_id)
 
 
+@router.delete(
+    "/{session_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    operation_id="deleteSession",
+    responses=error_responses(403, 404, 503),
+)
+async def delete_session(session_id: uuid.UUID, db: DbSession, user: CurrentUser) -> Response:
+    """Delete a session with its recordings, transcripts, replies and analyses (M8; FR-100).
+
+    The session disappears from every endpoint at once (404 afterwards); a background job then
+    removes the audio files and the stored data, retrying until it succeeds. Not reversible."""
+    await deletion.delete_session(db, user, session_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 def _lifecycle(action: sessions.Action, summary: str) -> None:
-    async def handler(session_id: uuid.UUID, db: DbSession, user: CurrentUser) -> Session:
-        return await sessions.transition(db, user, session_id, action)
+    async def handler(request: Request, session_id: uuid.UUID, db: DbSession, user: CurrentUser) -> Session:
+        settings = request.app.state.settings
+        return await sessions.transition(db, user, session_id, action, max_attempts=settings.job_max_attempts)
 
     handler.__doc__ = summary
     router.add_api_route(
@@ -101,3 +120,49 @@ async def get_session_grammar(session_id: uuid.UUID, db: DbSession, user: Curren
     """Grammar constructions found in the learner's replies by fixed tokenizer rules, each linked
     to its spans (M7; FR-060). Use is not a correctness judgement; see the reply analyses."""
     return await session_insights.session_grammar(db, user, session_id)
+
+
+@router.get(
+    "/{session_id}/summary",
+    response_model=SessionSummary,
+    operation_id="getSessionSummary",
+    responses=error_responses(404, 503),
+)
+async def get_session_summary(session_id: uuid.UUID, db: DbSession, user: CurrentUser) -> SessionSummary:
+    """The conversation summary of an ended session, for its current replies and analyses only
+    (M8; FR-040–043, FR-120). Poll while ``pending`` or ``stale``."""
+    return await session_summary.get_summary(db, user, session_id)
+
+
+@router.post(
+    "/{session_id}/summary/retry",
+    response_model=SessionSummary,
+    operation_id="retrySessionSummary",
+    responses=error_responses(403, 404, 503),
+)
+async def retry_session_summary(
+    request: Request, session_id: uuid.UUID, db: DbSession, user: CurrentUser
+) -> SessionSummary:
+    """Try again after the summary failed. A no-op otherwise."""
+    settings = request.app.state.settings
+    return await session_summary.retry_summary(db, user, session_id, max_attempts=settings.job_max_attempts)
+
+
+@router.get(
+    "/{session_id}/export",
+    response_model=SessionExport,
+    operation_id="exportSession",
+    responses=error_responses(404, 503),
+)
+async def export_session(
+    request: Request, response: Response, session_id: uuid.UUID, db: DbSession, user: CurrentUser
+) -> SessionExport:
+    """Download the session as JSON: turns, every transcript revision, AI replies, every analysis
+    run with its provenance, and summaries (M8; FR-102, AT-15). Audio is not included."""
+    dictionary: DictionaryProvider = request.app.state.providers.dictionary
+    data = await export.export_session(db, user, session_id, dictionary)
+    stamp = data.session.created_at.strftime("%Y%m%d-%H%M")
+    response.headers["Content-Disposition"] = (
+        f'attachment; filename="hanashi-session-{stamp}-{str(data.session.id)[:8]}.json"'
+    )
+    return data

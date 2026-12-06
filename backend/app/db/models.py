@@ -101,6 +101,9 @@ class ConversationSession(_Timestamps, Base):
         CheckConstraint(
             "(status = 'ended') = (ended_at IS NOT NULL) OR status = 'deleting'", name="ended_at"
         ),
+        CheckConstraint(
+            "(status = 'deleting') = (deletion_requested_at IS NOT NULL)", name="deletion_requested_at"
+        ),
         Index("ix_sessions_owner_created", "owner_user_id", text("created_at DESC")),
     )
 
@@ -117,6 +120,13 @@ class ConversationSession(_Timestamps, Base):
     status: Mapped[str] = mapped_column(String(16), server_default="active", nullable=False)
     analysis_generation: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # M8 deletion: set when the learner deletes the session (status ``deleting``, hidden from
+    # every read). ``purge_audio_keys`` is the outbox of audio objects still to remove after the
+    # session's turns are gone; the row itself is deleted once it is empty (TDD §4.1, §9).
+    deletion_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    purge_audio_keys: Mapped[list[str]] = mapped_column(
+        JSONB, server_default=text("'[]'::jsonb"), nullable=False
+    )
 
 
 TURN_STATUSES = ("queued", "processing", "completed", "failed")
@@ -290,6 +300,7 @@ class AnalysisRun(Base):
             "(scope = 'turn') = (turn_id IS NOT NULL AND revision_no IS NOT NULL)", name="turn_target"
         ),
         CheckConstraint("(state = 'completed') = (result_json IS NOT NULL)", name="result"),
+        CheckConstraint("(scope = 'session') = (source_snapshot_hash IS NOT NULL)", name="snapshot"),
         Index(
             "uq_analysis_runs_turn_revision_role",
             "turn_id",
@@ -299,6 +310,13 @@ class AnalysisRun(Base):
             postgresql_where=text("scope = 'turn'"),
         ),
         Index("ix_analysis_runs_session", "session_id", "created_at"),
+        Index(
+            "ix_analysis_runs_session_snapshot",
+            "session_id",
+            "model_role",
+            "source_snapshot_hash",
+            postgresql_where=text("scope = 'session'"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -323,6 +341,9 @@ class AnalysisRun(Base):
     error_code: Mapped[str | None] = mapped_column(String(64))
     # Dictionary release the lexical candidates (and any references) came from (M6).
     dictionary_version: Mapped[str | None] = mapped_column(String(64))
+    # Session summaries (M8, TDD §6.3): hash of the inputs the summary was made from. A summary
+    # is shown only while the session's current inputs hash to the same value.
+    source_snapshot_hash: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

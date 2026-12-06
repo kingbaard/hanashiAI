@@ -13,7 +13,7 @@ import {
 import { summarize } from "@/features/analysis/ReplyAnalysis";
 import { AnalysisPanel, type PanelState, type Target } from "@/features/workspace/AnalysisPanel";
 import { isCurrent, learnerReplies } from "@/features/workspace/aggregate";
-import { useSessionAnalyses } from "@/features/workspace/useSessionInsights";
+import { useSessionAnalyses, useSessionSummary } from "@/features/workspace/useSessionInsights";
 import { useScenarios } from "./useScenarios";
 
 type Action = "pause" | "resume" | "end";
@@ -51,6 +51,12 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
     (chosen === null ? replies.at(-1) : undefined) ??
     null;
   const analyses = useSessionAnalyses(sessionId, replies);
+  const summary = useSessionSummary(sessionId, session?.status === "ended", replies);
+  const [deleted, setDeleted] = useState(false);
+  const deletedRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (deleted) deletedRef.current?.focus();
+  }, [deleted]);
 
   const selectReply = useCallback((turnId: string) => {
     setChosen(turnId);
@@ -123,6 +129,38 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
     }
   }
 
+  /** FR-100: deletion removes the session everywhere at once; it cannot be undone. */
+  async function remove() {
+    if (
+      !window.confirm(
+        "Delete this session? Its recordings, transcripts, replies and feedback will be removed. This cannot be undone.",
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    setActionError(null);
+    const { error, response } = await api.DELETE("/api/v1/sessions/{session_id}", {
+      params: { path: { session_id: sessionId } },
+    });
+    setBusy(false);
+    if (response.ok) setDeleted(true);
+    else setActionError(errorMessage(error, "Could not delete the session."));
+  }
+
+  if (deleted) {
+    return (
+      <main id="main" className="workspace">
+        <h1 ref={deletedRef} tabIndex={-1}>
+          Session deleted
+        </h1>
+        <p>
+          The session is gone from your history. Its recordings and stored data are being removed.
+        </p>
+        <Link href="/">Back to sessions</Link>
+      </main>
+    );
+  }
   if (loadError) {
     return (
       <main id="main" className="workspace">
@@ -194,6 +232,17 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
               End session
             </button>
           )}
+          <a
+            className="button"
+            href={`/api/v1/sessions/${sessionId}/export`}
+            download
+            title="Turns, every transcript version, AI replies and feedback with their sources (no audio)"
+          >
+            Export JSON
+          </a>
+          <button type="button" className="danger" onClick={remove} disabled={busy}>
+            Delete session
+          </button>
         </div>
       </div>
       {actionError && <p role="alert">{actionError}</p>}
@@ -209,6 +258,7 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
           replies={replies}
           selected={selected}
           analyses={analyses}
+          summary={summary}
           state={panel}
           furigana={furigana}
           onSelectReply={selectReply}

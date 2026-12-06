@@ -3,7 +3,7 @@
 import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import type { Session, Transcript, Turn, TurnAnalysis } from "@/lib/api/client";
 import type { Reply } from "./aggregate";
-import { ConversationTab } from "./ConversationTab";
+import { ConversationTab, type SummaryView } from "./ConversationTab";
 import { GrammarTab } from "./GrammarTab";
 import { ReplyTab } from "./ReplyTab";
 import { VocabularyTab } from "./VocabularyTab";
@@ -44,6 +44,7 @@ export function AnalysisPanel({
   replies,
   selected,
   analyses,
+  summary,
   state,
   furigana,
   onSelectReply,
@@ -56,6 +57,7 @@ export function AnalysisPanel({
   replies: Reply[];
   selected: Reply | null;
   analyses: Map<string, TurnAnalysis>;
+  summary: SummaryView;
   state: PanelState;
   furigana: boolean;
   onSelectReply: (turnId: string) => void;
@@ -93,6 +95,7 @@ export function AnalysisPanel({
         turns={turns}
         replies={replies}
         analyses={analyses}
+        summary={summary}
         onOpen={onOpen}
       />
     );

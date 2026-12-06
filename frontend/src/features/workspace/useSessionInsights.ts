@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import {
   api,
   type SessionGrammar,
+  type SessionSummary,
   type SessionVocabulary,
   type TurnAnalysis,
 } from "@/lib/api/client";
@@ -99,4 +100,56 @@ export function useSessionView<V extends keyof ViewData>(
     loading: loaded?.key !== key,
     error: loaded?.key === key && loaded.error,
   };
+}
+
+/**
+ * The conversation summary of an ended session (M8), polled while it is being made or updated.
+ * Reloaded when a reply changes (``replies`` key). Never fetched before the session ends.
+ */
+export function useSessionSummary(
+  sessionId: string,
+  ended: boolean,
+  replies: Reply[],
+  pollMs = POLL_MS,
+): { summary: SessionSummary | null; error: boolean; retry: () => Promise<void> } {
+  const key = repliesKey(replies);
+  const [loaded, setLoaded] = useState<Loaded<SessionSummary> | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!ended) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let polls = 0;
+    async function load() {
+      const { data } = await api
+        .GET("/api/v1/sessions/{session_id}/summary", {
+          params: { path: { session_id: sessionId } },
+        })
+        .catch(() => ({ data: undefined }));
+      if (cancelled) return;
+      polls += 1;
+      setLoaded({ key, data: data ?? null, error: !data });
+      const waiting = !data || data.state === "pending" || data.state === "stale";
+      if (waiting && polls < MAX_POLLS) timer = setTimeout(() => void load(), pollMs);
+    }
+    void load();
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [sessionId, ended, key, pollMs, attempt]);
+
+  async function retry() {
+    await api
+      .POST("/api/v1/sessions/{session_id}/summary/retry", {
+        params: { path: { session_id: sessionId } },
+      })
+      .catch(() => undefined);
+    setAttempt((n) => n + 1);
+  }
+
+  // A summary loaded for other reply text is never shown (it may describe replaced text).
+  const current = ended && loaded?.key === key ? loaded : null;
+  return { summary: current?.data ?? null, error: current?.error ?? false, retry };
 }

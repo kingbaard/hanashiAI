@@ -5,9 +5,10 @@ from __future__ import annotations
 import logging
 
 from app.jobs import queue
-from app.jobs.handlers import HANDLERS, JobContext, record_queue_wait
+from app.jobs.handlers import HANDLERS, JobContext, record_queue_wait, target_deleted
 from app.jobs.queue import Lane
 from app.providers.errors import ProviderError
+from app.services.deletion import PurgeBusy
 
 log = logging.getLogger("hanashi.jobs")
 
@@ -40,9 +41,14 @@ async def process_one(ctx: JobContext, *, lane: Lane, owner: str) -> bool:
         return True
 
     try:
-        await handler.run(ctx, job)
+        if await target_deleted(ctx, job):
+            log.info("job skipped: session deleted", extra=extra)
+        else:
+            await handler.run(ctx, job)
     except ProviderError as exc:
         code, retryable, detail = exc.code.value, exc.retryable, str(exc)
+    except PurgeBusy as exc:
+        code, retryable, detail = "busy", True, str(exc)
     except Exception as exc:
         log.exception("job raised", extra=extra)
         code, retryable, detail = "internal_error", True, type(exc).__name__

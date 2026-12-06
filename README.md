@@ -2,7 +2,7 @@
 
 hanashiAI is a **desktop-browser-first** Japanese conversation practice application. Spoken turns use a hosted Japanese ASR → fast conversation LLM → hosted TTS pipeline. Reply and conversation analysis use a separate, stronger hosted LLM asynchronously. Learners can correct ASR transcriptions and inspect version-matched feedback, including whether English-derived expressions actually fit conversational Japanese. Vocabulary lookups use a local, licensed JMdict dictionary adapter.
 
-## Status: milestones M0–M5 and M7 implemented; M6 pipeline done (quality gate open); M3.5 (live conversation) in progress
+## Status: milestones M0–M5, M7 and M8 implemented; M6 pipeline done (quality gate open); M3.5 (live conversation) in progress
 
 What exists:
 - **M0:** Compose stack (Caddy, Next.js, FastAPI, worker, PostgreSQL), validated settings, Alembic migrations, health endpoints, provider interfaces with **deterministic fake (mock) adapters only**, OpenAPI contract-drift test, browser-bundle secret scan, CI.
@@ -16,8 +16,9 @@ What exists:
 No authentication by design: the MVP demo runs as a single built-in demo user and is meant for localhost or a private network ([ADR 002](docs/adr/002-defer-authentication-for-mvp-demo.md)).
 
 - **M7:** the session page is a two-column workspace: the conversation on the left, an analysis panel on the right with a reply selector and four tabs: Conversation Analysis (verified counts by category, up to three practice areas, each linked to its reply), Reply Analysis (recording, editable transcript with furigana, numbered feedback markers linked to the findings), Vocabulary and Grammar (whole session or one reply; every entry links to where it was used). Grammar patterns are found by fixed tokenizer rules, not a model.
+- **M8:** ending a session queues a written conversation summary (recap, topics, strengths citing replies) in the background; it is shown only while it matches the replies and their analyses as they are now, and is rebuilt after a correction. Counts and practice areas come from verified findings, not from the model. Sessions can be reopened from the list, exported as JSON (every transcript version, AI replies and every analysis with its model and dictionary provenance; no audio) and deleted (see [Data deletion and backups](#data-deletion-and-backups)).
 
-What does **not** exist yet: a measured real analysis model (M6's pipeline, prompt and adapter exist, but only the fake fixture analyzer has been run; no quality figures) and session summaries, history, export and deletion (M8). Apart from the dated, single-machine measurements in ADR 004, latency, cost and correction-quality figures in the docs are targets, not measurements.
+What does **not** exist yet: a measured real analysis model (M6's pipeline and M8's summary prompt and adapter exist, but only the fake fixture analyzer has been run; no quality figures). Apart from the dated, single-machine measurements in ADR 004, latency, cost and correction-quality figures in the docs are targets, not measurements.
 
 ## Quick start
 
@@ -58,6 +59,10 @@ compose.yaml, compose.dev.yaml, Caddyfile, .env.example, Makefile, .github/workf
 | Analysis | Separate hosted stronger LLM; durable asynchronous jobs and transcript revision checks |
 | Dictionary | JMdict English in a local SQLite built by our importer (ADR 006), with SudachiPy tokenization |
 | Out of scope for MVP | Pronunciation/mora/pitch scoring, smartphone-native UI, WebRTC; a GPU inside the deployed stack |
+
+## Data deletion and backups
+
+Deleting a session (FR-100) hides it from every endpoint immediately. A `purge_session` job then deletes its turns, transcript revisions, analyses, summaries and telemetry, and every audio file (recordings, whole replies and streamed reply sentences), retrying with backoff if storage fails; the session row is removed last. A purge that keeps failing leaves the session hidden in state `deleting` with the audio keys still to remove in `sessions.purge_audio_keys`; to see these: `SELECT id, deletion_requested_at, purge_audio_keys FROM sessions WHERE status = 'deleting'`, and to retry: set the `purge_session:<id>` job back to `queued`. The demo stack makes **no backups**; if you add database or volume backups, deleted sessions remain in them until those backups expire, so publish that retention period. Exports are files you download; they are not tracked or deleted by the app.
 
 ## Important product caveats
 
