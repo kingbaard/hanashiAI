@@ -20,7 +20,7 @@ No authentication by design: the MVP demo runs as a single built-in demo user an
 
 - **Speaking styles (ADR 007):** the New session form offers standard Japanese, Kansai-ben, business and close friend. Each non-standard style is spoken by a LoRA adapter named in `CONVERSATION_STYLE_MODELS`; styles without one are shown disabled. The analyzer is told the style, so dialect forms that fit it are not errors. No adapters have been trained yet.
 
-What does **not** exist yet: a measured real analysis model (M6's pipeline and M8's summary prompt and adapter exist, but only the fake fixture analyzer has been run; no quality figures). Apart from the dated, single-machine measurements in ADR 004, latency, cost and correction-quality figures in the docs are targets, not measurements.
+What does **not** exist yet: a *validated* analysis model. A local `qwen3.5:9b` analyzer has been run on 58 draft (not native-reviewed) cases with first results recorded in the implementation plan (M9, 2026-12-07); no precision figure exists until native review. Apart from the dated, single-machine measurements in ADR 004, latency, cost and correction-quality figures in the docs are targets, not measurements.
 
 ## Quick start
 

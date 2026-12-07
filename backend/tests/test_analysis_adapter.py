@@ -84,7 +84,9 @@ def _reply(content: str, **extra: Any) -> httpx.Response:
     )
 
 
-def _model(handler: Any, response_format: str = "json_schema") -> OpenAICompatibleAnalysisModel:
+def _model(
+    handler: Any, response_format: str = "json_schema", reasoning_effort: str | None = None
+) -> OpenAICompatibleAnalysisModel:
     return OpenAICompatibleAnalysisModel(
         base_url="http://llm.test/v1",
         model_id="analysis-model",
@@ -93,8 +95,22 @@ def _model(handler: Any, response_format: str = "json_schema") -> OpenAICompatib
         max_tokens=1000,
         temperature=0.0,
         response_format=response_format,
+        reasoning_effort=reasoning_effort,
         transport=httpx.MockTransport(handler),
     )
+
+
+async def test_reasoning_effort_is_sent_only_when_configured() -> None:
+    seen: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.content))
+        return _reply(json.dumps(GOOD, ensure_ascii=False))
+
+    await _model(handler).analyze_reply(CTX)
+    await _model(handler, reasoning_effort="none").analyze_reply(CTX)
+    assert "reasoning_effort" not in seen[0]
+    assert seen[1]["reasoning_effort"] == "none"
 
 
 async def test_request_carries_policy_schema_and_learner_text_as_data() -> None:

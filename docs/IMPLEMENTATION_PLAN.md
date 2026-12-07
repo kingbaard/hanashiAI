@@ -285,6 +285,43 @@ The sequence below is optimized for testability, not strict prerequisites: M4 ca
 
 ---
 
+### M9 analysis-model selection — first results (2026-12-07)
+
+**Conditions.** Ollama on one RTX 5070 Ti (16 GB), `qwen3.5:9b` Q4_K_M with `num_ctx` 8192
+(`tools/ollama/analysis.Modelfile`, `make analysis-model`), temperature 0, `json_schema` output,
+real JMdict 2026-12-06, reply-analysis prompt as of this date. Harness `backend/scripts/eval_analysis.py` on
+`backend/evals/analysis_cases.json`: **58 draft cases, 22 planted errors, not native-reviewed**,
+so these are development signals, not the NFR-08 precision measurement. Reports in
+`.data/evals/analysis-20261207T172320` (thinking off) and `…T175738` (thinking on).
+
+| | Thinking off (`reasoning_effort: none`) | Thinking on (default) |
+| --- | --- | --- |
+| Planted errors flagged | 16/22 | 17/22 |
+| …with an acceptable fix | 15 (one wrong: じゃなかったのです) | 17 (one fix also changed 部長、 to 部長と) |
+| Flags on words that must not be flagged | 0 | 0 |
+| Completed | 58/58 | 58/58 |
+| Seconds per reply (p50 / p95 / max) | 3.6 / 9.7 / 13.6 | 37.8 / 58.5 / 65.6 |
+
+**Explanations are not scored by the harness** and were the deciding factor. Reading a sample:
+with thinking off, explanations and assessment rationales stated false grammar (「見ました」 needs
+です; 「面白いです」 is ungrammatical; 会う "requires と") in two of two live analyses and three of
+five sampled eval explanations. With thinking on, the same items were explained correctly.
+
+**Decision (demo):** `qwen3.5-9b-ctx8k` with thinking on (`ANALYSIS_MAX_TOKENS=6000`,
+`ANALYSIS_TIMEOUT_SECONDS=150`, `JOB_LEASE_SECONDS=180`). Thinking off is not used: wrong
+explanations are worse than late ones.
+
+**Live check (same day):** with the conversation model (`qwen2.5:7b-instruct`) and Whisper on the
+same GPU, both LLMs fit only with the conversation model 24% on CPU; replies still took 0.9–1.5 s
+while analyses ran. Analyses run one at a time, so feedback for three quick turns arrived 48 s,
+105 s and 127 s after the replies: a backlog in fast conversations.
+
+**Open:** native review of the cases and of explanations (needed for any precision figure);
+consistent misses on particles in context (友達に見ました with thinking on, 静かくない,
+寒いやった in a Kansai sentence); duplicate findings across categories; feedback latency
+(options: a smaller or faster analysis model, analysis concurrency 2, or a second GPU); no other
+analysis models compared yet (would need downloads).
+
 ## Follow-on milestones (P1/P2, not MVP blockers)
 
 - **P1-A:** feedback disputes, independent recheck and dispute audit trail (FR-036/038, FR-091).

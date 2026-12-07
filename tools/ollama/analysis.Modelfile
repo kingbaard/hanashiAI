@@ -1,0 +1,6 @@
+# Reply/summary analysis model for the local demo (M9). Same weights as qwen3.5:9b; only the
+# context is raised: Ollama's default 4096 tokens is too small for the analysis prompt (~2k tokens)
+# plus the model's thinking (~2k+), and Ollama's OpenAI-compatible endpoint cannot set it per request.
+#   make analysis-model     # needs `ollama pull qwen3.5:9b` first (6.6 GB download)
+FROM qwen3.5:9b
+PARAMETER num_ctx 8192

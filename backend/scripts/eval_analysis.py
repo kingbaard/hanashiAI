@@ -56,6 +56,21 @@ def _overlaps(item: FeedbackItem, text: str, quote: str) -> bool:
     return item.start_cp < start + len(quote) and start < item.end_cp
 
 
+def _fix_matches(want: dict[str, Any], got: str | None) -> bool:
+    """Whether the suggested wording contains one of the case's expected fixes (or the reverse,
+    for a fix given as a whole sentence). Fixes outside the list may still be right: these are
+    shown for review and are not counted as wrong by any figure."""
+    if not got:
+        return False
+    return any(s in got or got in s for s in want.get("suggestions", []))
+
+
+def _categories(want: dict[str, Any]) -> list[str]:
+    """A ``must_find`` category may be one name or a list of acceptable ones."""
+    category = want["category"]
+    return [category] if isinstance(category, str) else list(category)
+
+
 async def _run_case(
     case: dict[str, Any], analyzer: AnalysisModel, dictionary: DictionaryProvider
 ) -> dict[str, Any]:
@@ -73,6 +88,7 @@ async def _run_case(
                 target_register=case["register"],
                 lexical_candidates=candidates,
                 dictionary_version=version,
+                speaking_style=case.get("speaking_style", "standard"),
             )
         )
     except ProviderError as exc:
@@ -88,12 +104,13 @@ async def _run_case(
                 i
                 for i in items
                 if i.disposition in FLAGS
-                and i.category == want["category"]
+                and i.category in _categories(want)
                 and _overlaps(i, text, want["quote"])
             ),
             None,
         )
-        found.append({**want, "found": hit is not None, "got": hit.suggestion if hit else None})
+        got = hit.suggestion if hit else None
+        found.append({**want, "found": hit is not None, "got": got, "fixed": _fix_matches(want, got)})
     false_flags = [
         {"word": w, "item": i.model_dump(mode="json")}
         for w in case.get("no_flag", [])
@@ -136,6 +153,7 @@ def _report(results: list[dict[str, Any]], label: str, review_status: str) -> st
         f"Cases: {len(results)} (review status: **{review_status}**; not the NFR-08 measurement).",
         f"- coverage: {len(done)}/{len(results)} completed",
         f"- recall on must_find: {hits}/{len(wanted)}",
+        f"- ...of which the suggested fix matches an expected one: {sum(f['fixed'] for f in wanted)}",
         f"- false flags on accepted words: {false}",
         f"- corrections needing human judgement: {unexpected}",
         f"- withheld by verification: {sum(len(r['withheld']) for r in done)}",
@@ -148,7 +166,8 @@ def _report(results: list[dict[str, Any]], label: str, review_status: str) -> st
             continue
         for f in r["must_find"]:
             lines.append(
-                f"- must find {f['category']} 「{f['quote']}」: {'yes' if f['found'] else 'NO'} ({f['got']})"
+                f"- must find {f['category']} 「{f['quote']}」: {'yes' if f['found'] else 'NO'}"
+                f"{' (fix not in expected list)' if f['found'] and not f['fixed'] else ''} ({f['got']})"
             )
         for f in r["false_flags"]:
             lines.append(
@@ -173,6 +192,8 @@ async def main() -> None:
     parser.add_argument("--api-key-env", help="environment variable holding the API key")
     parser.add_argument("--response-format", choices=["json_schema", "json_object"], default="json_schema")
     parser.add_argument("--timeout", type=float, default=120)
+    parser.add_argument("--max-tokens", type=int, default=2000)
+    parser.add_argument("--reasoning-effort", help='sent as reasoning_effort, e.g. "none"')
     parser.add_argument("--jmdict", type=Path, help="JMdict SQLite (default: fake dictionary)")
     args = parser.parse_args()
 
@@ -187,11 +208,12 @@ async def main() -> None:
             model_id=args.model,
             api_key=os.environ.get(args.api_key_env) if args.api_key_env else None,
             timeout_seconds=args.timeout,
-            max_tokens=2000,
+            max_tokens=args.max_tokens,
             temperature=0.0,
             response_format=args.response_format,
+            reasoning_effort=args.reasoning_effort,
         )
-        label = args.model
+        label = args.model + (f" (reasoning_effort={args.reasoning_effort})" if args.reasoning_effort else "")
     dictionary: DictionaryProvider = (
         JmdictDictionaryProvider(args.jmdict) if args.jmdict else FakeDictionaryProvider()
     )

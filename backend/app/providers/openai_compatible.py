@@ -287,12 +287,16 @@ class OpenAICompatibleAnalysisModel:
         max_tokens: int,
         temperature: float,
         response_format: str = "json_schema",
+        reasoning_effort: str | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self.model_id = model_id
         self._max_tokens = max_tokens
         self._temperature = temperature
         self._response_format = response_format
+        # Sent as ``reasoning_effort`` when set (e.g. "none" turns off a thinking model's hidden
+        # reasoning on Ollama); omitted otherwise, so servers that do not know it are unaffected.
+        self._reasoning_effort = reasoning_effort
         self._client = make_client(
             base_url, timeout_seconds=timeout_seconds, api_key=api_key, transport=transport
         )
@@ -318,6 +322,7 @@ class OpenAICompatibleAnalysisModel:
             "temperature": self._temperature,
             "stream": False,
             "response_format": response_format,
+            **({"reasoning_effort": self._reasoning_effort} if self._reasoning_effort else {}),
         }
         response = await send(
             self._client.post("chat/completions", json=body), role=self.role, provider=PROVIDER

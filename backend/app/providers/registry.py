@@ -127,6 +127,7 @@ def _openai_compatible_analysis(settings: Settings) -> AnalysisModel:
         max_tokens=settings.analysis_max_tokens,
         temperature=settings.analysis_temperature,
         response_format=settings.analysis_response_format,
+        reasoning_effort=settings.analysis_reasoning_effort,
     )
 
 

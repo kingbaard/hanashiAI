@@ -84,6 +84,8 @@ class Settings(BaseSettings):
     analysis_temperature: float = Field(default=0.0, ge=0, le=2)
     # json_schema: strict structured output; json_object: plain JSON mode for servers without it.
     analysis_response_format: Literal["json_schema", "json_object"] = "json_schema"
+    # Optional ``reasoning_effort`` for thinking models (e.g. "none", "low", "high"); unset = not sent.
+    analysis_reasoning_effort: str | None = None
     tts_provider: str = FAKE_PROVIDER
     tts_model: str = "fake-tts-v1"
     tts_voice: str = "fake-voice-ja"
