@@ -16,6 +16,8 @@ const EVENTS = `GET /api/v1/turns/${TID}/events`;
 const fake = vi.hoisted(() => {
   class FakeVad {
     listening = false;
+    /** Whether the microphone device is open (it stays open between turns; ADR 005). */
+    micOpen = false;
     destroyed = false;
     pauseMs: number;
     constructor(public options: VadOptions) {
@@ -24,13 +26,16 @@ const fake = vi.hoisted(() => {
     start = vi.fn(async () => {
       if (fake.startError) throw fake.startError;
       this.listening = true;
+      this.micOpen = true;
     });
-    pause = vi.fn(async () => {
+    pause = vi.fn(async ({ release = false }: { release?: boolean } = {}) => {
       this.listening = false;
+      if (release) this.micOpen = false;
     });
     destroy = vi.fn(async () => {
       this.destroyed = true;
       this.listening = false;
+      this.micOpen = false;
     });
     setPauseMs = vi.fn((ms: number) => {
       this.pauseMs = ms;
@@ -341,9 +346,12 @@ describe("hands-free conversation", () => {
       poll_after_ms: null,
     });
     await waitFor(() => expect(sources).toHaveLength(2));
-    // The reply is complete, but its sentences are still playing: the mic stays released.
+    // The reply is complete, but its sentences are still playing: nothing is listened to, but
+    // the device stays open, so a Bluetooth headset does not switch modes mid-reply (ADR 005).
     expect(status()).toHaveTextContent("Speaking");
     expect(vad().listening).toBe(false);
+    expect(vad().micOpen).toBe(true);
+    expect(vad().pause).not.toHaveBeenCalledWith({ release: true });
     expect(window.HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
 
     act(() => sources[0]!.onended?.());
@@ -618,6 +626,7 @@ describe("hands-free conversation", () => {
 
     await user.click(screen.getByRole("button", { name: "Mute" }));
     await waitFor(() => expect(vad().listening).toBe(false));
+    expect(vad().micOpen).toBe(false);
     expect(screen.getByRole("button", { name: "Unmute" })).toHaveAttribute("aria-pressed", "true");
     expect(status()).toHaveTextContent("Microphone muted");
 
@@ -626,6 +635,7 @@ describe("hands-free conversation", () => {
 
     await user.click(screen.getByRole("button", { name: "End conversation" }));
     await waitFor(() => expect(vad().destroyed).toBe(true));
+    expect(vad().micOpen).toBe(false);
     expect(closeContext).toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Start conversation" })).toBeEnabled();
   });

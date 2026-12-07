@@ -284,3 +284,27 @@ version) and read the transcripts as well as the percentages. Not addressed:
 English/Chinese/garbage tokens in replies (slices 1–3 observations); a prompt cannot reliably stop
 them, and fixing them (a different model, a fine-tuned adapter, or a retry/filter on the spoken
 text) is a model-selection question for M9.
+
+## Amendment — keep the microphone device open between turns (2026-12-07)
+
+**Problem.** With Bluetooth earbuds as the microphone (observed with Pixel Buds Pro 2 on Linux
+and PipeWire), the start of each reply, or all of a short one, was not heard. Slice 1 released
+the microphone while a turn was processed and reopened it afterwards (and, with barge-in, while
+the AI spoke). Opening and closing a Bluetooth headset's microphone switches it between headset
+(HFP) and music (A2DP) modes, and each switch drops a second or two of output. The streamed reply
+starts about a second after the learner stops talking, inside that dropout. Server logs showed
+every sentence synthesized; the loss was on the client. *Diagnosed from the code, the logs and the
+device setup; not reproduced with the earbuds by me.*
+
+**Decision.** While hands-free is on, the microphone *device* stays open between turns. While a
+turn is processed or the AI speaks without barge-in, the detector is paused: no audio is
+analysed, recorded or sent, as before. The device is released on **Mute** and when the
+conversation is ended, so the learner still has an immediate way to close it.
+
+**Consequences.** The browser's microphone indicator stays on for the whole hands-free
+conversation, not only while listening; the on-screen state still says when speech is detected.
+Bluetooth headsets stay in headset mode for the conversation (mono, lower-quality playback, but no
+gaps). The "cannot become a learner turn" guarantee now rests on the paused detector instead of the
+released device. Tests: `frontend/tests/vad-stream.test.ts` (wrapper keeps or releases the stream)
+and `frontend/tests/handsfree.test.tsx` (device stays open while a reply plays; mute and end
+release it).

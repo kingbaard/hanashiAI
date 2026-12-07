@@ -41,10 +41,12 @@ function storedPauseMs() {
 }
 
 /**
- * Hands-free turn-taking (ADR 005, slices 1 and 3). While on, the microphone is open only when
- * the learner may speak: it is released while muted and while `suspended` (a turn is being sent
- * or answered). While `aiSpeaking` it stays open only if barge-in is enabled; detection is then
- * stricter and speech is reported through `bargeIn` before it becomes the next utterance.
+ * Hands-free turn-taking (ADR 005, slices 1 and 3). While on, speech is detected only when the
+ * learner may speak: not while muted or `suspended` (a turn is being sent or answered), and while
+ * `aiSpeaking` only if barge-in is enabled; detection is then stricter and speech is reported
+ * through `bargeIn` before it becomes the next utterance. The microphone device stays open between
+ * turns (not listened to) and is released only when muted or turned off (ADR 005 amendment,
+ * 2026-12-07: reopening it each turn made Bluetooth headsets drop the start of replies).
  * Each detected utterance is handed to `onUtterance` as a WAV recording.
  */
 export function useHandsFree({
@@ -78,6 +80,7 @@ export function useHandsFree({
   const contextRef = useRef<AudioContext | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const listenRef = useRef(false);
+  const mutedRef = useRef(false);
   const onUtteranceRef = useRef(onUtterance);
   const maxMsRef = useRef(maxMs);
   const bargeInRef = useRef<BargeInHandlers | undefined>(undefined);
@@ -114,6 +117,7 @@ export function useHandsFree({
   // apply the latest wanted state, so quick toggles cannot leave the microphone open.
   useEffect(() => {
     listenRef.current = listen;
+    mutedRef.current = muted;
     const vad = vadRef.current;
     if (!vad) return;
     queue.current = queue.current
@@ -123,7 +127,8 @@ export function useHandsFree({
           await vad.start();
           void refreshDevices(); // device labels are available once permission is granted
         } else {
-          await vad.pause(); // speech in progress is discarded
+          // Speech in progress is discarded; the device is released only when muted.
+          await vad.pause({ release: mutedRef.current });
           setHearing(false);
         }
       })
@@ -131,7 +136,7 @@ export function useHandsFree({
         setFailure(classifyMicError(error));
         void stop();
       });
-  }, [listen, refreshDevices, stop]);
+  }, [listen, muted, refreshDevices, stop]);
 
   useEffect(
     () => () => {

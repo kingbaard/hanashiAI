@@ -21,10 +21,17 @@ export type VadOptions = {
 };
 
 export interface Vad {
-  /** Opens the microphone (asks permission the first time) and starts listening. */
+  /** Opens the microphone if it is not open (asks permission the first time) and listens. */
   start(): Promise<void>;
-  /** Stops listening and releases the microphone; speech in progress is discarded. */
-  pause(): Promise<void>;
+  /**
+   * Stops listening; speech in progress is discarded. With `release` the microphone is also
+   * closed; without it the device stays open but nothing is analysed or recorded. Keeping it open
+   * between turns matters for Bluetooth headsets: opening and closing their microphone switches
+   * the headset between headset and music modes, and each switch drops a second or two of the
+   * reply being played (ADR 005 amendment, 2026-12-07).
+   */
+  pause(options?: { release?: boolean }): Promise<void>;
+  /** Stops listening and releases the microphone and the detector. */
   destroy(): Promise<void>;
   setPauseMs(ms: number): void;
   /** Stricter detection while the AI is speaking, so its echo is less likely to count. */
@@ -40,7 +47,15 @@ const STRICT = { positiveSpeechThreshold: 0.6, negativeSpeechThreshold: 0.45 };
 
 export async function createMicVad(options: VadOptions): Promise<Vad> {
   const { MicVAD } = await import("@ricky0123/vad-web");
-  const getStream = () =>
+  let stream: MediaStream | null = null;
+  let releaseOnPause = false;
+  const live = (s: MediaStream | null): s is MediaStream =>
+    s !== null && s.getAudioTracks().some((t) => t.readyState === "live");
+  const releaseStream = () => {
+    stream?.getTracks().forEach((t) => t.stop());
+    stream = null;
+  };
+  const openStream = () =>
     navigator.mediaDevices.getUserMedia({
       audio: {
         ...(options.deviceId ? { deviceId: { exact: options.deviceId } } : {}),
@@ -50,6 +65,11 @@ export async function createMicVad(options: VadOptions): Promise<Vad> {
         autoGainControl: true,
       },
     });
+  // The library releases the stream on every pause; here only an explicit release does.
+  const getStream = async () => {
+    if (!live(stream)) stream = await openStream();
+    return stream;
+  };
   const vad = await MicVAD.new({
     model: "v5",
     baseAssetPath: "/vad/",
@@ -62,6 +82,9 @@ export async function createMicVad(options: VadOptions): Promise<Vad> {
     submitUserSpeechOnPause: false,
     getStream,
     resumeStream: getStream,
+    pauseStream: async () => {
+      if (releaseOnPause) releaseStream();
+    },
     ...NORMAL,
     onSpeechStart: () => options.onSpeechMaybe?.(),
     onSpeechRealStart: options.onSpeechStart,
@@ -70,10 +93,19 @@ export async function createMicVad(options: VadOptions): Promise<Vad> {
   });
   return {
     start: () => vad.start(),
-    pause: () => vad.pause(),
+    pause: async ({ release = false } = {}) => {
+      releaseOnPause = release;
+      try {
+        await vad.pause(); // no-op if already paused
+      } finally {
+        releaseOnPause = false;
+      }
+      if (release) releaseStream(); // also when the detector was already paused
+    },
     destroy: async () => {
       // Throws if the microphone was never opened (e.g. permission denied); nothing to release then.
       await vad.destroy().catch(() => undefined);
+      releaseStream();
     },
     setPauseMs: (ms) => vad.setOptions({ redemptionMs: ms }),
     setStrict: (strict) => vad.setOptions(strict ? STRICT : NORMAL),
