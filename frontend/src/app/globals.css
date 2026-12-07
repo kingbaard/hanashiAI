@@ -1446,3 +1446,8 @@ mark.hl-selected {
   font-size: 0.9rem;
   font-style: italic;
 }
+
+/* AI-written session title: the scenario stays visible under it */
+.session-subtitle {
+  margin: 2px 0 6px;
+}

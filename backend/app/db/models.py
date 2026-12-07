@@ -104,6 +104,12 @@ class ConversationSession(_Timestamps, Base):
         CheckConstraint(
             "(status = 'deleting') = (deletion_requested_at IS NOT NULL)", name="deletion_requested_at"
         ),
+        CheckConstraint(
+            "(title IS NULL) = (title_provider IS NULL) AND (title IS NULL) = (title_model_id IS NULL) "
+            "AND (title IS NULL) = (title_generated_at IS NULL) "
+            "AND (title IS NULL) = (title_source_turns IS NULL)",
+            name="title_provenance",
+        ),
         Index("ix_sessions_owner_created", "owner_user_id", text("created_at DESC")),
     )
 
@@ -129,6 +135,14 @@ class ConversationSession(_Timestamps, Base):
     purge_audio_keys: Mapped[list[str]] = mapped_column(
         JSONB, server_default=text("'[]'::jsonb"), nullable=False
     )
+    # AI-written title for the session list, with its provenance (app.services.session_title).
+    title: Mapped[str | None] = mapped_column(String(120))
+    title_provider: Mapped[str | None] = mapped_column(String(64))
+    title_model_id: Mapped[str | None] = mapped_column(String(200))
+    title_prompt_version: Mapped[str | None] = mapped_column(String(64))
+    title_generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Turns the title was made from: an older job (fewer turns) never replaces a newer title.
+    title_source_turns: Mapped[int | None] = mapped_column(Integer)
 
 
 TURN_STATUSES = ("queued", "processing", "completed", "failed")

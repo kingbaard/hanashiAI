@@ -20,6 +20,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.prompts import analysis as analysis_prompt
 from app.prompts import session_summary as summary_prompt
+from app.prompts import session_title as title_prompt
 from app.prompts.conversation import PROMPT_VERSION, build_messages
 from app.providers.errors import ProviderError, ProviderErrorCode
 from app.providers.http import json_body, make_client, send, status_error
@@ -40,6 +41,8 @@ from app.providers.types import (
     ReplyAnalysisOutput,
     SessionAnalysisInput,
     SessionAnalysisOutput,
+    SessionTitleInput,
+    SessionTitleOutput,
     SummaryPoint,
 )
 from app.streaming.text import ThinkFilter
@@ -288,6 +291,7 @@ class OpenAICompatibleAnalysisModel:
         temperature: float,
         response_format: str = "json_schema",
         reasoning_effort: str | None = None,
+        title_reasoning_effort: str | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self.model_id = model_id
@@ -297,6 +301,7 @@ class OpenAICompatibleAnalysisModel:
         # Sent as ``reasoning_effort`` when set (e.g. "none" turns off a thinking model's hidden
         # reasoning on Ollama); omitted otherwise, so servers that do not know it are unaffected.
         self._reasoning_effort = reasoning_effort
+        self._title_reasoning_effort = title_reasoning_effort or reasoning_effort
         self._client = make_client(
             base_url, timeout_seconds=timeout_seconds, api_key=api_key, transport=transport
         )
@@ -313,7 +318,10 @@ class OpenAICompatibleAnalysisModel:
         return {"type": "json_schema", "json_schema": {"name": name, "strict": True, "schema": schema}}
 
     async def _complete(
-        self, messages: list[dict[str, str]], response_format: dict[str, Any]
+        self,
+        messages: list[dict[str, str]],
+        response_format: dict[str, Any],
+        reasoning_effort: str | None,
     ) -> tuple[str, dict[str, Any], httpx.Response]:
         body = {
             "model": self.model_id,
@@ -322,7 +330,7 @@ class OpenAICompatibleAnalysisModel:
             "temperature": self._temperature,
             "stream": False,
             "response_format": response_format,
-            **({"reasoning_effort": self._reasoning_effort} if self._reasoning_effort else {}),
+            **({"reasoning_effort": reasoning_effort} if reasoning_effort else {}),
         }
         response = await send(
             self._client.post("chat/completions", json=body), role=self.role, provider=PROVIDER
@@ -345,13 +353,21 @@ class OpenAICompatibleAnalysisModel:
         return wire_type.model_validate_json(text)
 
     async def _structured[W: BaseModel](
-        self, messages: list[dict[str, str]], wire_type: type[W], name: str, schema: dict[str, Any]
+        self,
+        messages: list[dict[str, str]],
+        wire_type: type[W],
+        name: str,
+        schema: dict[str, Any],
+        *,
+        reasoning_effort: str | None = None,
     ) -> tuple[W, dict[str, Any], ProviderUsage | None]:
         """One structured answer, with at most one repair request for invalid output."""
         response_format = self._format(name, schema)
         usage: dict[str, Any] = {}
         for attempt in range(2):  # the answer, then at most one repair
-            content, data, _ = await self._complete(messages, response_format)
+            content, data, _ = await self._complete(
+                messages, response_format, reasoning_effort or self._reasoning_effort
+            )
             for key, value in (data.get("usage") or {}).items():
                 if isinstance(value, int):
                     usage[key] = usage.get(key, 0) + value
@@ -444,5 +460,26 @@ class OpenAICompatibleAnalysisModel:
             model_id=str(data.get("model") or self.model_id),
             prompt_version=summary_prompt.PROMPT_VERSION,
             schema_version=SESSION_SUMMARY_SCHEMA_VERSION,
+            usage=usage,
+        )
+
+    async def title_session(self, context: SessionTitleInput) -> SessionTitleOutput:
+        """A short session-list title. Uses ``title_reasoning_effort`` (titles need no
+        deliberation, so a thinking model can skip it here)."""
+        wire, data, usage = await self._structured(
+            title_prompt.build_messages(context),
+            title_prompt.WireTitle,
+            "session_title",
+            title_prompt.json_schema(),
+            reasoning_effort=self._title_reasoning_effort,
+        )
+        title = title_prompt.clean_title(wire.title)
+        if title is None:
+            raise self._error(ProviderErrorCode.INVALID_RESPONSE, "empty title")
+        return SessionTitleOutput(
+            title=title,
+            provider=PROVIDER,
+            model_id=str(data.get("model") or self.model_id),
+            prompt_version=title_prompt.PROMPT_VERSION,
             usage=usage,
         )

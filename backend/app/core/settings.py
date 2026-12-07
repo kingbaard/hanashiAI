@@ -86,6 +86,9 @@ class Settings(BaseSettings):
     analysis_response_format: Literal["json_schema", "json_object"] = "json_schema"
     # Optional ``reasoning_effort`` for thinking models (e.g. "none", "low", "high"); unset = not sent.
     analysis_reasoning_effort: str | None = None
+    # The same for conversation titles only, which need no deliberation (e.g. "none" while
+    # reply analysis keeps thinking on); unset = ANALYSIS_REASONING_EFFORT.
+    analysis_title_reasoning_effort: str | None = None
     tts_provider: str = FAKE_PROVIDER
     tts_model: str = "fake-tts-v1"
     tts_voice: str = "fake-voice-ja"

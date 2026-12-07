@@ -19,7 +19,7 @@ import time
 import uuid
 from collections.abc import Awaitable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Protocol
 
 from sqlalchemy import func, select
@@ -51,9 +51,10 @@ from app.providers.types import (
     ProviderUsage,
     ReplyAnalysisInput,
     ReplyAnalysisOutput,
+    SessionTitleInput,
     SynthesizedAudio,
 )
-from app.services import deletion
+from app.services import deletion, session_title
 from app.services.session_summary import (
     KIND_SUMMARIZE_SESSION,
     SUMMARY_ROLE,
@@ -362,6 +363,14 @@ async def _mark_audio_failed(ctx: JobContext, turn_id: uuid.UUID, code: str) -> 
             await db.commit()
 
 
+async def _queue_title(ctx: JobContext, db: AsyncSession, session_id: uuid.UUID) -> None:
+    """Queue the session's first title once it has enough replies (does not commit). Only
+    queues: the title is made in the analysis lane, never on the reply path."""
+    session = await db.get(ConversationSession, session_id)
+    if session is not None:
+        await session_title.after_reply(db, session, max_attempts=ctx.settings.job_max_attempts)
+
+
 class ConversationReplyHandler:
     """learner text -> streamed conversation model -> sentences -> TTS per sentence (ADR 005).
 
@@ -446,6 +455,7 @@ class ConversationReplyHandler:
                 if reply_row is None:
                     return
                 reply_row.status, reply_row.ai_text = "completed", stream.spoken_text
+                await _queue_title(ctx, db, session_id)
                 await db.commit()
             await stream.finish_audio(stream.spoken_text)
             return
@@ -460,6 +470,7 @@ class ConversationReplyHandler:
             reply_row.ai_prompt_version = reply.prompt_version
             learner.status, learner.stage = "completed", None
             learner.error_code = learner.error_stage = None
+            await _queue_title(ctx, db, session_id)
             await db.commit()
 
         await stream.finish_audio(reply.text)
@@ -1000,6 +1011,69 @@ class SummarizeSessionHandler:
             await db.commit()
 
 
+class TitleSessionHandler:
+    """A short session-list title from the conversation so far (analysis lane).
+
+    Skips the call when the current title was made from at least as many turns, and stores the
+    result only if that is still true at commit (under the session lock), so an older job never
+    replaces a newer title. A failure leaves the title as it was; the list shows the scenario.
+    """
+
+    async def run(self, ctx: JobContext, job: ClaimedJob) -> None:
+        session_id = uuid.UUID(job.payload["session_id"])
+        cfg = ctx.providers.analysis_config
+        async with ctx.sessionmaker() as db:
+            session = await db.get(ConversationSession, session_id)
+            if session is None or session.status == "deleting":
+                return
+            turns = await session_title.load_turns(db, session_id)
+            if not any(t.speaker == "learner" for t in turns):
+                return
+            if session.title_source_turns is not None and session.title_source_turns >= len(turns):
+                return
+            language = (
+                await db.scalar(
+                    select(Profile.explanation_language).where(Profile.user_id == session.owner_user_id)
+                )
+                or "en"
+            )
+            context = SessionTitleInput(
+                session_id=str(session_id),
+                scenario=session.scenario,
+                turns=tuple(turns),
+                language="ja" if language == "ja" else "en",
+            )
+
+        output, _ = await _timed(
+            ctx,
+            ctx.providers.analysis.title_session(context),
+            stage="session_title",
+            provider=cfg.provider,
+            model_id=cfg.model_id,
+            session_id=session_id,
+            turn_id=None,
+        )
+
+        async with ctx.sessionmaker() as db:
+            session = await db.get(ConversationSession, session_id, with_for_update=True)
+            newer = session is not None and (
+                session.title_source_turns is not None and session.title_source_turns >= len(turns)
+            )
+            if session is None or session.status == "deleting" or newer:
+                await db.commit()
+                return
+            session.title = output.title
+            session.title_provider, session.title_model_id = output.provider, output.model_id
+            session.title_prompt_version = output.prompt_version
+            session.title_generated_at = datetime.now(UTC)
+            session.title_source_turns = len(turns)
+            await db.commit()
+        log.info("title stored", extra={"job_id": str(job.id)})
+
+    async def on_permanent_failure(self, ctx: JobContext, job: ClaimedJob, error_code: str) -> None:
+        log.warning("title failed permanently", extra={"job_id": str(job.id), "error_code": error_code})
+
+
 class PurgeSessionHandler:
     """Deletes a session marked ``deleting`` and its audio objects (M8; ``app.services.deletion``).
     Every step is repeatable; storage errors and still-running jobs are retried with backoff."""
@@ -1056,5 +1130,6 @@ HANDLERS: dict[str, Handler] = {
     KIND_SYNTHESIZE: SynthesizeReplyHandler(),
     KIND_ANALYZE_REPLY: AnalyzeReplyHandler(),
     KIND_SUMMARIZE_SESSION: SummarizeSessionHandler(),
+    session_title.KIND_TITLE_SESSION: TitleSessionHandler(),
     deletion.KIND_PURGE_SESSION: PurgeSessionHandler(),
 }

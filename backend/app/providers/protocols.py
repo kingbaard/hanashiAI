@@ -16,6 +16,8 @@ from app.providers.types import (
     ReplyAnalysisOutput,
     SessionAnalysisInput,
     SessionAnalysisOutput,
+    SessionTitleInput,
+    SessionTitleOutput,
     SynthesizedAudio,
 )
 
@@ -43,6 +45,8 @@ class AnalysisModel(Protocol):
     async def analyze_reply(self, context: ReplyAnalysisInput) -> ReplyAnalysisOutput: ...
 
     async def analyze_session(self, context: SessionAnalysisInput) -> SessionAnalysisOutput: ...
+
+    async def title_session(self, context: SessionTitleInput) -> SessionTitleOutput: ...
 
 
 @runtime_checkable

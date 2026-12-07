@@ -114,6 +114,7 @@ export function session(overrides: Record<string, unknown> = {}) {
     register: "polite",
     skill_level: "beginner",
     speaking_style: "standard",
+    title: null,
     status: "active",
     turn_count: 0,
     created_at: "2026-12-02T10:00:00Z",

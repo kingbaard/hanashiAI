@@ -6,7 +6,7 @@ info:
     Authoritative external API contract for hanashiAI (see docs/TECHNICAL_DESIGN.md §8).
 
     This file is grown milestone by milestone (ADR 001). It currently contains
-    the M0–M8 surface plus speaking styles (ADR 007). `backend/tests/test_openapi_contract.py` fails if the
+    the M0–M8 surface plus speaking styles (ADR 007) and AI session titles. `backend/tests/test_openapi_contract.py` fails if the
     FastAPI-generated OpenAPI diverges from the `paths` and `components.schemas`
     below (descriptions, summaries and titles are ignored by the comparison).
 
@@ -1314,6 +1314,10 @@ components:
           - business
           - close_friend
           title: Speaking Style
+        title:
+          anyOf:
+          - $ref: '#/components/schemas/SessionTitle'
+          - type: 'null'
         status:
           type: string
           enum:
@@ -1345,6 +1349,7 @@ components:
       - register
       - skill_level
       - speaking_style
+      - title
       - status
       - turn_count
       - created_at
@@ -2959,3 +2964,44 @@ components:
       description: 'A speaking style of the AI partner (ADR 007). ``available`` is false when the deployment
 
         has no adapter model configured for it; such a style cannot be chosen.'
+    SessionTitle:
+      properties:
+        text:
+          type: string
+          title: Text
+        provider:
+          type: string
+          title: Provider
+        model_id:
+          type: string
+          title: Model Id
+        prompt_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Prompt Version
+        is_fixture:
+          type: boolean
+          title: Is Fixture
+        generated_at:
+          type: string
+          format: date-time
+          title: Generated At
+        source_turns:
+          type: integer
+          title: Source Turns
+          description: Turns (learner and AI) the title was made from, at most 30; a session-end refresh happens
+            only if the conversation has more.
+      type: object
+      required:
+      - text
+      - provider
+      - model_id
+      - prompt_version
+      - is_fixture
+      - generated_at
+      - source_turns
+      title: SessionTitle
+      description: 'AI-written title for the session list (not feedback). Shown in place of the scenario
+
+        title once it exists; refreshed at the end if the conversation grew since.'

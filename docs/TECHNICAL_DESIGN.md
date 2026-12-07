@@ -275,6 +275,13 @@ Create a stable `source_snapshot_hash` from sorted `(turn_id, latest_revision_no
 - `ConversationContext`, `ReplyAnalysisInput` and `SessionAnalysisInput` carry `speaking_style`; the conversation prompt adds the style's partner line, and the analysis and summary data add `speaking_style` and `speaking_style_note` (forms that fit the style are not errors).
 - No fallback: a reply for a style whose adapter is no longer configured fails with `configuration_error`.
 
+### 6.8 Session titles (2026-12-07)
+
+- An AI-written title for the session list (`app/services/session_title.py`, prompt `session-title-prompt-1`). A `title_session` job in the **analysis lane** (priority 5, ahead of reply analyses; never on the reply path) is queued when a session reaches two completed AI replies and again when it ends. It reads at most 30 turns (current learner revisions, AI replies as heard) and writes in the learner's explanation language.
+- Stored on `sessions` (migration 0011) with provider, model, prompt version, time and `title_source_turns`; a job made from no more turns than the stored title does nothing, so an older job never replaces a newer title. The API returns it as `Session.title` (with `source_turns`); the export includes it.
+- A title is a label, not feedback: transcript edits do not invalidate it, failures leave the scenario name in place, and it must not judge the learner's Japanese. Output is cleaned (one line, no surrounding quotes or trailing punctuation, ≤60 code points).
+- `ANALYSIS_TITLE_REASONING_EFFORT` (e.g. `none`) lets titles skip a thinking model's reasoning while reply analysis keeps it.
+
 ## 7. Dictionary, tokenization, furigana
 
 `DictionaryProvider` is the sole source of JMdict definitions. It returns multiple ordered senses with source IDs, reading alternatives, POS/usage tags, match type and source version. No commercial dictionary website scraping is required. Wrap Jamdict/local SQLite so provider-specific objects never leak into API responses. Tokenization is via SudachiPy; first compute `(start_cp, end_cp)` boundaries, then lemmas/readings/POS, then candidate dictionary matches. Group conjugated forms into useful click targets without asserting that a tokenizer token is the complete dictionary word. Ruby rendering uses `<ruby><rt>` and React text escaping; never render model-generated HTML. If parsing or sense ranking is uncertain, surface alternatives. A missing entry returns an explicit not-found result.

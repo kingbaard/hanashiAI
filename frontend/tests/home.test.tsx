@@ -19,6 +19,15 @@ describe("HomePage", () => {
               scenario: "free_conversation",
               register: "casual",
               speaking_style: "kansai",
+              title: {
+                text: "Weekend movie with a friend",
+                provider: "openai_compatible",
+                model_id: "qwen3.5-9b-ctx8k",
+                prompt_version: "session-title-prompt-1",
+                is_fixture: false,
+                generated_at: "2026-12-02T10:05:00Z",
+                source_turns: 4,
+              },
             }),
           ],
         },
@@ -41,8 +50,9 @@ describe("HomePage", () => {
     expect(screen.getAllByText("Active")).toHaveLength(2);
     // A speaking style other than standard is shown (ADR 007).
     expect(link).not.toHaveTextContent("Kansai");
-    expect(await screen.findByRole("link", { name: /Free conversation/ })).toHaveTextContent(
-      "Kansai-ben (関西弁)",
-    );
+    // An AI-written title replaces the scenario name, which stays in the details line.
+    const titled = await screen.findByRole("link", { name: /Weekend movie with a friend/ });
+    expect(titled).toHaveTextContent("Kansai-ben (関西弁)");
+    expect(titled).toHaveTextContent("Free conversation ·");
   });
 });

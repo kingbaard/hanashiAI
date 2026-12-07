@@ -34,6 +34,8 @@ from app.providers.types import (
     ReplyAnalysisOutput,
     SessionAnalysisInput,
     SessionAnalysisOutput,
+    SessionTitleInput,
+    SessionTitleOutput,
     SummaryPoint,
     SynthesizedAudio,
 )
@@ -138,6 +140,7 @@ class FakeAnalysisModel(_FailureInjection):
         self.model_id = model_id
         self.inputs: list[ReplyAnalysisInput] = []
         self.session_inputs: list[SessionAnalysisInput] = []
+        self.title_inputs: list[SessionTitleInput] = []
 
     async def analyze_reply(self, context: ReplyAnalysisInput) -> ReplyAnalysisOutput:
         """Fixture keyed ``"<scenario>::<text>"`` (scenario-dependent judgements), else by text."""
@@ -195,6 +198,19 @@ class FakeAnalysisModel(_FailureInjection):
             model_id=self.model_id,
             prompt_version=FAKE_PROMPT_VERSION,
             schema_version=SESSION_SUMMARY_SCHEMA_VERSION,
+        )
+
+    async def title_session(self, context: SessionTitleInput) -> SessionTitleOutput:
+        """A canned, clearly labelled title: the scenario's fixture topic, or the scenario."""
+        self._enter()
+        self.title_inputs.append(context)
+        topics = load_fixtures().get("session_topics", {}).get(context.scenario, [])
+        name = topics[0] if topics else context.scenario.replace("_", " ")
+        return SessionTitleOutput(
+            title=f"Fixture title: {name} ({len(context.turns)} turns)",
+            provider=PROVIDER,
+            model_id=self.model_id,
+            prompt_version=FAKE_PROMPT_VERSION,
         )
 
 

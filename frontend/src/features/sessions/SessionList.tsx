@@ -38,8 +38,9 @@ export function SessionList() {
           {sessions.map((s) => (
             <li key={s.id}>
               <Link href={`/sessions/${s.id}`}>
-                <span className="session-title">{title(s.scenario)}</span>
+                <span className="session-title">{s.title?.text ?? title(s.scenario)}</span>
                 <span className="muted">
+                  {s.title && `${title(s.scenario)} · `}
                   {s.speaking_style !== "standard" && `${STYLE_LABELS[s.speaking_style]} · `}
                   {REGISTER_LABELS[s.register]} · {formatDateTime(s.created_at)} · {s.turn_count}{" "}
                   turns

@@ -18,7 +18,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import ConversationSession, Turn, User
 from app.domain.catalog import SCENARIOS_BY_ID
 from app.domain.styles import STANDARD
+from app.providers.fake import PROVIDER as FAKE_PROVIDER
 from app.schemas.sessions import Session, SessionCreate, style_registers
+from app.services import session_title
 from app.services.errors import DomainError, InvalidTransition, NotFound
 from app.services.session_summary import enqueue_summary
 from app.services.users import get_skill_level
@@ -52,6 +54,19 @@ def _to_schema(s: ConversationSession, turn_count: int) -> Session:
             "register": s.register,
             "skill_level": s.skill_level,
             "speaking_style": s.speaking_style,
+            "title": (
+                {
+                    "text": s.title,
+                    "provider": s.title_provider,
+                    "model_id": s.title_model_id,
+                    "prompt_version": s.title_prompt_version,
+                    "is_fixture": s.title_provider == FAKE_PROVIDER,
+                    "generated_at": s.title_generated_at,
+                    "source_turns": s.title_source_turns,
+                }
+                if s.title is not None
+                else None
+            ),
             "status": s.status,
             "turn_count": turn_count,
             "created_at": s.created_at,
@@ -146,6 +161,7 @@ async def transition(
         if target == "ended":
             session.ended_at = datetime.now(UTC)
             await enqueue_summary(db, session, max_attempts=max_attempts)
+            await session_title.on_end(db, session, max_attempts=max_attempts)
     # Commit also when unchanged (idempotent repeat). expire_on_commit=False keeps
     # the loaded row usable afterwards; refresh picks up the server-side updated_at.
     await db.commit()

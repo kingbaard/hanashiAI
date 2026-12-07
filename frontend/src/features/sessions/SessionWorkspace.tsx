@@ -19,6 +19,7 @@ import {
 import { summarize } from "@/features/analysis/ReplyAnalysis";
 import { AnalysisPanel, type PanelState, type Target } from "@/features/workspace/AnalysisPanel";
 import { isCurrent, learnerReplies } from "@/features/workspace/aggregate";
+import { titleExpected, useTitleRefresh } from "./useTitleRefresh";
 import { useSessionAnalyses, useSessionSummary } from "@/features/workspace/useSessionInsights";
 import { useScenarios } from "./useScenarios";
 
@@ -58,6 +59,7 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
     null;
   const analyses = useSessionAnalyses(sessionId, replies);
   const summary = useSessionSummary(sessionId, session?.status === "ended", replies);
+  useTitleRefresh(sessionId, titleExpected(session, turns), setSession);
   const [deleted, setDeleted] = useState(false);
   const deletedRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -190,9 +192,23 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
       <div className="session-header">
         <div>
           <h1 ref={headingRef} tabIndex={-1}>
-            {scenario?.title ?? session.scenario}{" "}
-            {scenario && <span lang="ja">{scenario.title_ja}</span>}
+            {session.title ? (
+              session.title.text
+            ) : (
+              <>
+                {scenario?.title ?? session.scenario}{" "}
+                {scenario && <span lang="ja">{scenario.title_ja}</span>}
+              </>
+            )}
           </h1>
+          {session.title && (
+            <p className="muted session-subtitle">
+              {scenario?.title ?? session.scenario}{" "}
+              {scenario && <span lang="ja">{scenario.title_ja}</span>}
+              {" · "}
+              <span title={`Title written by ${session.title.model_id}`}>AI-written title</span>
+            </p>
+          )}
           <dl className="meta">
             <div>
               <dt>Status</dt>

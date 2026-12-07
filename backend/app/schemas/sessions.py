@@ -83,6 +83,22 @@ class SessionCreate(BaseModel):
         return self
 
 
+class SessionTitle(BaseModel):
+    """AI-written title for the session list (not feedback). Shown in place of the scenario
+    title once it exists; refreshed at the end if the conversation grew since."""
+
+    text: str
+    provider: str
+    model_id: str
+    prompt_version: str | None
+    is_fixture: bool
+    generated_at: datetime
+    source_turns: int = Field(
+        description="Turns (learner and AI) the title was made from, at most 30; a session-end "
+        "refresh happens only if the conversation has more."
+    )
+
+
 class Session(BaseModel):
     model_config = _ALIASED
 
@@ -91,6 +107,7 @@ class Session(BaseModel):
     register_: RegisterId = Field(alias="register")
     skill_level: SkillLevel
     speaking_style: StyleId
+    title: SessionTitle | None
     status: SessionStatus
     turn_count: int
     created_at: datetime

@@ -822,6 +822,7 @@ export interface components {
        * @enum {string}
        */
       speaking_style: "standard" | "kansai" | "business" | "close_friend";
+      title: components["schemas"]["SessionTitle"] | null;
       /**
        * Status
        * @enum {string}
@@ -1684,6 +1685,33 @@ export interface components {
       available: boolean;
       /** Unavailable Reason */
       unavailable_reason: "adapter_not_configured" | null;
+    };
+    /**
+     * SessionTitle
+     * @description AI-written title for the session list (not feedback). Shown in place of the scenario
+     *     title once it exists; refreshed at the end if the conversation grew since.
+     */
+    SessionTitle: {
+      /** Text */
+      text: string;
+      /** Provider */
+      provider: string;
+      /** Model Id */
+      model_id: string;
+      /** Prompt Version */
+      prompt_version: string | null;
+      /** Is Fixture */
+      is_fixture: boolean;
+      /**
+       * Generated At
+       * Format: date-time
+       */
+      generated_at: string;
+      /**
+       * Source Turns
+       * @description Turns (learner and AI) the title was made from, at most 30; a session-end refresh happens only if the conversation has more.
+       */
+      source_turns: number;
     };
   };
   responses: {

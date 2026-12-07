@@ -128,6 +128,7 @@ def _openai_compatible_analysis(settings: Settings) -> AnalysisModel:
         temperature=settings.analysis_temperature,
         response_format=settings.analysis_response_format,
         reasoning_effort=settings.analysis_reasoning_effort,
+        title_reasoning_effort=settings.analysis_title_reasoning_effort,
     )
 
 

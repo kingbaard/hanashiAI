@@ -290,3 +290,27 @@ class DictionaryEntry(_Frozen):
 # Defined before the dictionary types they refer to.
 LexicalCandidate.model_rebuild()
 ReplyAnalysisInput.model_rebuild()
+
+
+class TitleTurn(_Frozen):
+    """One turn as the title generator sees it."""
+
+    speaker: Literal["learner", "assistant"]
+    text: str
+
+
+class SessionTitleInput(_Frozen):
+    """The conversation so far, for a short session-list title."""
+
+    session_id: str
+    scenario: str
+    turns: tuple[TitleTurn, ...]
+    language: Literal["en", "ja"] = "en"
+
+
+class SessionTitleOutput(_Frozen):
+    title: str
+    provider: str
+    model_id: str
+    prompt_version: str | None = None
+    usage: ProviderUsage | None = None
