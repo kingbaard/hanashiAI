@@ -16,6 +16,8 @@ from typing import Literal
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.domain.styles import STANDARD, STYLES_BY_ID
+
 AppEnv = Literal["development", "test", "production"]
 ModelRole = Literal["asr", "conversation", "analysis", "tts"]
 
@@ -68,6 +70,10 @@ class Settings(BaseSettings):
     conversation_temperature: float = Field(default=0.7, ge=0, le=2)
     # Bounded context window: most recent turns sent with each request (TDD §5.3).
     conversation_history_turns: int = Field(default=20, ge=0, le=200)
+    # Speaking-style LoRA adapters (ADR 007): style ID -> model name the conversation server
+    # serves the adapter under, as JSON, e.g. {"kansai": "qwen2.5-kansai"}. Styles not listed
+    # are shown to learners as unavailable.
+    conversation_style_models: dict[str, str] = Field(default_factory=dict)
     analysis_provider: str = FAKE_PROVIDER
     analysis_model: str = "fake-analysis-v1"
     analysis_api_key: SecretStr | None = None
@@ -144,6 +150,14 @@ class Settings(BaseSettings):
             raise ValueError("ANALYSIS_BASE_URL is required for ANALYSIS_PROVIDER=openai_compatible")
         if self.conversation_provider == OPENAI_COMPATIBLE_PROVIDER and not self.conversation_base_url:
             raise ValueError("CONVERSATION_BASE_URL is required for CONVERSATION_PROVIDER=openai_compatible")
+        unknown = set(self.conversation_style_models) - (set(STYLES_BY_ID) - {STANDARD})
+        if unknown:
+            raise ValueError(
+                f"CONVERSATION_STYLE_MODELS has unknown style IDs {sorted(unknown)}; "
+                f"known: {sorted(set(STYLES_BY_ID) - {STANDARD})}"
+            )
+        if any(not m.strip() for m in self.conversation_style_models.values()):
+            raise ValueError("CONVERSATION_STYLE_MODELS model names must not be empty")
         if self.asr_provider == OPENAI_COMPATIBLE_PROVIDER and not self.asr_base_url:
             raise ValueError("ASR_BASE_URL is required for ASR_PROVIDER=openai_compatible")
         if self.tts_provider == VOICEVOX_PROVIDER:

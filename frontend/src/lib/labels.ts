@@ -1,9 +1,17 @@
-import type { Register, SessionStatus, SkillLevel } from "@/lib/api/client";
+import type { Register, SessionStatus, SkillLevel, SpeakingStyleId } from "@/lib/api/client";
 
 export const REGISTER_LABELS: Record<Register, string> = {
   casual: "Casual (普通形)",
   polite: "Polite (です・ます)",
   formal: "Formal (敬語)",
+};
+
+/** Speaking styles of the AI partner (ADR 007); mirrors the server catalog. */
+export const STYLE_LABELS: Record<SpeakingStyleId, string> = {
+  standard: "Standard Japanese (標準語)",
+  kansai: "Kansai-ben (関西弁)",
+  business: "Business (ビジネス)",
+  close_friend: "Close friend (親しい友達)",
 };
 
 export const SKILL_LABELS: Record<SkillLevel, string> = {

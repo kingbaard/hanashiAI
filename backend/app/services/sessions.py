@@ -8,6 +8,7 @@ users later only changes how the current user is resolved.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -16,8 +17,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ConversationSession, Turn, User
 from app.domain.catalog import SCENARIOS_BY_ID
-from app.schemas.sessions import Session, SessionCreate
-from app.services.errors import InvalidTransition, NotFound
+from app.domain.styles import STANDARD
+from app.schemas.sessions import Session, SessionCreate, style_registers
+from app.services.errors import DomainError, InvalidTransition, NotFound
 from app.services.session_summary import enqueue_summary
 from app.services.users import get_skill_level
 
@@ -49,6 +51,7 @@ def _to_schema(s: ConversationSession, turn_count: int) -> Session:
             "scenario": s.scenario,
             "register": s.register,
             "skill_level": s.skill_level,
+            "speaking_style": s.speaking_style,
             "status": s.status,
             "turn_count": turn_count,
             "created_at": s.created_at,
@@ -74,12 +77,29 @@ async def _load(
     return session
 
 
-async def create_session(db: AsyncSession, owner: User, body: SessionCreate) -> Session:
+class StyleUnavailable(DomainError):
+    code = "style_unavailable"
+    status_code = 422
+
+
+def style_available(style_id: str, style_models: Mapping[str, str]) -> bool:
+    """``standard`` is the base model; any other style needs its adapter configured (ADR 007)."""
+    return style_id == STANDARD or bool(style_models.get(style_id))
+
+
+async def create_session(
+    db: AsyncSession, owner: User, body: SessionCreate, *, style_models: Mapping[str, str]
+) -> Session:
     scenario = SCENARIOS_BY_ID[body.scenario]  # validated by the schema
+    if not style_available(body.speaking_style, style_models):
+        raise StyleUnavailable(
+            f"no adapter is configured for speaking style {body.speaking_style!r} on this server"
+        )
     session = ConversationSession(
         owner_user_id=owner.id,
         scenario=scenario.id,
-        register=body.register_ or scenario.default_register,
+        register=body.register_ or style_registers(scenario.id, body.speaking_style)[0],
+        speaking_style=body.speaking_style,
         skill_level=await get_skill_level(db, owner),
         status="active",
     )

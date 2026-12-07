@@ -157,6 +157,7 @@ NEXT STEPS
 | FR-003 P0 | User selects free chat or one of at least three roleplay scenarios and a target register. | New session metadata records the selected scenario/register. |
 | FR-004 P0 | User can start, pause, resume, and end a conversation; turn ordering is retained. | Pausing stops microphone capture; ended sessions remain readable. |
 | FR-005 P1 | Session history can be searched by date, scenario, and topic. | Learner can reopen an earlier session and its feedback. |
+| FR-006 P1 — *Added (ADR 007)* | At session start the learner can choose a speaking style for the AI partner (standard, Kansai-ben, business, close friend), each spoken by a configured LoRA adapter. Styles without an adapter are listed but disabled. The reply analyzer treats forms that fit the chosen style as correct. | Session records the style; replies name the adapter model; an unavailable style cannot be chosen; Kansai forms are not reported as errors in a Kansai session. |
 
 
 ## 4.2 Audio conversation (no pronunciation scoring)

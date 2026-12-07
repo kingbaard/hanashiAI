@@ -70,6 +70,8 @@ class ConversationContext(_Frozen):
     learner_text: str
     # Distinguishes confirmed learner text from unconfirmed ASR (TDD §5.3).
     learner_text_source: Literal["asr", "confirmed"]
+    # Speaking style of the partner (ADR 007); selects the adapter model.
+    speaking_style: str = "standard"
 
 
 class ConversationReply(_Frozen):
@@ -158,6 +160,8 @@ class ReplyAnalysisInput(_Frozen):
     # Release of the dictionary the candidates came from; references must name it.
     dictionary_version: str | None = None
     explanation_language: Literal["en", "ja"] = "en"
+    # Session speaking style (ADR 007): forms that fit it are not errors.
+    speaking_style: str = "standard"
 
 
 class ReplyAnalysisOutput(_Frozen):
@@ -224,6 +228,7 @@ class SessionAnalysisInput(_Frozen):
     # Replies whose current text has no completed analysis (pending or failed).
     unanalyzed_replies: tuple[str, ...] = ()
     explanation_language: Literal["en", "ja"] = "en"
+    speaking_style: str = "standard"
 
 
 class SummaryPoint(_Frozen):

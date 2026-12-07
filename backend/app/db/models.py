@@ -119,6 +119,8 @@ class ConversationSession(_Timestamps, Base):
     skill_level: Mapped[str] = mapped_column(String(32), nullable=False)
     status: Mapped[str] = mapped_column(String(16), server_default="active", nullable=False)
     analysis_generation: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
+    # Speaking style of the AI partner, fixed at creation (ADR 007; app.domain.styles).
+    speaking_style: Mapped[str] = mapped_column(String(32), server_default="standard", nullable=False)
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # M8 deletion: set when the learner deletes the session (status ``deleting``, hidden from
     # every read). ``purge_audio_keys`` is the outbox of audio objects still to remove after the

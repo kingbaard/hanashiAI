@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 import { api, errorMessage, type Session } from "@/lib/api/client";
-import { REGISTER_LABELS, STATUS_LABELS, formatDateTime } from "@/lib/labels";
+import { REGISTER_LABELS, STATUS_LABELS, STYLE_LABELS, formatDateTime } from "@/lib/labels";
 import { useScenarios } from "./useScenarios";
 
 export function SessionList() {
@@ -40,6 +40,7 @@ export function SessionList() {
               <Link href={`/sessions/${s.id}`}>
                 <span className="session-title">{title(s.scenario)}</span>
                 <span className="muted">
+                  {s.speaking_style !== "standard" && `${STYLE_LABELS[s.speaking_style]} · `}
                   {REGISTER_LABELS[s.register]} · {formatDateTime(s.created_at)} · {s.turn_count}{" "}
                   turns
                 </span>

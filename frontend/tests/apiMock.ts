@@ -113,6 +113,7 @@ export function session(overrides: Record<string, unknown> = {}) {
     scenario: "restaurant",
     register: "polite",
     skill_level: "beginner",
+    speaking_style: "standard",
     status: "active",
     turn_count: 0,
     created_at: "2026-12-02T10:00:00Z",
@@ -175,4 +176,25 @@ export function reply(overrides: Record<string, unknown> = {}) {
     },
     ...overrides,
   });
+}
+
+/** Speaking styles (ADR 007): kansai and close friend have adapters, business does not. */
+export function styles(available: string[] = ["standard", "kansai", "close_friend"]) {
+  const style = (id: string, title: string, title_ja: string, registers: string[]) => ({
+    id,
+    title,
+    title_ja,
+    description: `${title} description`,
+    registers,
+    available: available.includes(id),
+    unavailable_reason: available.includes(id) ? null : "adapter_not_configured",
+  });
+  return {
+    items: [
+      style("standard", "Standard Japanese", "標準語", ["casual", "polite", "formal"]),
+      style("kansai", "Kansai-ben", "関西弁", ["casual", "polite"]),
+      style("business", "Business", "ビジネス", ["polite", "formal"]),
+      style("close_friend", "Close friend", "親しい友達", ["casual"]),
+    ],
+  };
 }

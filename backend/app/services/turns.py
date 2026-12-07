@@ -776,4 +776,5 @@ async def build_context(
         history=tuple(history),
         learner_text=revision.text,
         learner_text_source="confirmed" if confirmed else "asr",
+        speaking_style=session.speaking_style,
     )

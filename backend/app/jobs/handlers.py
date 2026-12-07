@@ -736,6 +736,7 @@ class AnalyzeReplyHandler:
                 return
             nearby = (await build_context(db, session, turn, history_turns=NEARBY_TURNS)).history
             text, scenario, register = revision.text, session.scenario, session.register
+            style = session.speaking_style
 
         dictionary = ctx.providers.dictionary
         candidates = await asyncio.to_thread(find_candidates, text, dictionary)
@@ -750,6 +751,7 @@ class AnalyzeReplyHandler:
             lexical_candidates=candidates,
             dictionary_version=dictionary_version,
             explanation_language="ja" if explanation_language == "ja" else "en",
+            speaking_style=style,
         )
 
         output, _ = await _timed(

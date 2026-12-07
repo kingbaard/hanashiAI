@@ -104,6 +104,27 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/speaking-styles": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Speaking Styles
+     * @description Speaking styles of the AI partner (ADR 007), each with whether this server has its adapter
+     *     configured. Unavailable styles are listed so the learner can see what exists.
+     */
+    get: operations["listSpeakingStyles"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/sessions": {
     parameters: {
       query?: never;
@@ -761,30 +782,64 @@ export interface components {
     ScenarioList: {
       items: components["schemas"]["ScenarioOut"][];
     };
+    /** SessionCreate */
     SessionCreate: {
-      /** @description A scenario id from GET /api/v1/scenarios. */
+      /** Scenario */
       scenario: string;
       /**
-       * @description Must be offered by the scenario.
+       * Register
        * @enum {string}
        */
       register?: "casual" | "polite" | "formal";
+      /**
+       * Speaking Style
+       * @default standard
+       * @enum {string}
+       */
+      speaking_style: "standard" | "kansai" | "business" | "close_friend";
     };
+    /** Session */
     Session: {
-      /** Format: uuid */
+      /**
+       * Id
+       * Format: uuid
+       */
       id: string;
+      /** Scenario */
       scenario: string;
-      /** @enum {string} */
+      /**
+       * Register
+       * @enum {string}
+       */
       register: "casual" | "polite" | "formal";
-      /** @enum {string} */
+      /**
+       * Skill Level
+       * @enum {string}
+       */
       skill_level: "beginner" | "intermediate" | "advanced";
-      /** @enum {string} */
+      /**
+       * Speaking Style
+       * @enum {string}
+       */
+      speaking_style: "standard" | "kansai" | "business" | "close_friend";
+      /**
+       * Status
+       * @enum {string}
+       */
       status: "active" | "paused" | "ended";
+      /** Turn Count */
       turn_count: number;
-      /** Format: date-time */
+      /**
+       * Created At
+       * Format: date-time
+       */
       created_at: string;
-      /** Format: date-time */
+      /**
+       * Updated At
+       * Format: date-time
+       */
       updated_at: string;
+      /** Ended At */
       ended_at: string | null;
     };
     SessionList: {
@@ -1601,6 +1656,35 @@ export interface components {
        */
       turn_ids: string[];
     };
+    /** SpeakingStyleList */
+    SpeakingStyleList: {
+      /** Items */
+      items: components["schemas"]["SpeakingStyleOut"][];
+    };
+    /**
+     * SpeakingStyleOut
+     * @description A speaking style of the AI partner (ADR 007). ``available`` is false when the deployment
+     *     has no adapter model configured for it; such a style cannot be chosen.
+     */
+    SpeakingStyleOut: {
+      /**
+       * Id
+       * @enum {string}
+       */
+      id: "standard" | "kansai" | "business" | "close_friend";
+      /** Title */
+      title: string;
+      /** Title Ja */
+      title_ja: string;
+      /** Description */
+      description: string;
+      /** Registers */
+      registers: ("casual" | "polite" | "formal")[];
+      /** Available */
+      available: boolean;
+      /** Unavailable Reason */
+      unavailable_reason: "adapter_not_configured" | null;
+    };
   };
   responses: {
     /** @description Origin not allowed */
@@ -1772,6 +1856,26 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ScenarioList"];
+        };
+      };
+    };
+  };
+  listSpeakingStyles: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SpeakingStyleList"];
         };
       };
     };

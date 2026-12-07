@@ -17,6 +17,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.domain.catalog import SCENARIOS_BY_ID
+from app.domain.styles import STYLES_BY_ID
 from app.providers.types import (
     CATEGORIES,
     Disposition,
@@ -25,7 +26,7 @@ from app.providers.types import (
     ReplyAnalysisInput,
 )
 
-PROMPT_VERSION = "reply-analysis-prompt-1"
+PROMPT_VERSION = "reply-analysis-prompt-2"  # 2: speaking style (ADR 007)
 MAX_SENSES = 5  # per dictionary entry shown to the model
 
 SYSTEM = """\
@@ -37,7 +38,8 @@ Assess four things independently. Correct grammar can coexist with a naturalness
 agreement). Only real errors; a valid alternative construction is not an error.
 - naturalness: wording that is grammatical but unusual; give a more natural option as a \
 suggestion. Optional improvements are suggestions, never errors.
-- register: whether politeness and style fit the scenario and the target register.
+- register: whether politeness and style fit the scenario and the target register. If the data \
+gives a speaking_style, follow speaking_style_note: forms that fit that style are not errors.
 - loanword_usage: MANDATORY for every reply. Inspect every katakana word, English-derived word, \
 wasei-eigo (和製英語), direct English insertion and possible false friend. For each one decide:
   1. Is it an established Japanese expression? Katakana or English origin alone is NEVER an \
@@ -165,11 +167,20 @@ def json_schema() -> dict[str, Any]:
     }
 
 
+def style_context(style_id: str) -> dict[str, str]:
+    """The session's speaking style and what it makes acceptable (ADR 007); nothing for standard."""
+    style = STYLES_BY_ID.get(style_id)
+    if style is None or not style.analysis_note:
+        return {}
+    return {"speaking_style": f"{style.title} ({style.title_ja})", "speaking_style_note": style.analysis_note}
+
+
 def _data(context: ReplyAnalysisInput) -> dict[str, Any]:
     scenario = SCENARIOS_BY_ID.get(context.scenario)
     return {
         "scenario": f"{scenario.title}: {scenario.goal}" if scenario else context.scenario,
         "target_register": context.target_register,
+        **style_context(context.speaking_style),
         "conversation_before": [
             {"speaker": "AI partner" if t.speaker == "assistant" else "learner", "text": t.text}
             for t in context.nearby_turns

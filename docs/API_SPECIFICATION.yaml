@@ -6,7 +6,7 @@ info:
     Authoritative external API contract for hanashiAI (see docs/TECHNICAL_DESIGN.md §8).
 
     This file is grown milestone by milestone (ADR 001). It currently contains
-    the M0–M8 surface. `backend/tests/test_openapi_contract.py` fails if the
+    the M0–M8 surface plus speaking styles (ADR 007). `backend/tests/test_openapi_contract.py` fails if the
     FastAPI-generated OpenAPI diverges from the `paths` and `components.schemas`
     below (descriptions, summaries and titles are ignored by the comparison).
 
@@ -105,6 +105,22 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ScenarioList'}
+  /api/v1/speaking-styles:
+    get:
+      tags:
+      - sessions
+      summary: List Speaking Styles
+      description: 'Speaking styles of the AI partner (ADR 007), each with whether this server has its adapter
+
+        configured. Unavailable styles are listed so the learner can see what exists.'
+      operationId: listSpeakingStyles
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpeakingStyleList'
   /api/v1/sessions:
     get:
       tags: [sessions]
@@ -1242,26 +1258,99 @@ components:
           items: {$ref: '#/components/schemas/ScenarioOut'}
       required: [items]
     SessionCreate:
-      type: object
+      properties:
+        scenario:
+          type: string
+          title: Scenario
+        register:
+          type: string
+          enum:
+          - casual
+          - polite
+          - formal
+          title: Register
+        speaking_style:
+          type: string
+          enum:
+          - standard
+          - kansai
+          - business
+          - close_friend
+          title: Speaking Style
+          default: standard
       additionalProperties: false
-      properties:
-        scenario: {type: string, description: A scenario id from GET /api/v1/scenarios.}
-        register: {type: string, enum: [casual, polite, formal], description: Must be offered by the scenario.}
-      required: [scenario]
-    Session:
       type: object
+      required:
+      - scenario
+      title: SessionCreate
+    Session:
       properties:
-        id: {type: string, format: uuid}
-        scenario: {type: string}
-        register: {type: string, enum: [casual, polite, formal]}
-        skill_level: {type: string, enum: [beginner, intermediate, advanced]}
-        status: {type: string, enum: [active, paused, ended]}
-        turn_count: {type: integer}
-        created_at: {type: string, format: date-time}
-        updated_at: {type: string, format: date-time}
+        id:
+          type: string
+          format: uuid
+          title: Id
+        scenario:
+          type: string
+          title: Scenario
+        register:
+          type: string
+          enum:
+          - casual
+          - polite
+          - formal
+          title: Register
+        skill_level:
+          type: string
+          enum:
+          - beginner
+          - intermediate
+          - advanced
+          title: Skill Level
+        speaking_style:
+          type: string
+          enum:
+          - standard
+          - kansai
+          - business
+          - close_friend
+          title: Speaking Style
+        status:
+          type: string
+          enum:
+          - active
+          - paused
+          - ended
+          title: Status
+        turn_count:
+          type: integer
+          title: Turn Count
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
         ended_at:
-          anyOf: [{type: string, format: date-time}, {type: 'null'}]
-      required: [id, scenario, register, skill_level, status, turn_count, created_at, updated_at, ended_at]
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Ended At
+      type: object
+      required:
+      - id
+      - scenario
+      - register
+      - skill_level
+      - speaking_style
+      - status
+      - turn_count
+      - created_at
+      - updated_at
+      - ended_at
+      title: Session
     SessionList:
       type: object
       properties:
@@ -2809,3 +2898,64 @@ components:
       - text
       - turn_ids
       title: SummaryStrength
+    SpeakingStyleList:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/SpeakingStyleOut'
+          type: array
+          title: Items
+      type: object
+      required:
+      - items
+      title: SpeakingStyleList
+    SpeakingStyleOut:
+      properties:
+        id:
+          type: string
+          enum:
+          - standard
+          - kansai
+          - business
+          - close_friend
+          title: Id
+        title:
+          type: string
+          title: Title
+        title_ja:
+          type: string
+          title: Title Ja
+        description:
+          type: string
+          title: Description
+        registers:
+          items:
+            type: string
+            enum:
+            - casual
+            - polite
+            - formal
+          type: array
+          title: Registers
+        available:
+          type: boolean
+          title: Available
+        unavailable_reason:
+          anyOf:
+          - type: string
+            const: adapter_not_configured
+          - type: 'null'
+          title: Unavailable Reason
+      type: object
+      required:
+      - id
+      - title
+      - title_ja
+      - description
+      - registers
+      - available
+      - unavailable_reason
+      title: SpeakingStyleOut
+      description: 'A speaking style of the AI partner (ADR 007). ``available`` is false when the deployment
+
+        has no adapter model configured for it; such a style cannot be chosen.'

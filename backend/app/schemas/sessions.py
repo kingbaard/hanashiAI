@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
 from app.domain.catalog import SCENARIOS_BY_ID, RegisterId, SkillLevel
+from app.domain.styles import STANDARD, STYLES_BY_ID, StyleId
 
 SessionStatus = Literal["active", "paused", "ended"]
 
@@ -27,6 +28,29 @@ class ScenarioList(BaseModel):
     items: list[ScenarioOut]
 
 
+class SpeakingStyleOut(BaseModel):
+    """A speaking style of the AI partner (ADR 007). ``available`` is false when the deployment
+    has no adapter model configured for it; such a style cannot be chosen."""
+
+    id: StyleId
+    title: str
+    title_ja: str
+    description: str
+    registers: list[RegisterId]
+    available: bool
+    unavailable_reason: Literal["adapter_not_configured"] | None
+
+
+class SpeakingStyleList(BaseModel):
+    items: list[SpeakingStyleOut]
+
+
+def style_registers(scenario_id: str, style_id: str) -> tuple[RegisterId, ...]:
+    """Registers offered by both the scenario and the style, in the scenario's order."""
+    scenario, style = SCENARIOS_BY_ID[scenario_id], STYLES_BY_ID[style_id]
+    return tuple(r for r in scenario.registers if r in style.registers)
+
+
 # BaseModel defines a ``register`` attribute, so the field is ``register_`` in Python
 # and ``register`` in JSON.
 _ALIASED = ConfigDict(populate_by_name=True, serialize_by_alias=True)
@@ -36,8 +60,9 @@ class SessionCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", **_ALIASED)
 
     scenario: str
-    # Defaults to the scenario's first allowed register.
+    # Defaults to the first register offered by both the scenario and the speaking style.
     register_: RegisterId | SkipJsonSchema[None] = Field(default=None, alias="register")
+    speaking_style: StyleId = STANDARD
 
     @model_validator(mode="after")
     def _check_catalog(self) -> SessionCreate:
@@ -46,6 +71,15 @@ class SessionCreate(BaseModel):
             raise ValueError(f"unknown scenario {self.scenario!r}")
         if self.register_ is not None and self.register_ not in scenario.registers:
             raise ValueError(f"register {self.register_!r} is not offered for scenario {self.scenario!r}")
+        shared = style_registers(self.scenario, self.speaking_style)
+        if not shared:
+            raise ValueError(
+                f"speaking style {self.speaking_style!r} does not fit scenario {self.scenario!r}"
+            )
+        if self.register_ is not None and self.register_ not in shared:
+            raise ValueError(
+                f"register {self.register_!r} is not offered for speaking style {self.speaking_style!r}"
+            )
         return self
 
 
@@ -56,6 +90,7 @@ class Session(BaseModel):
     scenario: str
     register_: RegisterId = Field(alias="register")
     skill_level: SkillLevel
+    speaking_style: StyleId
     status: SessionStatus
     turn_count: int
     created_at: datetime

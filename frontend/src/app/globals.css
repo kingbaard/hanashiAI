@@ -1435,3 +1435,14 @@ mark.hl-selected {
   flex-wrap: wrap;
   gap: 0 10px;
 }
+
+/* Speaking styles (ADR 007) */
+.scenario-option.option-disabled {
+  cursor: not-allowed;
+  color: var(--muted);
+}
+
+.option-note {
+  font-size: 0.9rem;
+  font-style: italic;
+}

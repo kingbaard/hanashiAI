@@ -211,6 +211,7 @@ async def build_input(
         ),
         unanalyzed_replies=tuple(r.label for r in snapshot.replies if r.run_state != "completed"),
         explanation_language="ja" if explanation_language == "ja" else "en",
+        speaking_style=session.speaking_style,
     )
     return context, findings
 

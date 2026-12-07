@@ -18,6 +18,7 @@ from typing import Any
 
 from app.providers.errors import ProviderError, ProviderErrorCode
 from app.providers.protocols import DeltaCallback
+from app.providers.style_models import model_for_style
 from app.providers.types import (
     REPLY_ANALYSIS_SCHEMA_VERSION,
     SESSION_SUMMARY_SCHEMA_VERSION,
@@ -90,11 +91,15 @@ class FakeSpeechRecognizer(_FailureInjection):
 
 
 class FakeConversationModel(_FailureInjection):
+    """Canned replies; a speaking style uses its configured adapter name as the model ID and the
+    fixture replies for that style (``"style:<id>"``), so style selection is testable offline."""
+
     role = "conversation"
 
-    def __init__(self, model_id: str, **kw: Any) -> None:
+    def __init__(self, model_id: str, style_models: dict[str, str] | None = None, **kw: Any) -> None:
         super().__init__(**kw)
         self.model_id = model_id
+        self.style_models = dict(style_models or {})
 
     async def stream(self, context: ConversationContext, on_delta: DeltaCallback) -> ConversationReply:
         """Hands the canned reply over in small pieces, like a token stream."""
@@ -105,14 +110,19 @@ class FakeConversationModel(_FailureInjection):
 
     async def generate(self, context: ConversationContext) -> ConversationReply:
         self._enter()
+        model_id = model_for_style(
+            self.style_models, self.model_id, context.speaking_style, provider=PROVIDER
+        )
         fx = load_fixtures()["conversation"]
-        replies: list[str] = fx.get(context.scenario, fx["default"])
+        replies: list[str] = fx.get(f"style:{context.speaking_style}") or fx.get(
+            context.scenario, fx["default"]
+        )
         learner_turns = sum(1 for t in context.history if t.speaker == "learner")
         text = replies[learner_turns % len(replies)]
         return ConversationReply(
             text=text,
             provider=PROVIDER,
-            model_id=self.model_id,
+            model_id=model_id,
             prompt_version=FAKE_PROMPT_VERSION,
             usage=ProviderUsage(
                 input_units=len(context.learner_text), output_units=len(text), unit="characters"

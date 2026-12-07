@@ -18,9 +18,10 @@ from typing import Annotated, Any
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.domain.catalog import SCENARIOS_BY_ID
+from app.prompts.analysis import style_context
 from app.providers.types import SessionAnalysisInput
 
-PROMPT_VERSION = "session-summary-prompt-1"
+PROMPT_VERSION = "session-summary-prompt-2"  # 2: speaking style (ADR 007)
 
 SYSTEM = """\
 You summarize a short practice conversation between a learner of Japanese and an AI partner, \
@@ -93,6 +94,7 @@ def _data(context: SessionAnalysisInput) -> dict[str, Any]:
     return {
         "scenario": f"{scenario.title}: {scenario.goal}" if scenario else context.scenario,
         "target_register": context.target_register,
+        **style_context(context.speaking_style),
         "turns": [
             {
                 "speaker": "AI partner" if t.speaker == "assistant" else f"learner {t.label}",

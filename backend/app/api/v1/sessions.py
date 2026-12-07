@@ -32,9 +32,11 @@ async def list_sessions(
     operation_id="createSession",
     responses=error_responses(403, 503),
 )
-async def create_session(body: SessionCreate, db: DbSession, user: CurrentUser) -> Session:
-    """Start a session. Skill level is copied from the profile at creation time."""
-    return await sessions.create_session(db, user, body)
+async def create_session(request: Request, body: SessionCreate, db: DbSession, user: CurrentUser) -> Session:
+    """Start a session. Skill level is copied from the profile at creation time. A speaking style
+    other than ``standard`` needs its adapter configured (422 ``style_unavailable`` otherwise)."""
+    style_models = request.app.state.settings.conversation_style_models
+    return await sessions.create_session(db, user, body, style_models=style_models)
 
 
 @router.get(

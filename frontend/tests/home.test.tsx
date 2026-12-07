@@ -9,7 +9,20 @@ describe("HomePage", () => {
     mockApi({
       "GET /api/v1/scenarios": () => ({ status: 200, body: SCENARIOS }),
       "GET /api/v1/me": () => ({ status: 200, body: ME }),
-      "GET /api/v1/sessions": () => ({ status: 200, body: { items: [session()] } }),
+      "GET /api/v1/sessions": () => ({
+        status: 200,
+        body: {
+          items: [
+            session(),
+            session({
+              id: "33333333-3333-4333-8333-333333333333",
+              scenario: "free_conversation",
+              register: "casual",
+              speaking_style: "kansai",
+            }),
+          ],
+        },
+      }),
     });
   });
 
@@ -25,6 +38,11 @@ describe("HomePage", () => {
     render(<HomePage />);
     const link = await screen.findByRole("link", { name: /Restaurant roleplay/ });
     expect(link).toHaveAttribute("href", "/sessions/11111111-1111-4111-8111-111111111111");
-    expect(screen.getByText("Active")).toBeInTheDocument();
+    expect(screen.getAllByText("Active")).toHaveLength(2);
+    // A speaking style other than standard is shown (ADR 007).
+    expect(link).not.toHaveTextContent("Kansai");
+    expect(await screen.findByRole("link", { name: /Free conversation/ })).toHaveTextContent(
+      "Kansai-ben (関西弁)",
+    );
   });
 });

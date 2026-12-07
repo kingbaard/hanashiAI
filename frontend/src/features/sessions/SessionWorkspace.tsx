@@ -3,7 +3,13 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errorMessage, type Session, type Transcript, type Turn } from "@/lib/api/client";
-import { REGISTER_LABELS, SKILL_LABELS, STATUS_LABELS, formatDateTime } from "@/lib/labels";
+import {
+  REGISTER_LABELS,
+  SKILL_LABELS,
+  STATUS_LABELS,
+  STYLE_LABELS,
+  formatDateTime,
+} from "@/lib/labels";
 import {
   ConversationPanel,
   applyTranscript,
@@ -199,6 +205,10 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
             <div>
               <dt>Register</dt>
               <dd>{REGISTER_LABELS[session.register]}</dd>
+            </div>
+            <div>
+              <dt>Speaking style</dt>
+              <dd>{STYLE_LABELS[session.speaking_style]}</dd>
             </div>
             <div>
               <dt>Level</dt>

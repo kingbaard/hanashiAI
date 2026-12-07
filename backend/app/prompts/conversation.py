@@ -9,9 +9,10 @@ instructions).
 from __future__ import annotations
 
 from app.domain.catalog import SCENARIOS_BY_ID
+from app.domain.styles import STYLES_BY_ID
 from app.providers.types import ConversationContext
 
-PROMPT_VERSION = "conversation-4"
+PROMPT_VERSION = "conversation-5"  # 5: speaking style line (ADR 007)
 
 INTERRUPTED_NOTE = "Note: the learner interrupted you at this point and did not hear the rest."
 
@@ -42,11 +43,13 @@ _ROLE = {
 def system_prompt(context: ConversationContext) -> str:
     scenario = SCENARIOS_BY_ID.get(context.scenario)
     goal = scenario.goal if scenario else "Have a natural conversation"
+    style = STYLES_BY_ID.get(context.speaking_style)
     return "\n".join(
         [
             _ROLE.get(context.scenario, _ROLE["free_conversation"]),
             f"Scenario goal for the learner: {goal}.",
             _REGISTER[context.target_register],
+            *([style.partner_instruction] if style and style.partner_instruction else []),
             _LEVEL.get(context.skill_level, _LEVEL["beginner"]),
             "Rules:",
             "- Reply only in Japanese (no English, no romaji, no translations).",

@@ -107,11 +107,12 @@ def _openai_compatible_conversation(settings: Settings) -> ConversationModel:
         timeout_seconds=settings.conversation_timeout_seconds,
         max_tokens=settings.conversation_max_tokens,
         temperature=settings.conversation_temperature,
+        style_models=settings.conversation_style_models,
     )
 
 
 _CONVERSATION: dict[str, Callable[[Settings], ConversationModel]] = {
-    FAKE_PROVIDER: lambda s: FakeConversationModel(s.conversation_model),
+    FAKE_PROVIDER: lambda s: FakeConversationModel(s.conversation_model, s.conversation_style_models),
     OPENAI_COMPATIBLE_PROVIDER: _openai_compatible_conversation,
 }
 

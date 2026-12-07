@@ -31,6 +31,7 @@ describe("SessionWorkspace", () => {
       "Restaurant roleplay",
     );
     expect(screen.getByText("Polite (です・ます)")).toBeInTheDocument();
+    expect(screen.getByText("Standard Japanese (標準語)")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Resume" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "End session" })).toBeInTheDocument();

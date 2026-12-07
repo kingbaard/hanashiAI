@@ -24,6 +24,7 @@ from app.prompts.conversation import PROMPT_VERSION, build_messages
 from app.providers.errors import ProviderError, ProviderErrorCode
 from app.providers.http import json_body, make_client, send, status_error
 from app.providers.protocols import DeltaCallback
+from app.providers.style_models import model_for_style
 from app.providers.types import (
     REPLY_ANALYSIS_SCHEMA_VERSION,
     SESSION_SUMMARY_SCHEMA_VERSION,
@@ -62,9 +63,11 @@ class OpenAICompatibleConversationModel:
         timeout_seconds: float,
         max_tokens: int,
         temperature: float,
+        style_models: dict[str, str] | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self.model_id = model_id
+        self._style_models = dict(style_models or {})
         self._timeout_seconds = timeout_seconds
         self._max_tokens = max_tokens
         self._temperature = temperature
@@ -79,8 +82,11 @@ class OpenAICompatibleConversationModel:
         await self._client.aclose()
 
     async def generate(self, context: ConversationContext) -> ConversationReply:
+        requested = model_for_style(
+            self._style_models, self.model_id, context.speaking_style, provider=PROVIDER
+        )
         body = {
-            "model": self.model_id,
+            "model": requested,
             "messages": build_messages(context),
             "max_tokens": self._max_tokens,
             "temperature": self._temperature,
@@ -104,7 +110,7 @@ class OpenAICompatibleConversationModel:
         return ConversationReply(
             text=text,
             provider=PROVIDER,
-            model_id=str(data.get("model") or self.model_id),
+            model_id=str(data.get("model") or requested),
             prompt_version=PROMPT_VERSION,
             provider_request_id=response.headers.get("x-request-id") or data.get("id"),
             usage=ProviderUsage(
@@ -119,8 +125,11 @@ class OpenAICompatibleConversationModel:
     async def stream(self, context: ConversationContext, on_delta: DeltaCallback) -> ConversationReply:
         """Server-sent Chat Completions stream (``stream: true``). The whole call is bounded by
         the conversation timeout, not just each read."""
+        requested = model_for_style(
+            self._style_models, self.model_id, context.speaking_style, provider=PROVIDER
+        )
         body = {
-            "model": self.model_id,
+            "model": requested,
             "messages": build_messages(context),
             "max_tokens": self._max_tokens,
             "temperature": self._temperature,
@@ -130,7 +139,7 @@ class OpenAICompatibleConversationModel:
         think = ThinkFilter()
         parts: list[str] = []
         usage: dict[str, Any] = {}
-        model, request_id = self.model_id, None
+        model, request_id = requested, None
 
         async def emit(text: str) -> None:
             if text:
