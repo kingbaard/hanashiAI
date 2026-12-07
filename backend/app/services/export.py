@@ -57,7 +57,7 @@ def _run(run: AnalysisRun, items: list[FeedbackItem], current: bool) -> ExportAn
         is_fixture=run.provider == FAKE_PROVIDER,
         created_at=run.created_at,
         error_code=run.error_code,
-        assessments=Assessments.model_validate(run.result_json) if run.result_json else None,
+        assessments=Assessments.from_stored(run.result_json) if run.result_json else None,
         findings=[i for i in out if i.verification_state == "accepted"],
         withheld=[i for i in out if i.verification_state != "accepted"],
     )

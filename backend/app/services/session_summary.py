@@ -205,6 +205,7 @@ async def build_input(
                 disposition=item.disposition,
                 original_text=item.original_text,
                 suggestion=item.suggestion,
+                partner_question=item.partner_question,
             )
             for reply, item in findings
             if item.disposition != "correct"

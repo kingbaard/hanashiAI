@@ -1,6 +1,12 @@
 import type { FeedbackItem, Turn, TurnAnalysis } from "@/lib/api/client";
 
-export const CATEGORIES = ["grammar", "naturalness", "register", "loanword_usage"] as const;
+export const CATEGORIES = [
+  "grammar",
+  "naturalness",
+  "register",
+  "loanword_usage",
+  "responsiveness",
+] as const;
 export type Category = (typeof CATEGORIES)[number];
 
 /** A learner reply in conversation order: "reply 3" is the third thing the learner said. */

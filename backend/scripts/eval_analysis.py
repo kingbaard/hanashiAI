@@ -15,6 +15,9 @@ Reported per run, from ``evals/analysis_cases.json``:
   in the right category (suggested wording is shown for review, not required to match).
 - false flags: corrections/suggestions on ``no_flag`` words, and corrections on
   ``no_correction`` words: the false-correction rate the PRD cares most about.
+- ``no_flag_categories``: any correction/suggestion in these categories is a false flag (e.g.
+  responsiveness on a reply that does answer, ADR 008). ``before`` gives the turns before the
+  reply (``speaker`` learner/assistant), as the app passes nearby turns.
 - unexpected corrections: corrections not matching any ``must_find``. They may be right or
   wrong; a person has to judge them, which is why no precision figure is computed here.
 
@@ -43,7 +46,7 @@ from app.providers.fake import FakeAnalysisModel, FakeDictionaryProvider
 from app.providers.jmdict import JmdictDictionaryProvider
 from app.providers.openai_compatible import OpenAICompatibleAnalysisModel
 from app.providers.protocols import AnalysisModel, DictionaryProvider
-from app.providers.types import FeedbackItem, ReplyAnalysisInput
+from app.providers.types import ConversationTurn, FeedbackItem, ReplyAnalysisInput
 
 CASES = Path(__file__).resolve().parent.parent / "evals" / "analysis_cases.json"
 FLAGS = ("correction", "suggestion")
@@ -77,6 +80,8 @@ async def _run_case(
     text = case["text"]
     candidates = find_candidates(text, dictionary)
     version = dictionary.get_version().dataset_version
+    before = tuple(ConversationTurn(speaker=t["speaker"], text=t["text"]) for t in case.get("before", []))
+    partner_turn = before[-1].text if before and before[-1].speaker == "assistant" else None
     started = time.monotonic()
     try:
         output = await analyzer.analyze_reply(
@@ -86,6 +91,7 @@ async def _run_case(
                 text=text,
                 scenario=case["scenario"],
                 target_register=case["register"],
+                nearby_turns=before,
                 lexical_candidates=candidates,
                 dictionary_version=version,
                 speaking_style=case.get("speaking_style", "standard"),
@@ -93,7 +99,7 @@ async def _run_case(
         )
     except ProviderError as exc:
         return {"id": case["id"], "text": text, "failed": str(exc), "seconds": time.monotonic() - started}
-    verified = verify_output(output, text, candidates, version)
+    verified = verify_output(output, text, candidates, version, partner_turn)
     items = [i for i in verified.all_items() if i.verification_state == "accepted"]
     withheld = [i for i in verified.all_items() if i.verification_state != "accepted"]
 
@@ -111,17 +117,26 @@ async def _run_case(
         )
         got = hit.suggestion if hit else None
         found.append({**want, "found": hit is not None, "got": got, "fixed": _fix_matches(want, got)})
-    false_flags = [
-        {"word": w, "item": i.model_dump(mode="json")}
-        for w in case.get("no_flag", [])
-        for i in items
-        if i.disposition in FLAGS and _overlaps(i, text, w)
-    ] + [
-        {"word": w, "item": i.model_dump(mode="json")}
-        for w in case.get("no_correction", [])
-        for i in items
-        if i.disposition == "correction" and _overlaps(i, text, w)
-    ]
+    false_flags = (
+        [
+            {"word": w, "item": i.model_dump(mode="json")}
+            for w in case.get("no_flag", [])
+            for i in items
+            if i.disposition in FLAGS and _overlaps(i, text, w)
+        ]
+        + [
+            {"word": w, "item": i.model_dump(mode="json")}
+            for w in case.get("no_correction", [])
+            for i in items
+            if i.disposition == "correction" and _overlaps(i, text, w)
+        ]
+        + [
+            {"word": f"[{c}]", "item": i.model_dump(mode="json")}
+            for c in case.get("no_flag_categories", [])
+            for i in items
+            if i.disposition in FLAGS and i.category == c
+        ]
+    )
     expected_quotes = [w["quote"] for w in case.get("must_find", [])]
     unexpected = [
         i.model_dump(mode="json")
@@ -195,6 +210,7 @@ async def main() -> None:
     parser.add_argument("--max-tokens", type=int, default=2000)
     parser.add_argument("--reasoning-effort", help='sent as reasoning_effort, e.g. "none"')
     parser.add_argument("--jmdict", type=Path, help="JMdict SQLite (default: fake dictionary)")
+    parser.add_argument("--only", help="run only cases whose id starts with this prefix")
     args = parser.parse_args()
 
     analyzer: AnalysisModel
@@ -218,7 +234,8 @@ async def main() -> None:
         JmdictDictionaryProvider(args.jmdict) if args.jmdict else FakeDictionaryProvider()
     )
     data = json.loads(CASES.read_text(encoding="utf-8"))
-    results = [await _run_case(c, analyzer, dictionary) for c in data["cases"]]
+    cases = [c for c in data["cases"] if not args.only or c["id"].startswith(args.only)]
+    results = [await _run_case(c, analyzer, dictionary) for c in cases]
 
     out = Path("../.data/evals") / f"analysis-{datetime.now(UTC):%Y%m%dT%H%M%S}"
     out.mkdir(parents=True, exist_ok=True)

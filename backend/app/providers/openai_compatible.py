@@ -419,6 +419,9 @@ class OpenAICompatibleAnalysisModel:
                         explanation=i.explanation,
                         lexical_kind=i.lexical_kind if category == "loanword_usage" else None,
                         usage_status=i.usage_status if category == "loanword_usage" else None,
+                        partner_question=(i.partner_question or None)
+                        if category == "responsiveness"
+                        else None,
                         dictionary_refs=tuple(
                             DictionaryRef(
                                 entry_id=r.entry_id,
@@ -437,6 +440,7 @@ class OpenAICompatibleAnalysisModel:
             naturalness=assessment("naturalness", wire.naturalness),
             register_=assessment("register", wire.register_),
             loanword_usage=assessment("loanword_usage", wire.loanword_usage),
+            responsiveness=assessment("responsiveness", wire.responsiveness),
             provider=PROVIDER,
             model_id=str(data.get("model") or self.model_id),
             prompt_version=analysis_prompt.PROMPT_VERSION,

@@ -6,7 +6,7 @@ info:
     Authoritative external API contract for hanashiAI (see docs/TECHNICAL_DESIGN.md §8).
 
     This file is grown milestone by milestone (ADR 001). It currently contains
-    the M0–M8 surface plus speaking styles (ADR 007) and AI session titles. `backend/tests/test_openapi_contract.py` fails if the
+    the M0–M8 surface plus speaking styles (ADR 007), AI session titles and responsiveness (ADR 008). `backend/tests/test_openapi_contract.py` fails if the
     FastAPI-generated OpenAPI diverges from the `paths` and `components.schemas`
     below (descriptions, summaries and titles are ignored by the comparison).
 
@@ -1886,12 +1886,18 @@ components:
           $ref: '#/components/schemas/CategoryStatus'
         loanword_usage:
           $ref: '#/components/schemas/CategoryStatus'
+        responsiveness:
+          $ref: '#/components/schemas/CategoryStatus'
+          description: Whether the reply answers what the partner just asked (ADR 008); `not_assessed` for
+            the first reply and for analyses made before this check.
       type: object
       required:
       - grammar
       - naturalness
       - register
       - loanword_usage
+      - responsiveness
+      title: Assessments
       description: 'Independent assessments: correct grammar can coexist with a naturalness suggestion.'
     CategoryStatus:
       properties:
@@ -1929,8 +1935,10 @@ components:
         id:
           type: string
           format: uuid
+          title: Id
         key:
           type: string
+          title: Key
           description: Stable within the run, e.g. grammar-1.
         category:
           type: string
@@ -1939,6 +1947,8 @@ components:
           - naturalness
           - register
           - loanword_usage
+          - responsiveness
+          title: Category
         disposition:
           type: string
           enum:
@@ -1946,30 +1956,37 @@ components:
           - correction
           - suggestion
           - uncertain
+          title: Disposition
         verification_state:
           type: string
           enum:
           - accepted
           - abstained
           - disputed
+          title: Verification State
         start_cp:
           anyOf:
           - type: integer
           - type: 'null'
+          title: Start Cp
           description: Code-point offset into `text`, inclusive.
         end_cp:
           anyOf:
           - type: integer
           - type: 'null'
+          title: End Cp
           description: Code-point offset into `text`, exclusive.
         original_text:
           type: string
+          title: Original Text
         suggestion:
           anyOf:
           - type: string
           - type: 'null'
+          title: Suggestion
         explanation:
           type: string
+          title: Explanation
         lexical_kind:
           anyOf:
           - type: string
@@ -1980,6 +1997,7 @@ components:
             - code_switch
             - other
           - type: 'null'
+          title: Lexical Kind
         usage_status:
           anyOf:
           - type: string
@@ -1989,15 +2007,24 @@ components:
             - meaning_mismatch
             - uncertain
           - type: 'null'
+          title: Usage Status
         dictionary_refs:
           items:
             $ref: '#/components/schemas/DictionaryRef'
           type: array
+          title: Dictionary Refs
           description: Only entries and senses the dictionary actually returned for this text.
+        partner_question:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Partner Question
+          description: 'Responsiveness items: the partner''s question the reply did not answer, as heard.'
         verification_note:
           anyOf:
           - type: string
           - type: 'null'
+          title: Verification Note
           description: Why the server withheld or adjusted the item.
       type: object
       required:
@@ -2014,7 +2041,9 @@ components:
       - lexical_kind
       - usage_status
       - dictionary_refs
+      - partner_question
       - verification_note
+      title: FeedbackItemOut
     TurnAnalysis:
       properties:
         turn_id:
@@ -2262,6 +2291,7 @@ components:
           - naturalness
           - register
           - loanword_usage
+          - responsiveness
           title: Category
         corrections:
           items:
@@ -2803,6 +2833,7 @@ components:
             - naturalness
             - register
             - loanword_usage
+            - responsiveness
           type: array
           maxItems: 3
           title: Practice

@@ -25,6 +25,7 @@ function item(o: Record<string, unknown>) {
     lexical_kind: null,
     usage_status: null,
     dictionary_refs: [],
+    partner_question: null,
     verification_note: null,
     ...o,
   };
@@ -41,6 +42,7 @@ function analysis(o: Record<string, unknown> = {}) {
       naturalness: OK(),
       register: OK("polite throughout"),
       loanword_usage: OK("no English-derived words"),
+      responsiveness: OK("answers the question"),
     },
     items: [item({})],
     withheld: [],
@@ -109,6 +111,43 @@ describe("ReplyAnalysis", () => {
     expect(screen.getByText("established loanword, depends on the setting")).toBeInTheDocument();
     expect(screen.getByText(/jmdict:1080510, sense 1 \(release 2026-12-06\)/)).toBeInTheDocument();
     expect(screen.queryByText("Correction")).not.toBeInTheDocument();
+  });
+
+  it("shows the partner's question a reply left unanswered", async () => {
+    const reply = "お会計をお願いします。";
+    mockApi({
+      [ROUTE]: ok(
+        analysis({
+          text: reply,
+          assessments: {
+            grammar: OK(),
+            naturalness: OK(),
+            register: OK(),
+            loanword_usage: OK(),
+            responsiveness: { status: "issues_found", rationale: "the rice question" },
+          },
+          items: [
+            item({
+              key: "responsiveness-1",
+              category: "responsiveness",
+              start_cp: 0,
+              end_cp: 11,
+              original_text: reply,
+              suggestion: "ご飯は大丈夫です。お会計をお願いします。",
+              explanation: "Your partner offered rice; answer before asking for the bill.",
+              partner_question: "ご飯と一緒にどうですか？",
+            }),
+          ],
+        }),
+      ),
+    });
+    const user = userEvent.setup();
+    render(<ReplyAnalysis turnId={TID} revisionNo={1} text={reply} />);
+    await user.click(await screen.findByText("Feedback: 1 correction"));
+    expect(screen.getByText("ご飯と一緒にどうですか？")).toBeInTheDocument();
+    expect(screen.getByText(/Your partner asked:/)).toBeInTheDocument();
+    const row = screen.getByText("Answering your partner", { selector: "dt" }).closest("div")!;
+    expect(within(row).getByText("Points below")).toBeInTheDocument();
   });
 
   it("keeps withheld points apart and says they are not mistakes", async () => {

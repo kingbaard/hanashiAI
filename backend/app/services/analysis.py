@@ -30,6 +30,7 @@ def _item(row: FeedbackItem) -> FeedbackItemOut:
             "lexical_kind": row.lexical_kind,
             "usage_status": row.usage_status,
             "dictionary_refs": row.dictionary_refs,
+            "partner_question": row.partner_question,
             "verification_note": row.verification_note,
         }
     )
@@ -95,7 +96,7 @@ async def turn_analysis(db: AsyncSession, owner: User, turn_id: uuid.UUID) -> Tu
         update={
             "state": "completed",
             "text": text,
-            "assessments": Assessments.model_validate(run.result_json),
+            "assessments": Assessments.from_stored(run.result_json),
             "items": [i for i in items if i.verification_state == "accepted"],
             "withheld": [i for i in items if i.verification_state != "accepted"],
             "provenance": provenance,

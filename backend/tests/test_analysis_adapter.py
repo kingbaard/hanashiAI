@@ -40,6 +40,7 @@ def _assessment(status: str = "ok", items: list[dict[str, Any]] | None = None) -
 
 
 GOOD = {
+    "responsiveness": _assessment(),
     "grammar": _assessment(),
     "naturalness": _assessment(),
     "register": _assessment(),

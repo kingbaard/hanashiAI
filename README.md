@@ -20,8 +20,9 @@ No authentication by design: the MVP demo runs as a single built-in demo user an
 
 - **Speaking styles (ADR 007):** the New session form offers standard Japanese, Kansai-ben, business and close friend. Each non-standard style is spoken by a LoRA adapter named in `CONVERSATION_STYLE_MODELS`; styles without one are shown disabled. The analyzer is told the style, so dialect forms that fit it are not errors. No adapters have been trained yet.
 - **Session titles:** after two exchanges, and again when the session ends, the analysis model names the conversation (e.g. "Ordering ramen and gyoza"); the list and the session header show it, with the scenario kept beside it.
+- **Answering your partner (ADR 008):** each reply is also checked for whether it answers the question the AI partner just asked. An ignored question is shown as a correction, quoting the question, with a reply that answers it; the summary says where questions went unanswered.
 
-What does **not** exist yet: a *validated* analysis model. A local `qwen3.5:9b` analyzer has been run on 58 draft (not native-reviewed) cases with first results recorded in the implementation plan (M9, 2026-12-07); no precision figure exists until native review. Apart from the dated, single-machine measurements in ADR 004, latency, cost and correction-quality figures in the docs are targets, not measurements.
+What does **not** exist yet: a *validated* analysis model. A local `qwen3.5:9b` analyzer has been run on 58 draft (not native-reviewed) cases (8 responsiveness cases added since) with first results recorded in the implementation plan (M9, 2026-12-07); no precision figure exists until native review. Apart from the dated, single-machine measurements in ADR 004, latency, cost and correction-quality figures in the docs are targets, not measurements.
 
 ## Quick start
 

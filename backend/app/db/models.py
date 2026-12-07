@@ -31,7 +31,7 @@ REGISTERS = ("casual", "polite", "formal")
 SKILL_LEVELS = ("beginner", "intermediate", "advanced")
 EXPLANATION_LANGUAGES = ("en", "ja")
 ANALYSIS_RUN_STATES = ("completed", "failed", "superseded")
-FEEDBACK_CATEGORIES = ("grammar", "naturalness", "register", "loanword_usage")
+FEEDBACK_CATEGORIES = ("grammar", "naturalness", "register", "loanword_usage", "responsiveness")
 FEEDBACK_DISPOSITIONS = ("correct", "correction", "suggestion", "uncertain")
 VERIFICATION_STATES = ("accepted", "abstained", "disputed")
 LEXICAL_KINDS = ("established_loanword", "wasei_eigo", "false_friend", "code_switch", "other")
@@ -413,6 +413,8 @@ class FeedbackItem(Base):
     explanation: Mapped[str] = mapped_column(Text, nullable=False)
     lexical_kind: Mapped[str | None] = mapped_column(String(32))
     usage_status: Mapped[str | None] = mapped_column(String(32))
+    # Responsiveness items: the partner's unanswered question, as heard (ADR 008).
+    partner_question: Mapped[str | None] = mapped_column(Text)
     dictionary_refs: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, nullable=False, server_default=text("'[]'::jsonb")
     )

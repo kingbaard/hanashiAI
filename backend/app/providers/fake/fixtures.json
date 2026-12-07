@@ -320,6 +320,46 @@
           }
         ]
       }
+    },
+    "restaurant::お水もください。": {
+      "grammar": {
+        "status": "ok",
+        "rationale": "Fixture: no grammar issues.",
+        "items": []
+      },
+      "naturalness": {
+        "status": "ok",
+        "rationale": "Fixture: natural request.",
+        "items": []
+      },
+      "register": {
+        "status": "ok",
+        "rationale": "Fixture: polite request fits the restaurant.",
+        "items": []
+      },
+      "loanword_usage": {
+        "status": "ok",
+        "rationale": "Fixture: no English-derived vocabulary.",
+        "items": []
+      },
+      "responsiveness": {
+        "status": "issues_found",
+        "rationale": "Fixture: the partner asked about the size; the reply did not answer.",
+        "items": [
+          {
+            "id": "fixture-responsiveness-1",
+            "category": "responsiveness",
+            "disposition": "correction",
+            "verification_state": "accepted",
+            "start_cp": 0,
+            "end_cp": 8,
+            "original_text": "お水もください。",
+            "suggestion": "普通サイズでお願いします。それと、お水もください。",
+            "explanation": "Fixture: answer the size question before asking for something else.",
+            "partner_question": "サイズはどうなさいますか。"
+          }
+        ]
+      }
     }
   },
   "dictionary": {

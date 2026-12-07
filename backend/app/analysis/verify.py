@@ -19,6 +19,10 @@ Rules, per item:
 5. Loanword items need a kind and usage status that agree with the label: ``appropriate`` is
    ``correct``, ``uncertain`` is ``uncertain``, ``context_limited`` is at most a suggestion.
 6. The model cannot mark items ``disputed`` (that is the learner's action).
+7. Responsiveness items (ADR 008) must quote the partner's question in ``partner_question``, and
+   that quote must be in the partner's turn just before the reply, as the learner heard it.
+   Without such a turn the category is not assessed. A correction stays a correction: leaving
+   a direct question unanswered is a failed exchange, not a style choice.
 
 Item IDs are reassigned per category (``grammar-1`` …) so they are unique within a run.
 """
@@ -56,12 +60,17 @@ def _withhold(item: FeedbackItem, note: str) -> FeedbackItem:
     return item.model_copy(update={"verification_state": "abstained", "verification_note": note})
 
 
+def _squash(text: str) -> str:
+    return "".join(text.split())
+
+
 def _verify_item(
     item: FeedbackItem,
     category: str,
     text: str,
     retrieved: set[tuple[str, int]],
     dictionary_version: str | None,
+    partner_turn: str | None = None,
 ) -> FeedbackItem:
     notes: list[str] = []
     update: dict[str, object] = {"category": category}
@@ -128,6 +137,17 @@ def _verify_item(
         }[status]
         if disposition not in allowed:
             return _withhold(verified, "The loanword assessment contradicted itself.")
+
+    # 7. responsiveness needs the partner's real question
+    if category == "responsiveness" and disposition != "correct":
+        asked = _squash(item.partner_question or "")
+        if not asked or partner_turn is None or asked not in _squash(partner_turn):
+            return _withhold(
+                verified,
+                "The partner's question it refers to is not in what the partner said just before.",
+            )
+    elif item.partner_question is not None:
+        verified = verified.model_copy(update={"partner_question": None})
     return verified
 
 
@@ -136,13 +156,26 @@ def verify_output(
     text: str,
     candidates: tuple[LexicalCandidate, ...],
     dictionary_version: str | None,
+    partner_turn: str | None = None,
 ) -> ReplyAnalysisOutput:
+    """``partner_turn``: the AI partner's turn just before the reply, as the learner heard it, or
+    None if the reply does not follow one (then responsiveness is not assessed)."""
     retrieved = {(e.entry_id, s.sense_index) for c in candidates for e in c.entries for s in e.senses}
     assessments: dict[str, CategoryAssessment] = {}
     for category in CATEGORIES:
         assessment: CategoryAssessment = getattr(output, "register_" if category == "register" else category)
+        if category == "responsiveness" and partner_turn is None:
+            assessments[category] = CategoryAssessment(
+                status="not_assessed",
+                rationale="This reply does not follow a turn by the partner.",
+                items=tuple(
+                    _withhold(i.model_copy(update={"id": f"{category}-{n}"}), "No partner turn to answer.")
+                    for n, i in enumerate(assessment.items, start=1)
+                ),
+            )
+            continue
         items = tuple(
-            _verify_item(item, category, text, retrieved, dictionary_version).model_copy(
+            _verify_item(item, category, text, retrieved, dictionary_version, partner_turn).model_copy(
                 update={"id": f"{category}-{n}"}
             )
             for n, item in enumerate(assessment.items, start=1)
@@ -161,5 +194,6 @@ def verify_output(
             "naturalness": assessments["naturalness"],
             "register_": assessments["register"],
             "loanword_usage": assessments["loanword_usage"],
+            "responsiveness": assessments["responsiveness"],
         }
     )

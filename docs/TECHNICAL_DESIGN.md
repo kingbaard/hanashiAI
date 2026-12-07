@@ -221,7 +221,7 @@ current transcript revision + nearby turns + scenario/register
 
 Use JSON schema/structured output mode where the provider supports it. Validate with Pydantic even if the provider claims schema conformance. One bounded repair attempt may be permitted for malformed JSON; if unsuccessful, fail the job visibly. Never present an unverified or hallucinated dictionary gloss as a JMdict fact. Store `prompt_version`, `schema_version`, `model_id`, and dataset version with each run; do not store chain-of-thought. Allow the analyzer to output **no findings**.
 
-`ReplyAnalysisOutput` should include independent `grammar`, `naturalness`, `register`, and `loanword_usage` assessments with status, short rationale, and `items[]`. Item fields: stable ID, category, `disposition` (`correct`, `correction`, `suggestion`, `uncertain`), exact code-point span where applicable, quoted source text, suggested text (only if relevant), explanation, lexical subtype/usage status, dictionary references when verified, and `verification_state` (`accepted`, `abstained`, `disputed`). A `correct` overall assessment is not required to fabricate a positive item for every word.
+`ReplyAnalysisOutput` should include independent `grammar`, `naturalness`, `register`, `loanword_usage` and `responsiveness` (ADR 008) assessments with status, short rationale, and `items[]`. Item fields: stable ID, category, `disposition` (`correct`, `correction`, `suggestion`, `uncertain`), exact code-point span where applicable, quoted source text, suggested text (only if relevant), explanation, lexical subtype/usage status, dictionary references when verified, and `verification_state` (`accepted`, `abstained`, `disputed`). A `correct` overall assessment is not required to fabricate a positive item for every word.
 
 **Verification policy:** To count an issue as a verified learner mistake, require evidence-grounded accepted verification. For MVP this may combine schema checks, source-span checks, independent analyzer/verifier prompt, and targeted curated rules; this is still subject to false positives. Don't describe an LLM-generated “confidence: 0.94” as a calibrated probability. When uncertain, label `uncertain` and omit a punitive correction. Distinguish acceptable alternative from true error. Keep proposed corrections faithful to the learner's intended meaning.
 
@@ -281,6 +281,10 @@ Create a stable `source_snapshot_hash` from sorted `(turn_id, latest_revision_no
 - Stored on `sessions` (migration 0011) with provider, model, prompt version, time and `title_source_turns`; a job made from no more turns than the stored title does nothing, so an older job never replaces a newer title. The API returns it as `Session.title` (with `source_turns`); the export includes it.
 - A title is a label, not feedback: transcript edits do not invalidate it, failures leave the scenario name in place, and it must not judge the learner's Japanese. Output is cleaned (one line, no surrounding quotes or trailing punctuation, ≤60 code points).
 - `ANALYSIS_TITLE_REASONING_EFFORT` (e.g. `none`) lets titles skip a thinking model's reasoning while reply analysis keeps it.
+
+### 6.9 Responsiveness (2026-12-07, ADR 008)
+
+Each learner reply is also checked for whether it answers the partner's question or offer in the turn just before it, as heard. Findings carry `partner_question`, and verification withholds any whose question is not in that turn. The category is `not_assessed` for a reply with no partner turn before it. Leaving a question unanswered is a `correction`. Stored runs from before this change read as `not_assessed`. The summary may say the learner answered only where they did.
 
 ## 7. Dictionary, tokenization, furigana
 

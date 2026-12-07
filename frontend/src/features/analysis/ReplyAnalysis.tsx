@@ -12,6 +12,7 @@ export const CATEGORY_LABELS = {
   naturalness: "Naturalness",
   register: "Politeness level",
   loanword_usage: "English-derived words",
+  responsiveness: "Answering your partner",
 } as const;
 
 const STATUS_LABELS = {
@@ -327,6 +328,11 @@ function Finding({
           head
         )}
       </p>
+      {item.partner_question && (
+        <p className="finding-question">
+          Your partner asked: <q lang="ja">{item.partner_question}</q>
+        </p>
+      )}
       <p lang="ja" className="finding-text">
         {start !== null && end !== null ? (
           <>

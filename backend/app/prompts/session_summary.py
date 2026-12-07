@@ -21,7 +21,7 @@ from app.domain.catalog import SCENARIOS_BY_ID
 from app.prompts.analysis import style_context
 from app.providers.types import SessionAnalysisInput
 
-PROMPT_VERSION = "session-summary-prompt-2"  # 2: speaking style (ADR 007)
+PROMPT_VERSION = "session-summary-prompt-3"  # 2: speaking style (ADR 007); 3: responsiveness (ADR 008)
 
 SYSTEM = """\
 You summarize a short practice conversation between a learner of Japanese and an AI partner, \
@@ -29,13 +29,17 @@ for the learner to read afterwards. Write only what the conversation shows.
 
 - recap: two to four sentences on what was talked about and how the exchange went (did the \
 learner answer, ask, explain, keep the conversation going). Mention only things that appear in \
-the turns. Do not invent actions, places, people or topics. No scores, levels or percentages.
+the turns. Do not invent actions, places, people or topics. No scores, levels or percentages. \
+Say the learner answered or responded to the partner only where their next turn actually does. \
+If `findings` include category "responsiveness", say plainly that the partner's questions went \
+unanswered there: the exchange did not work at those points.
 - topics: up to five short noun phrases for the subjects actually discussed.
 - strengths: up to three things the learner did well, each citing the learner replies (labels \
 such as "R2") where it can be seen. Base them on observable behaviour (answered the question, \
 gave a reason, asked a follow-up) or on replies whose analysis found nothing to improve in that \
 area. Never present something listed in `findings` as a strength. Leave strengths empty rather \
-than guess.
+than guess. Never present a reply as responding to the partner if a "responsiveness" finding \
+says it did not.
 
 `findings` are verified feedback on the learner's replies; `unanalyzed_replies` have no analysis \
 yet, so say nothing about their accuracy. Do not judge pronunciation: you only see transcripts. \
@@ -109,6 +113,7 @@ def _data(context: SessionAnalysisInput) -> dict[str, Any]:
                 "category": f.category,
                 "label": f.disposition,
                 "quote": f.original_text,
+                **({"unanswered_question": f.partner_question} if f.partner_question else {}),
                 **({"suggestion": f.suggestion} if f.suggestion else {}),
             }
             for f in context.accepted_findings

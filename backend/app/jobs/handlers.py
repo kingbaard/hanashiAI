@@ -774,7 +774,9 @@ class AnalyzeReplyHandler:
             session_id=session_id,
             turn_id=turn_id,
         )
-        output = verify_output(output, text, candidates, dictionary_version)
+        # The partner's turn just before the reply, as heard (ADR 008: responsiveness).
+        partner_turn = nearby[-1].text if nearby and nearby[-1].speaker == "assistant" else None
+        output = verify_output(output, text, candidates, dictionary_version, partner_turn)
 
         async with ctx.sessionmaker() as db:
             turn = await db.get(Turn, turn_id, with_for_update=True)  # serializes with edits
@@ -890,6 +892,7 @@ async def _store_run(
                     lexical_kind=item.lexical_kind,
                     usage_status=item.usage_status,
                     dictionary_refs=[r.model_dump(mode="json") for r in item.dictionary_refs],
+                    partner_question=item.partner_question,
                     verification_note=item.verification_note,
                 )
             )
@@ -910,6 +913,7 @@ def _assessments(output: ReplyAnalysisOutput) -> dict[str, object]:
             ("naturalness", output.naturalness),
             ("register", output.register_),
             ("loanword_usage", output.loanword_usage),
+            ("responsiveness", output.responsiveness),
         )
     }
 

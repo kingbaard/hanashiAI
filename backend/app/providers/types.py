@@ -85,12 +85,12 @@ class ConversationReply(_Frozen):
 
 # ----------------------------------------------------------------- analysis
 
-Category = Literal["grammar", "naturalness", "register", "loanword_usage"]
+Category = Literal["grammar", "naturalness", "register", "loanword_usage", "responsiveness"]
 Disposition = Literal["correct", "correction", "suggestion", "uncertain"]
 VerificationState = Literal["accepted", "abstained", "disputed"]
 LexicalKind = Literal["established_loanword", "wasei_eigo", "false_friend", "code_switch", "other"]
 LexicalUsageStatus = Literal["appropriate", "context_limited", "meaning_mismatch", "uncertain"]
-CATEGORIES: tuple[Category, ...] = ("grammar", "naturalness", "register", "loanword_usage")
+CATEGORIES: tuple[Category, ...] = ("grammar", "naturalness", "register", "loanword_usage", "responsiveness")
 # Version of the reply-analysis output contract (TDD §6.1); stored with every run.
 REPLY_ANALYSIS_SCHEMA_VERSION = "reply-analysis-1"
 
@@ -116,6 +116,10 @@ class FeedbackItem(_Frozen):
     lexical_kind: LexicalKind | None = None
     usage_status: LexicalUsageStatus | None = None
     dictionary_refs: tuple[DictionaryRef, ...] = ()
+    # Responsiveness items only (ADR 008): the partner's question or offer the reply did not
+    # answer, quoted from the partner's previous turn as the learner heard it (checked by
+    # verification).
+    partner_question: str | None = None
     # Set by server-side verification (app.analysis.verify), never by the model: why the item
     # was withheld or changed. Shown to the learner when they open withheld points.
     verification_note: str | None = None
@@ -173,6 +177,10 @@ class ReplyAnalysisOutput(_Frozen):
     naturalness: CategoryAssessment
     register_: CategoryAssessment = Field(alias="register")
     loanword_usage: CategoryAssessment
+    # ADR 008. Defaults to not assessed for analyzers and stored runs from before the check.
+    responsiveness: CategoryAssessment = Field(
+        default_factory=lambda: CategoryAssessment(status="not_assessed", rationale="Not checked.")
+    )
     provider: str
     model_id: str
     prompt_version: str
@@ -180,7 +188,13 @@ class ReplyAnalysisOutput(_Frozen):
     usage: ProviderUsage | None = None
 
     def all_items(self) -> tuple[FeedbackItem, ...]:
-        return self.grammar.items + self.naturalness.items + self.register_.items + self.loanword_usage.items
+        return (
+            self.grammar.items
+            + self.naturalness.items
+            + self.register_.items
+            + self.loanword_usage.items
+            + self.responsiveness.items
+        )
 
 
 def validate_spans(output: ReplyAnalysisOutput, text: str) -> None:
@@ -217,6 +231,7 @@ class SummaryFinding(_Frozen):
     disposition: Disposition
     original_text: str
     suggestion: str | None = None
+    partner_question: str | None = None  # responsiveness findings (ADR 008)
 
 
 class SessionAnalysisInput(_Frozen):

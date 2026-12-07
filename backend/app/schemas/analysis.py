@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Mapping
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -35,6 +36,17 @@ class Assessments(BaseModel):
     naturalness: CategoryStatus
     register_: CategoryStatus = Field(alias="register")
     loanword_usage: CategoryStatus
+    responsiveness: CategoryStatus = Field(
+        description="Whether the reply answers what the partner just asked (ADR 008); "
+        "`not_assessed` for the first reply and for analyses made before this check."
+    )
+
+    @classmethod
+    def from_stored(cls, result: Mapping[str, Any] | None) -> Assessments:
+        """Stored per-category results; analyses from before ADR 008 lack responsiveness."""
+        return cls.model_validate(
+            {"responsiveness": {"status": "not_assessed", "rationale": "Not checked."}, **(result or {})}
+        )
 
 
 class FeedbackItemOut(BaseModel):
@@ -52,6 +64,9 @@ class FeedbackItemOut(BaseModel):
     usage_status: LexicalUsageStatus | None
     dictionary_refs: list[DictionaryRef] = Field(
         description="Only entries and senses the dictionary actually returned for this text."
+    )
+    partner_question: str | None = Field(
+        description="Responsiveness items: the partner's question the reply did not answer, as heard."
     )
     verification_note: str | None = Field(description="Why the server withheld or adjusted the item.")
 

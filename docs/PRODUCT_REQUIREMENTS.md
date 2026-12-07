@@ -200,6 +200,7 @@ NEXT STEPS
 | FR-036 P1 | User can dispute a feedback item; system tracks dispute and independently re-evaluates without silently rewriting history. | Both original finding and disposition remain auditable. |
 | FR-037 P1 | Allow save of useful expressions and grammar examples to a personal review collection. | Saved item preserves sentence, source reply, and content revision. |
 | FR-038 P1 | Provide contextual “explain why” expansions while limiting unsolicited feedback to the most actionable items. | Every explanation is attached to a specific turn/span. |
+| FR-03A P0 | Assess whether each reply responds to what the AI partner just asked or offered (ADR 008). An ignored direct question is shown as a failed exchange, citing the partner's question, with a reply that answers it. | A reply that ignores 「辛さはどうしますか？」 is flagged; 普通で。 and a polite refusal are not. |
 | FR-039 P0 | Show an explicit contextual loanword-usage assessment when the analyzer detects potentially English-derived vocabulary; differentiate established Japanese use from suggestions or mismatches. | Selecting the highlighted item shows an explanation tied to meaning, register, and the scenario, not a blanket katakana warning. |
 
 
@@ -395,7 +396,7 @@ BACKEND: receive turn / persist audio
 ```text
 {
   "analysis_id": "uuid", "turn_id": "uuid", "transcript_revision": 3,
-  "category": "grammar | naturalness | register | loanword_usage | comprehension",
+  "category": "grammar | naturalness | register | loanword_usage | responsiveness | comprehension",
   "disposition": "correct | correction | suggestion | uncertain",
   "span": {"start_cp": 4, "end_cp": 7},
   "source_text": "...", "suggested_text": "...",

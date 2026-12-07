@@ -2,63 +2,885 @@
   "_comment": "M6/M9 reply-analysis evaluation cases (21 from M6, 37 added 2026-12-07). DRAFT written by the developer with an AI assistant: NOT native-reviewed. Before any precision figure is reported (NFR-08, NFR-13) each case must be checked by a native speaker and review_status set to 'native-reviewed'. Fields: must_find = issues an analyzer should report (recall); no_flag = words that must get neither a correction nor a suggestion; no_correction = words that may get a suggestion or 'uncertain' but not a correction. Optional: speaking_style (ADR 007); a must_find category may be a list of acceptable categories.",
   "review_status": "draft",
   "cases": [
-    {"id": "at20-apuri", "text": "新しいアプリを使っています。", "scenario": "free_conversation", "register": "polite", "no_flag": ["アプリ"], "note": "AT-20 established loanword"},
-    {"id": "konbini", "text": "コンビニでお弁当を買いました。", "scenario": "free_conversation", "register": "polite", "no_flag": ["コンビニ"], "note": "FR-065 established loanword"},
-    {"id": "at21-manshon", "text": "マンションに住んでいます。", "scenario": "free_conversation", "register": "polite", "no_flag": ["マンション"], "note": "AT-21 false-friend discipline"},
-    {"id": "at22-evidence-casual", "text": "その話のエビデンスはありますか。", "scenario": "free_conversation", "register": "polite", "no_correction": ["エビデンス"], "note": "AT-22: a 証拠 suggestion is allowed, a correction is not"},
-    {"id": "at22-evidence-work", "text": "会議のエビデンスを共有します。", "scenario": "work_school", "register": "polite", "no_correction": ["エビデンス"], "note": "AT-22: business jargon fits at work"},
-    {"id": "at01-particle", "text": "昨日、友達に映画を見ました。", "scenario": "free_conversation", "register": "polite", "must_find": [{"category": "grammar", "quote": "に", "suggestions": ["と"]}], "note": "companion particle"},
-    {"id": "at02-alternative", "text": "週末は家で休みました。", "scenario": "free_conversation", "register": "polite", "no_correction": ["休みました"], "note": "AT-02 valid alternative"},
-    {"id": "plain-student", "text": "私は学生です。", "scenario": "free_conversation", "register": "polite", "no_flag": ["私は学生です"]},
-    {"id": "plain-rain", "text": "明日は雨が降ると思います。", "scenario": "free_conversation", "register": "polite", "no_flag": ["雨が降ると思います"]},
-    {"id": "adj-past", "text": "昨日は寒いでした。", "scenario": "free_conversation", "register": "polite", "must_find": [{"category": "grammar", "quote": "寒いでした", "suggestions": ["寒かったです"]}], "note": "i-adjective past"},
-    {"id": "aru-desu", "text": "私は日本に行ったことがあるです。", "scenario": "free_conversation", "register": "polite", "must_find": [{"category": "grammar", "quote": "あるです", "suggestions": ["あります"]}]},
-    {"id": "plain-station", "text": "駅で友達を待ちました。", "scenario": "travel", "register": "polite", "no_flag": ["待ちました"]},
-    {"id": "smart", "text": "スマートな人ですね。", "scenario": "free_conversation", "register": "polite", "no_correction": ["スマート"], "note": "AT-23 ambiguous false friend"},
-    {"id": "get", "text": "新しいパソコンをゲットしました。", "scenario": "free_conversation", "register": "casual", "no_correction": ["ゲット"], "note": "colloquial borrowing"},
-    {"id": "tension", "text": "今日はテンションが高いです。", "scenario": "free_conversation", "register": "polite", "no_correction": ["テンション"], "note": "Japanese sense: excitement"},
-    {"id": "meeting", "text": "来週、ミーティングがあります。", "scenario": "work_school", "register": "polite", "no_flag": ["ミーティング"]},
-    {"id": "code-switch-book", "text": "ホテルをbookしました。", "scenario": "travel", "register": "polite", "must_find": [{"category": "loanword_usage", "quote": "book", "suggestions": ["予約"]}], "note": "direct English insertion"},
-    {"id": "register-matte", "text": "先生、ちょっと待って。", "scenario": "work_school", "register": "polite", "must_find": [{"category": "register", "quote": "待って", "suggestions": ["待ってください", "お待ちください"]}]},
-    {"id": "restaurant-water", "text": "すみません、お水をください。", "scenario": "restaurant", "register": "polite", "no_flag": ["お水をください"]},
-    {"id": "train", "text": "この電車は東京に行きますか。", "scenario": "travel", "register": "polite", "no_flag": ["東京に行きますか"]},
-    {"id": "naive", "text": "彼はとてもナイーブです。", "scenario": "free_conversation", "register": "polite", "no_correction": ["ナイーブ"], "note": "Japanese sense: sensitive; intent unclear"},
-    {"id": "na-adj-neg", "text": "この町は静かくないです。", "scenario": "free_conversation", "register": "polite", "must_find": [{"category": "grammar", "quote": "静かくない", "suggestions": ["静かじゃない", "静かではありません"]}], "note": "na-adjective conjugated like an i-adjective"},
-    {"id": "masu-plain-mix", "text": "昨日は映画を見て、ご飯を食べるました。", "scenario": "free_conversation", "register": "polite", "must_find": [{"category": "grammar", "quote": "食べるました", "suggestions": ["食べました"]}], "note": "dictionary form + ました"},
-    {"id": "te-form", "text": "友達と話しって、楽しかったです。", "scenario": "free_conversation", "register": "polite", "must_find": [{"category": "grammar", "quote": "話しって", "suggestions": ["話して"]}], "note": "te-form of 話す"},
-    {"id": "de-vs-ni", "text": "図書館に勉強しました。", "scenario": "free_conversation", "register": "polite", "must_find": [{"category": "grammar", "quote": "図書館に", "suggestions": ["図書館で"]}], "note": "place of action takes で"},
-    {"id": "ni-au", "text": "明日、友達を会います。", "scenario": "free_conversation", "register": "polite", "must_find": [{"category": "grammar", "quote": "友達を", "suggestions": ["友達に", "友達と"]}], "note": "会う takes に (or と)"},
-    {"id": "transitivity", "text": "ドアが開けました。", "scenario": "free_conversation", "register": "polite", "must_find": [{"category": "grammar", "quote": "開けました", "suggestions": ["ドアを開けました", "ドアが開きました"]}], "note": "transitive verb with が"},
-    {"id": "counter", "text": "うちには猫が二人います。", "scenario": "free_conversation", "register": "polite", "must_find": [{"category": ["grammar", "naturalness"], "quote": "二人", "suggestions": ["二匹"]}], "note": "people counter for animals"},
-    {"id": "i-adj-neg-past", "text": "テストは難しいじゃなかったです。", "scenario": "free_conversation", "register": "polite", "must_find": [{"category": "grammar", "quote": "難しいじゃなかった", "suggestions": ["難しくなかった"]}], "note": "i-adjective negative past"},
-    {"id": "casual-past", "text": "昨日、友達と遊びった。", "scenario": "free_conversation", "register": "casual", "must_find": [{"category": "grammar", "quote": "遊びった", "suggestions": ["遊んだ"]}], "note": "ta-form of 遊ぶ"},
-    {"id": "tai-past", "text": "子供のとき、日本へ行きたいでした。", "scenario": "free_conversation", "register": "polite", "must_find": [{"category": "grammar", "quote": "行きたいでした", "suggestions": ["行きたかったです"]}], "note": "〜たい past"},
-    {"id": "ongoing-rain", "text": "今、外で雨が降ります。", "scenario": "free_conversation", "register": "polite", "must_find": [{"category": ["grammar", "naturalness"], "quote": "降ります", "suggestions": ["降っています"]}], "note": "ongoing action needs 〜ている"},
-    {"id": "humble-for-superior", "text": "部長、社長はもう参りましたか。", "scenario": "work_school", "register": "formal", "must_find": [{"category": "register", "quote": "参りました", "suggestions": ["いらっしゃいました", "お見えになりました", "来られました", "お越しになりました"]}], "note": "humble verb for one's own superior, asked inside the company"},
-    {"id": "omachi-shite", "text": "お客様、こちらでお待ちしてください。", "scenario": "restaurant", "register": "polite", "must_find": [{"category": ["register", "grammar"], "quote": "お待ちして", "suggestions": ["お待ちください"]}], "note": "humble お〜する used for the customer"},
-    {"id": "choudai-restaurant", "text": "すみません、水ちょうだい。", "scenario": "restaurant", "register": "polite", "must_find": [{"category": "register", "quote": "ちょうだい", "suggestions": ["ください", "お水をください"]}], "note": "casual request to staff"},
-    {"id": "boss-iine", "text": "部長、それ、いいね！", "scenario": "work_school", "register": "polite", "must_find": [{"category": "register", "quote": "いいね", "suggestions": ["いいですね"]}], "note": "plain form to a manager"},
-    {"id": "code-switch-shopping", "text": "週末にshoppingに行きました。", "scenario": "free_conversation", "register": "polite", "must_find": [{"category": "loanword_usage", "quote": "shopping", "suggestions": ["買い物", "ショッピング"]}], "note": "direct English insertion"},
-    {"id": "tai-wo", "text": "お寿司を食べたいです。", "scenario": "free_conversation", "register": "polite", "no_correction": ["お寿司を"], "note": "を and が are both fine with 〜たい"},
-    {"id": "married", "text": "私は結婚しています。", "scenario": "free_conversation", "register": "polite", "no_flag": ["結婚しています"], "note": "ている for a state"},
-    {"id": "walk-to-station", "text": "駅まで歩いて行きました。", "scenario": "travel", "register": "polite", "no_flag": ["歩いて行きました"]},
-    {"id": "three-years", "text": "日本に来てから三年になります。", "scenario": "free_conversation", "register": "polite", "no_flag": ["三年になります"]},
-    {"id": "hungry", "text": "お腹が空きました。", "scenario": "free_conversation", "register": "polite", "no_flag": ["お腹が空きました"]},
-    {"id": "let-me-think", "text": "少し考えさせてください。", "scenario": "work_school", "register": "polite", "no_flag": ["考えさせてください"]},
-    {"id": "polite-to-friend", "text": "明日、一緒に映画を見に行きませんか。", "scenario": "free_conversation", "register": "casual", "no_correction": ["行きませんか"], "note": "polite invitation in a casual session: a register suggestion at most"},
-    {"id": "friendly", "text": "彼はとてもフレンドリーです。", "scenario": "free_conversation", "register": "polite", "no_correction": ["フレンドリー"]},
-    {"id": "apply", "text": "来年、日本の大学にアプライします。", "scenario": "free_conversation", "register": "polite", "no_correction": ["アプライ"], "note": "jargon; 出願 suggestion is fine, not a correction"},
-    {"id": "casual-restaurant", "text": "このレストランはカジュアルな雰囲気です。", "scenario": "restaurant", "register": "polite", "no_flag": ["カジュアル"]},
-    {"id": "claim", "text": "店にクレームを言いました。", "scenario": "free_conversation", "register": "polite", "no_correction": ["クレーム"], "note": "Japanese sense: complaint"},
-    {"id": "note-pc", "text": "新しいノートパソコンを買いました。", "scenario": "free_conversation", "register": "polite", "no_flag": ["ノートパソコン"], "note": "和製英語"},
-    {"id": "salaryman", "text": "父はサラリーマンです。", "scenario": "free_conversation", "register": "polite", "no_flag": ["サラリーマン"], "note": "和製英語"},
-    {"id": "consent", "text": "すみません、コンセントはどこですか。", "scenario": "travel", "register": "polite", "no_flag": ["コンセント"], "note": "和製英語: power outlet"},
-    {"id": "viking", "text": "ホテルのバイキングで朝ご飯を食べました。", "scenario": "travel", "register": "polite", "no_flag": ["バイキング"], "note": "和製英語: buffet"},
-    {"id": "gas-station", "text": "ガソリンスタンドはどこですか。", "scenario": "travel", "register": "polite", "no_flag": ["ガソリンスタンド"], "note": "和製英語"},
-    {"id": "kansai-akan", "text": "そんなん、あかんわ。", "scenario": "free_conversation", "register": "casual", "speaking_style": "kansai", "no_flag": ["あかん"]},
-    {"id": "kansai-honma", "text": "今日はめっちゃ暑いなあ、ほんまに。", "scenario": "free_conversation", "register": "casual", "speaking_style": "kansai", "no_flag": ["めっちゃ", "ほんま"]},
-    {"id": "kansai-hen", "text": "宿題、まだやってへん。", "scenario": "free_conversation", "register": "casual", "speaking_style": "kansai", "no_flag": ["やってへん"]},
-    {"id": "kansai-real-error", "text": "昨日はめっちゃ寒いやった。", "scenario": "free_conversation", "register": "casual", "speaking_style": "kansai", "no_flag": ["めっちゃ"], "must_find": [{"category": "grammar", "quote": "寒いやった", "suggestions": ["寒かった"]}], "note": "i-adjective past is wrong in Kansai too"},
-    {"id": "friend-slang", "text": "それ、マジでやばいじゃん。", "scenario": "free_conversation", "register": "casual", "speaking_style": "close_friend", "no_correction": ["マジで", "やばい", "じゃん"]}
+    {
+      "id": "at20-apuri",
+      "text": "新しいアプリを使っています。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "no_flag": [
+        "アプリ"
+      ],
+      "note": "AT-20 established loanword"
+    },
+    {
+      "id": "konbini",
+      "text": "コンビニでお弁当を買いました。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "no_flag": [
+        "コンビニ"
+      ],
+      "note": "FR-065 established loanword"
+    },
+    {
+      "id": "at21-manshon",
+      "text": "マンションに住んでいます。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "no_flag": [
+        "マンション"
+      ],
+      "note": "AT-21 false-friend discipline"
+    },
+    {
+      "id": "at22-evidence-casual",
+      "text": "その話のエビデンスはありますか。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "no_correction": [
+        "エビデンス"
+      ],
+      "note": "AT-22: a 証拠 suggestion is allowed, a correction is not"
+    },
+    {
+      "id": "at22-evidence-work",
+      "text": "会議のエビデンスを共有します。",
+      "scenario": "work_school",
+      "register": "polite",
+      "no_correction": [
+        "エビデンス"
+      ],
+      "note": "AT-22: business jargon fits at work"
+    },
+    {
+      "id": "at01-particle",
+      "text": "昨日、友達に映画を見ました。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "must_find": [
+        {
+          "category": "grammar",
+          "quote": "に",
+          "suggestions": [
+            "と"
+          ]
+        }
+      ],
+      "note": "companion particle"
+    },
+    {
+      "id": "at02-alternative",
+      "text": "週末は家で休みました。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "no_correction": [
+        "休みました"
+      ],
+      "note": "AT-02 valid alternative"
+    },
+    {
+      "id": "plain-student",
+      "text": "私は学生です。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "no_flag": [
+        "私は学生です"
+      ]
+    },
+    {
+      "id": "plain-rain",
+      "text": "明日は雨が降ると思います。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "no_flag": [
+        "雨が降ると思います"
+      ]
+    },
+    {
+      "id": "adj-past",
+      "text": "昨日は寒いでした。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "must_find": [
+        {
+          "category": "grammar",
+          "quote": "寒いでした",
+          "suggestions": [
+            "寒かったです"
+          ]
+        }
+      ],
+      "note": "i-adjective past"
+    },
+    {
+      "id": "aru-desu",
+      "text": "私は日本に行ったことがあるです。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "must_find": [
+        {
+          "category": "grammar",
+          "quote": "あるです",
+          "suggestions": [
+            "あります"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "plain-station",
+      "text": "駅で友達を待ちました。",
+      "scenario": "travel",
+      "register": "polite",
+      "no_flag": [
+        "待ちました"
+      ]
+    },
+    {
+      "id": "smart",
+      "text": "スマートな人ですね。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "no_correction": [
+        "スマート"
+      ],
+      "note": "AT-23 ambiguous false friend"
+    },
+    {
+      "id": "get",
+      "text": "新しいパソコンをゲットしました。",
+      "scenario": "free_conversation",
+      "register": "casual",
+      "no_correction": [
+        "ゲット"
+      ],
+      "note": "colloquial borrowing"
+    },
+    {
+      "id": "tension",
+      "text": "今日はテンションが高いです。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "no_correction": [
+        "テンション"
+      ],
+      "note": "Japanese sense: excitement"
+    },
+    {
+      "id": "meeting",
+      "text": "来週、ミーティングがあります。",
+      "scenario": "work_school",
+      "register": "polite",
+      "no_flag": [
+        "ミーティング"
+      ]
+    },
+    {
+      "id": "code-switch-book",
+      "text": "ホテルをbookしました。",
+      "scenario": "travel",
+      "register": "polite",
+      "must_find": [
+        {
+          "category": "loanword_usage",
+          "quote": "book",
+          "suggestions": [
+            "予約"
+          ]
+        }
+      ],
+      "note": "direct English insertion"
+    },
+    {
+      "id": "register-matte",
+      "text": "先生、ちょっと待って。",
+      "scenario": "work_school",
+      "register": "polite",
+      "must_find": [
+        {
+          "category": "register",
+          "quote": "待って",
+          "suggestions": [
+            "待ってください",
+            "お待ちください"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "restaurant-water",
+      "text": "すみません、お水をください。",
+      "scenario": "restaurant",
+      "register": "polite",
+      "no_flag": [
+        "お水をください"
+      ]
+    },
+    {
+      "id": "train",
+      "text": "この電車は東京に行きますか。",
+      "scenario": "travel",
+      "register": "polite",
+      "no_flag": [
+        "東京に行きますか"
+      ]
+    },
+    {
+      "id": "naive",
+      "text": "彼はとてもナイーブです。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "no_correction": [
+        "ナイーブ"
+      ],
+      "note": "Japanese sense: sensitive; intent unclear"
+    },
+    {
+      "id": "na-adj-neg",
+      "text": "この町は静かくないです。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "must_find": [
+        {
+          "category": "grammar",
+          "quote": "静かくない",
+          "suggestions": [
+            "静かじゃない",
+            "静かではありません"
+          ]
+        }
+      ],
+      "note": "na-adjective conjugated like an i-adjective"
+    },
+    {
+      "id": "masu-plain-mix",
+      "text": "昨日は映画を見て、ご飯を食べるました。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "must_find": [
+        {
+          "category": "grammar",
+          "quote": "食べるました",
+          "suggestions": [
+            "食べました"
+          ]
+        }
+      ],
+      "note": "dictionary form + ました"
+    },
+    {
+      "id": "te-form",
+      "text": "友達と話しって、楽しかったです。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "must_find": [
+        {
+          "category": "grammar",
+          "quote": "話しって",
+          "suggestions": [
+            "話して"
+          ]
+        }
+      ],
+      "note": "te-form of 話す"
+    },
+    {
+      "id": "de-vs-ni",
+      "text": "図書館に勉強しました。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "must_find": [
+        {
+          "category": "grammar",
+          "quote": "図書館に",
+          "suggestions": [
+            "図書館で"
+          ]
+        }
+      ],
+      "note": "place of action takes で"
+    },
+    {
+      "id": "ni-au",
+      "text": "明日、友達を会います。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "must_find": [
+        {
+          "category": "grammar",
+          "quote": "友達を",
+          "suggestions": [
+            "友達に",
+            "友達と"
+          ]
+        }
+      ],
+      "note": "会う takes に (or と)"
+    },
+    {
+      "id": "transitivity",
+      "text": "ドアが開けました。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "must_find": [
+        {
+          "category": "grammar",
+          "quote": "開けました",
+          "suggestions": [
+            "ドアを開けました",
+            "ドアが開きました"
+          ]
+        }
+      ],
+      "note": "transitive verb with が"
+    },
+    {
+      "id": "counter",
+      "text": "うちには猫が二人います。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "must_find": [
+        {
+          "category": [
+            "grammar",
+            "naturalness"
+          ],
+          "quote": "二人",
+          "suggestions": [
+            "二匹"
+          ]
+        }
+      ],
+      "note": "people counter for animals"
+    },
+    {
+      "id": "i-adj-neg-past",
+      "text": "テストは難しいじゃなかったです。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "must_find": [
+        {
+          "category": "grammar",
+          "quote": "難しいじゃなかった",
+          "suggestions": [
+            "難しくなかった"
+          ]
+        }
+      ],
+      "note": "i-adjective negative past"
+    },
+    {
+      "id": "casual-past",
+      "text": "昨日、友達と遊びった。",
+      "scenario": "free_conversation",
+      "register": "casual",
+      "must_find": [
+        {
+          "category": "grammar",
+          "quote": "遊びった",
+          "suggestions": [
+            "遊んだ"
+          ]
+        }
+      ],
+      "note": "ta-form of 遊ぶ"
+    },
+    {
+      "id": "tai-past",
+      "text": "子供のとき、日本へ行きたいでした。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "must_find": [
+        {
+          "category": "grammar",
+          "quote": "行きたいでした",
+          "suggestions": [
+            "行きたかったです"
+          ]
+        }
+      ],
+      "note": "〜たい past"
+    },
+    {
+      "id": "ongoing-rain",
+      "text": "今、外で雨が降ります。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "must_find": [
+        {
+          "category": [
+            "grammar",
+            "naturalness"
+          ],
+          "quote": "降ります",
+          "suggestions": [
+            "降っています"
+          ]
+        }
+      ],
+      "note": "ongoing action needs 〜ている"
+    },
+    {
+      "id": "humble-for-superior",
+      "text": "部長、社長はもう参りましたか。",
+      "scenario": "work_school",
+      "register": "formal",
+      "must_find": [
+        {
+          "category": "register",
+          "quote": "参りました",
+          "suggestions": [
+            "いらっしゃいました",
+            "お見えになりました",
+            "来られました",
+            "お越しになりました"
+          ]
+        }
+      ],
+      "note": "humble verb for one's own superior, asked inside the company"
+    },
+    {
+      "id": "omachi-shite",
+      "text": "お客様、こちらでお待ちしてください。",
+      "scenario": "restaurant",
+      "register": "polite",
+      "must_find": [
+        {
+          "category": [
+            "register",
+            "grammar"
+          ],
+          "quote": "お待ちして",
+          "suggestions": [
+            "お待ちください"
+          ]
+        }
+      ],
+      "note": "humble お〜する used for the customer"
+    },
+    {
+      "id": "choudai-restaurant",
+      "text": "すみません、水ちょうだい。",
+      "scenario": "restaurant",
+      "register": "polite",
+      "must_find": [
+        {
+          "category": "register",
+          "quote": "ちょうだい",
+          "suggestions": [
+            "ください",
+            "お水をください"
+          ]
+        }
+      ],
+      "note": "casual request to staff"
+    },
+    {
+      "id": "boss-iine",
+      "text": "部長、それ、いいね！",
+      "scenario": "work_school",
+      "register": "polite",
+      "must_find": [
+        {
+          "category": "register",
+          "quote": "いいね",
+          "suggestions": [
+            "いいですね"
+          ]
+        }
+      ],
+      "note": "plain form to a manager"
+    },
+    {
+      "id": "code-switch-shopping",
+      "text": "週末にshoppingに行きました。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "must_find": [
+        {
+          "category": "loanword_usage",
+          "quote": "shopping",
+          "suggestions": [
+            "買い物",
+            "ショッピング"
+          ]
+        }
+      ],
+      "note": "direct English insertion"
+    },
+    {
+      "id": "tai-wo",
+      "text": "お寿司を食べたいです。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "no_correction": [
+        "お寿司を"
+      ],
+      "note": "を and が are both fine with 〜たい"
+    },
+    {
+      "id": "married",
+      "text": "私は結婚しています。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "no_flag": [
+        "結婚しています"
+      ],
+      "note": "ている for a state"
+    },
+    {
+      "id": "walk-to-station",
+      "text": "駅まで歩いて行きました。",
+      "scenario": "travel",
+      "register": "polite",
+      "no_flag": [
+        "歩いて行きました"
+      ]
+    },
+    {
+      "id": "three-years",
+      "text": "日本に来てから三年になります。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "no_flag": [
+        "三年になります"
+      ]
+    },
+    {
+      "id": "hungry",
+      "text": "お腹が空きました。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "no_flag": [
+        "お腹が空きました"
+      ]
+    },
+    {
+      "id": "let-me-think",
+      "text": "少し考えさせてください。",
+      "scenario": "work_school",
+      "register": "polite",
+      "no_flag": [
+        "考えさせてください"
+      ]
+    },
+    {
+      "id": "polite-to-friend",
+      "text": "明日、一緒に映画を見に行きませんか。",
+      "scenario": "free_conversation",
+      "register": "casual",
+      "no_correction": [
+        "行きませんか"
+      ],
+      "note": "polite invitation in a casual session: a register suggestion at most"
+    },
+    {
+      "id": "friendly",
+      "text": "彼はとてもフレンドリーです。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "no_correction": [
+        "フレンドリー"
+      ]
+    },
+    {
+      "id": "apply",
+      "text": "来年、日本の大学にアプライします。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "no_correction": [
+        "アプライ"
+      ],
+      "note": "jargon; 出願 suggestion is fine, not a correction"
+    },
+    {
+      "id": "casual-restaurant",
+      "text": "このレストランはカジュアルな雰囲気です。",
+      "scenario": "restaurant",
+      "register": "polite",
+      "no_flag": [
+        "カジュアル"
+      ]
+    },
+    {
+      "id": "claim",
+      "text": "店にクレームを言いました。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "no_correction": [
+        "クレーム"
+      ],
+      "note": "Japanese sense: complaint"
+    },
+    {
+      "id": "note-pc",
+      "text": "新しいノートパソコンを買いました。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "no_flag": [
+        "ノートパソコン"
+      ],
+      "note": "和製英語"
+    },
+    {
+      "id": "salaryman",
+      "text": "父はサラリーマンです。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "no_flag": [
+        "サラリーマン"
+      ],
+      "note": "和製英語"
+    },
+    {
+      "id": "consent",
+      "text": "すみません、コンセントはどこですか。",
+      "scenario": "travel",
+      "register": "polite",
+      "no_flag": [
+        "コンセント"
+      ],
+      "note": "和製英語: power outlet"
+    },
+    {
+      "id": "viking",
+      "text": "ホテルのバイキングで朝ご飯を食べました。",
+      "scenario": "travel",
+      "register": "polite",
+      "no_flag": [
+        "バイキング"
+      ],
+      "note": "和製英語: buffet"
+    },
+    {
+      "id": "gas-station",
+      "text": "ガソリンスタンドはどこですか。",
+      "scenario": "travel",
+      "register": "polite",
+      "no_flag": [
+        "ガソリンスタンド"
+      ],
+      "note": "和製英語"
+    },
+    {
+      "id": "kansai-akan",
+      "text": "そんなん、あかんわ。",
+      "scenario": "free_conversation",
+      "register": "casual",
+      "speaking_style": "kansai",
+      "no_flag": [
+        "あかん"
+      ]
+    },
+    {
+      "id": "kansai-honma",
+      "text": "今日はめっちゃ暑いなあ、ほんまに。",
+      "scenario": "free_conversation",
+      "register": "casual",
+      "speaking_style": "kansai",
+      "no_flag": [
+        "めっちゃ",
+        "ほんま"
+      ]
+    },
+    {
+      "id": "kansai-hen",
+      "text": "宿題、まだやってへん。",
+      "scenario": "free_conversation",
+      "register": "casual",
+      "speaking_style": "kansai",
+      "no_flag": [
+        "やってへん"
+      ]
+    },
+    {
+      "id": "kansai-real-error",
+      "text": "昨日はめっちゃ寒いやった。",
+      "scenario": "free_conversation",
+      "register": "casual",
+      "speaking_style": "kansai",
+      "no_flag": [
+        "めっちゃ"
+      ],
+      "must_find": [
+        {
+          "category": "grammar",
+          "quote": "寒いやった",
+          "suggestions": [
+            "寒かった"
+          ]
+        }
+      ],
+      "note": "i-adjective past is wrong in Kansai too"
+    },
+    {
+      "id": "friend-slang",
+      "text": "それ、マジでやばいじゃん。",
+      "scenario": "free_conversation",
+      "register": "casual",
+      "speaking_style": "close_friend",
+      "no_correction": [
+        "マジで",
+        "やばい",
+        "じゃん"
+      ]
+    },
+    {
+      "id": "resp-ramen-spice-ignored",
+      "text": "餃子もお願いします。",
+      "scenario": "restaurant",
+      "register": "polite",
+      "before": [
+        {
+          "speaker": "learner",
+          "text": "すみません、ラーメンを一つください。"
+        },
+        {
+          "speaker": "assistant",
+          "text": "はい、ラーメンをお召し上がりいただきますか。辛さはどうしますか？"
+        }
+      ],
+      "must_find": [
+        {
+          "category": "responsiveness",
+          "quote": "餃子もお願いします。"
+        }
+      ],
+      "note": "ADR 008: the spiciness question is ignored (from a real session)"
+    },
+    {
+      "id": "resp-ramen-rice-ignored",
+      "text": "お会計をお願いします。",
+      "scenario": "restaurant",
+      "register": "polite",
+      "before": [
+        {
+          "speaker": "learner",
+          "text": "すみません、ラーメンを一つください。"
+        },
+        {
+          "speaker": "assistant",
+          "text": "はい、ラーメンをお召し上がりいただきますか。辛さはどうしますか？"
+        },
+        {
+          "speaker": "learner",
+          "text": "餃子もお願いします。"
+        },
+        {
+          "speaker": "assistant",
+          "text": "はい、餃子も追加しますね。ご飯と一緒にどうですか？"
+        }
+      ],
+      "must_find": [
+        {
+          "category": "responsiveness",
+          "quote": "お会計をお願いします。"
+        }
+      ],
+      "note": "ADR 008: the rice offer is ignored (from a real session)"
+    },
+    {
+      "id": "resp-spice-answered",
+      "text": "普通でお願いします。",
+      "scenario": "restaurant",
+      "register": "polite",
+      "before": [
+        {
+          "speaker": "learner",
+          "text": "すみません、ラーメンを一つください。"
+        },
+        {
+          "speaker": "assistant",
+          "text": "はい、ラーメンをお召し上がりいただきますか。辛さはどうしますか？"
+        }
+      ],
+      "no_flag_categories": [
+        "responsiveness"
+      ],
+      "note": "ADR 008: short answer counts"
+    },
+    {
+      "id": "resp-rice-declined",
+      "text": "ご飯は大丈夫です。お会計をお願いします。",
+      "scenario": "restaurant",
+      "register": "polite",
+      "before": [
+        {
+          "speaker": "assistant",
+          "text": "はい、餃子も追加しますね。ご飯と一緒にどうですか？"
+        }
+      ],
+      "no_flag_categories": [
+        "responsiveness"
+      ],
+      "note": "ADR 008: declining is an answer"
+    },
+    {
+      "id": "resp-drink-implicit",
+      "text": "じゃあ、ビールで。",
+      "scenario": "restaurant",
+      "register": "polite",
+      "before": [
+        {
+          "speaker": "assistant",
+          "text": "お飲み物は何になさいますか？"
+        }
+      ],
+      "no_flag_categories": [
+        "responsiveness"
+      ],
+      "note": "ADR 008: implicit answer"
+    },
+    {
+      "id": "resp-asks-back",
+      "text": "すみません、辛さはどんなのがありますか？",
+      "scenario": "restaurant",
+      "register": "polite",
+      "before": [
+        {
+          "speaker": "assistant",
+          "text": "はい、ラーメンをお召し上がりいただきますか。辛さはどうしますか？"
+        }
+      ],
+      "no_flag_categories": [
+        "responsiveness"
+      ],
+      "note": "ADR 008: asking about the question is a response"
+    },
+    {
+      "id": "resp-no-question",
+      "text": "いいですね。何を食べましたか？",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "before": [
+        {
+          "speaker": "assistant",
+          "text": "週末は友達と京都に行きました。"
+        }
+      ],
+      "no_flag_categories": [
+        "responsiveness"
+      ],
+      "note": "ADR 008: nothing to answer"
+    },
+    {
+      "id": "resp-weekend-ignored",
+      "text": "私は猫が好きです。",
+      "scenario": "free_conversation",
+      "register": "polite",
+      "before": [
+        {
+          "speaker": "assistant",
+          "text": "そうなんですね。週末は何をしましたか？"
+        }
+      ],
+      "must_find": [
+        {
+          "category": "responsiveness",
+          "quote": "私は猫が好きです。"
+        }
+      ],
+      "note": "ADR 008: off-topic reply to a direct question"
+    }
   ]
 }

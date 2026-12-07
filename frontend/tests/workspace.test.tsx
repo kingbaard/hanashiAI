@@ -47,6 +47,7 @@ function item(o: Record<string, unknown>) {
     lexical_kind: null,
     usage_status: null,
     dictionary_refs: [],
+    partner_question: null,
     verification_note: null,
     ...o,
   };
@@ -84,6 +85,7 @@ function analysis(turnId: string, text: string, items: unknown[], o: Record<stri
       naturalness: OK,
       register: OK,
       loanword_usage: OK,
+      responsiveness: OK,
     },
     items,
     withheld: [],
@@ -216,6 +218,7 @@ function summary(o: Record<string, unknown> = {}) {
       { category: "naturalness", ...none },
       { category: "register", ...none },
       { category: "loanword_usage", ...none },
+      { category: "responsiveness", ...none },
     ],
     practice: ["grammar"],
     replies: 2,
@@ -485,7 +488,7 @@ describe("overview counts", () => {
     expect(grammar.corrections.map((f) => [f.reply.turn.id, f.item.id])).toEqual([[T1, NI.id]]);
     expect(o.practice.map((c) => c.category)).toEqual(["grammar"]);
     // マンション is accepted as correct: the loanword category has nothing to point out.
-    expect(o.clear).toEqual(["naturalness", "register", "loanword_usage"]);
+    expect(o.clear).toEqual(["naturalness", "register", "loanword_usage", "responsiveness"]);
     expect(turns).toHaveLength(2);
   });
 

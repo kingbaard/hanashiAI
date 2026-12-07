@@ -26,14 +26,14 @@ from app.providers.types import (
     ReplyAnalysisInput,
 )
 
-PROMPT_VERSION = "reply-analysis-prompt-2"  # 2: speaking style (ADR 007)
+PROMPT_VERSION = "reply-analysis-prompt-3"  # 2: speaking style (ADR 007); 3: responsiveness (ADR 008)
 MAX_SENSES = 5  # per dictionary entry shown to the model
 
 SYSTEM = """\
 You review one short spoken reply by a learner of Japanese in a practice conversation. Report \
 what a careful native-speaking teacher would say, and nothing you cannot support.
 
-Assess four things independently. Correct grammar can coexist with a naturalness suggestion.
+Assess five things independently. Correct grammar can coexist with a naturalness suggestion.
 - grammar: errors that make the sentence ungrammatical (particles, conjugation, word order, \
 agreement). Only real errors; a valid alternative construction is not an error.
 - naturalness: wording that is grammatical but unusual; give a more natural option as a \
@@ -53,10 +53,22 @@ context_limited suggestion, not a grammar error.
 unclear, use usage_status "uncertain" and do not correct.
   5. The dictionary results given to you are the only dictionary facts you may cite, by their \
 entry_id and sense_index. Absence from the dictionary does not make a word wrong.
+- responsiveness: whether the reply responds to what the AI partner just said \
+(partner_just_said, as the learner heard it). If the partner asked a direct question or made an \
+offer that needs an answer (a choice, yes or no, information) and the reply neither answers it, \
+declines it, nor asks about it, that exchange failed: report a "correction". Quote the learner's \
+whole reply as "quote", copy the partner's question exactly as written into "partner_question", \
+and give as "suggestion" a natural reply in the target register that answers the question and \
+still says what the learner wanted to say. A short, partial or implicit answer counts as an \
+answer (普通で。 answers 辛さはどうしますか？). Rhetorical questions, あいづち such as そうですか？ \
+or 本当？, and questions already answered earlier need no answer. If you cannot tell whether the \
+reply answers, use "uncertain". If the partner asked nothing that needs an answer, or \
+partner_just_said is null, the status is "ok" with no items. Never judge the learner's choices \
+or opinions, only whether they responded. Leave partner_question null for other categories.
 
 Labels:
-- disposition "correction": a real error (grammar, or a loanword whose Japanese meaning does not \
-match what the learner clearly meant). Needs a suggestion.
+- disposition "correction": a real error (grammar, a loanword whose Japanese meaning does not \
+match what the learner clearly meant, or a partner's question left unanswered). Needs a suggestion.
 - "suggestion": optional or context-dependent improvement. Needs a suggestion.
 - "uncertain": you suspect something but cannot tell; no suggestion needed.
 - "correct": worth confirming as fine (use for loanwords you checked; no need to list every word).
@@ -91,6 +103,7 @@ class WireItem(BaseModel):
     lexical_kind: LexicalKind | None = None
     usage_status: LexicalUsageStatus | None = None
     dictionary_refs: list[WireRef] = Field(default_factory=list, max_length=5)
+    partner_question: str | None = Field(default=None, max_length=500)
     confident: bool = True
 
 
@@ -107,6 +120,7 @@ class WireOutput(BaseModel):
     naturalness: WireAssessment
     register_: WireAssessment = Field(alias="register")
     loanword_usage: WireAssessment
+    responsiveness: WireAssessment
 
 
 def json_schema() -> dict[str, Any]:
@@ -135,6 +149,7 @@ def json_schema() -> dict[str, Any]:
                 ("appropriate", "context_limited", "meaning_mismatch", "uncertain")
             ),
             "dictionary_refs": {"type": "array", "items": ref},
+            "partner_question": {"anyOf": [{"type": "string"}, {"type": "null"}]},
             "confident": {"type": "boolean"},
         },
         "required": [
@@ -145,6 +160,7 @@ def json_schema() -> dict[str, Any]:
             "lexical_kind",
             "usage_status",
             "dictionary_refs",
+            "partner_question",
             "confident",
         ],
         "additionalProperties": False,
@@ -182,9 +198,17 @@ def _data(context: ReplyAnalysisInput) -> dict[str, Any]:
         "target_register": context.target_register,
         **style_context(context.speaking_style),
         "conversation_before": [
-            {"speaker": "AI partner" if t.speaker == "assistant" else "learner", "text": t.text}
+            {
+                "speaker": "AI partner" if t.speaker == "assistant" else "learner",
+                "text": t.text,
+                **({"interrupted_by_learner": True} if t.interrupted else {}),
+            }
             for t in context.nearby_turns
         ],
+        # The turn the reply answers (ADR 008); only what the learner heard of it.
+        "partner_just_said": context.nearby_turns[-1].text
+        if context.nearby_turns and context.nearby_turns[-1].speaker == "assistant"
+        else None,
         "learner_reply": context.text,
         "dictionary": [
             {

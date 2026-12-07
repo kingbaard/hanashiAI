@@ -1115,12 +1115,17 @@ export interface components {
       /** Format: date-time */
       analyzed_at: string;
     };
-    /** @description Independent assessments: correct grammar can coexist with a naturalness suggestion. */
+    /**
+     * Assessments
+     * @description Independent assessments: correct grammar can coexist with a naturalness suggestion.
+     */
     Assessments: {
       grammar: components["schemas"]["CategoryStatus"];
       naturalness: components["schemas"]["CategoryStatus"];
       register: components["schemas"]["CategoryStatus"];
       loanword_usage: components["schemas"]["CategoryStatus"];
+      /** @description Whether the reply answers what the partner just asked (ADR 008); `not_assessed` for the first reply and for analyses made before this check. */
+      responsiveness: components["schemas"]["CategoryStatus"];
     };
     CategoryStatus: {
       /** @enum {string} */
@@ -1133,30 +1138,68 @@ export interface components {
       sense_index: number;
       dataset_version: string;
     };
+    /** FeedbackItemOut */
     FeedbackItemOut: {
-      /** Format: uuid */
+      /**
+       * Id
+       * Format: uuid
+       */
       id: string;
-      /** @description Stable within the run, e.g. grammar-1. */
+      /**
+       * Key
+       * @description Stable within the run, e.g. grammar-1.
+       */
       key: string;
-      /** @enum {string} */
-      category: "grammar" | "naturalness" | "register" | "loanword_usage";
-      /** @enum {string} */
+      /**
+       * Category
+       * @enum {string}
+       */
+      category: "grammar" | "naturalness" | "register" | "loanword_usage" | "responsiveness";
+      /**
+       * Disposition
+       * @enum {string}
+       */
       disposition: "correct" | "correction" | "suggestion" | "uncertain";
-      /** @enum {string} */
+      /**
+       * Verification State
+       * @enum {string}
+       */
       verification_state: "accepted" | "abstained" | "disputed";
-      /** @description Code-point offset into `text`, inclusive. */
+      /**
+       * Start Cp
+       * @description Code-point offset into `text`, inclusive.
+       */
       start_cp: number | null;
-      /** @description Code-point offset into `text`, exclusive. */
+      /**
+       * End Cp
+       * @description Code-point offset into `text`, exclusive.
+       */
       end_cp: number | null;
+      /** Original Text */
       original_text: string;
+      /** Suggestion */
       suggestion: string | null;
+      /** Explanation */
       explanation: string;
+      /** Lexical Kind */
       lexical_kind:
         ("established_loanword" | "wasei_eigo" | "false_friend" | "code_switch" | "other") | null;
+      /** Usage Status */
       usage_status: ("appropriate" | "context_limited" | "meaning_mismatch" | "uncertain") | null;
-      /** @description Only entries and senses the dictionary actually returned for this text. */
+      /**
+       * Dictionary Refs
+       * @description Only entries and senses the dictionary actually returned for this text.
+       */
       dictionary_refs: components["schemas"]["DictionaryRef"][];
-      /** @description Why the server withheld or adjusted the item. */
+      /**
+       * Partner Question
+       * @description Responsiveness items: the partner's question the reply did not answer, as heard.
+       */
+      partner_question: string | null;
+      /**
+       * Verification Note
+       * @description Why the server withheld or adjusted the item.
+       */
       verification_note: string | null;
     };
     /**
@@ -1316,7 +1359,7 @@ export interface components {
        * Category
        * @enum {string}
        */
-      category: "grammar" | "naturalness" | "register" | "loanword_usage";
+      category: "grammar" | "naturalness" | "register" | "loanword_usage" | "responsiveness";
       /** Corrections */
       corrections: components["schemas"]["FindingRef"][];
       /** Suggestions */
@@ -1617,7 +1660,7 @@ export interface components {
        * Practice
        * @description At most three categories, ranked by verified corrections then suggestions.
        */
-      practice: ("grammar" | "naturalness" | "register" | "loanword_usage")[];
+      practice: ("grammar" | "naturalness" | "register" | "loanword_usage" | "responsiveness")[];
       /**
        * Replies
        * @description Learner replies the summary covers.
