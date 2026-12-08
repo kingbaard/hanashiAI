@@ -22,6 +22,9 @@ import { isCurrent, learnerReplies } from "@/features/workspace/aggregate";
 import { titleExpected, useTitleRefresh } from "./useTitleRefresh";
 import { useSessionAnalyses, useSessionSummary } from "@/features/workspace/useSessionInsights";
 import { useScenarios } from "./useScenarios";
+import { ObjectivesCard } from "@/features/scene/ObjectivesCard";
+import { SceneCard } from "@/features/scene/SceneCard";
+import { useScene } from "@/features/scene/useScene";
 
 type Action = "pause" | "resume" | "end";
 
@@ -60,6 +63,15 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
   const analyses = useSessionAnalyses(sessionId, replies);
   const summary = useSessionSummary(sessionId, session?.status === "ended", replies);
   useTitleRefresh(sessionId, titleExpected(session, turns), setSession);
+  const scene = useScene(sessionId, turns, session?.status === "active");
+  // The wrap-up offer the learner answered with "Keep talking" (by the reply it followed).
+  const [keptTalking, setKeptTalking] = useState<string | null>(null);
+  const wrap = scene?.wrap_up;
+  const wrapUpOpen =
+    session?.status === "active" &&
+    !!wrap &&
+    turns?.at(-1)?.id === wrap.after_turn_id &&
+    keptTalking !== wrap.after_turn_id;
   const [deleted, setDeleted] = useState(false);
   const deletedRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -97,6 +109,20 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
       if (a.state === "completed") return summarize(a);
       return a.state === "failed" ? "Feedback not available" : "Feedback: checking…";
     },
+    scene: (
+      <>
+        <ObjectivesCard objectives={scene?.objectives} />
+        <SceneCard scene={scene} />
+      </>
+    ),
+    wrapUp:
+      wrapUpOpen && wrap
+        ? {
+            onEnd: () => void run("end", false),
+            onKeepTalking: () => setKeptTalking(wrap.after_turn_id),
+            busy,
+          }
+        : null,
   };
 
   useEffect(() => {
@@ -118,8 +144,14 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
     };
   }, [sessionId]);
 
-  async function run(action: Action) {
-    if (action === "end" && !window.confirm("End this session? It cannot be resumed afterwards.")) {
+  /** ``ask``: confirm before ending (not after the learner chose "End session" in the
+   * partner's wrap-up offer, which is already an explicit choice). */
+  async function run(action: Action, ask = true) {
+    if (
+      action === "end" &&
+      ask &&
+      !window.confirm("End this session? It cannot be resumed afterwards.")
+    ) {
       return;
     }
     setBusy(true);
@@ -284,7 +316,7 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
           replies={replies}
           selected={selected}
           analyses={analyses}
-          summary={summary}
+          summary={{ ...summary, objectives: scene?.objectives ?? null }}
           state={panel}
           furigana={furigana}
           onSelectReply={selectReply}

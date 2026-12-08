@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from app.providers.types import DictionaryProvenance
 from app.schemas.analysis import Assessments, FeedbackItemOut
+from app.schemas.scenes import SessionObjectives
 from app.schemas.sessions import Session
 
 EXPORT_FORMAT: Literal["hanashi.session-export"] = "hanashi.session-export"
@@ -113,6 +114,22 @@ class ExportSummary(BaseModel):
     )
 
 
+class ExportSceneVersion(BaseModel):
+    """One version of the scene (ADR 009): version 0 is the starting scene; each later one is
+    what the scene manager recorded after an AI reply, with its tool calls and whether the
+    server accepted each."""
+
+    version: int
+    source_turn_id: uuid.UUID | None
+    state: dict[str, object]
+    calls: list[dict[str, object]]
+    provider: str | None
+    model_id: str | None
+    prompt_version: str | None
+    is_fixture: bool
+    created_at: datetime
+
+
 class SessionExport(BaseModel):
     format: Literal["hanashi.session-export"] = EXPORT_FORMAT
     format_version: Literal[1] = EXPORT_FORMAT_VERSION
@@ -121,5 +138,9 @@ class SessionExport(BaseModel):
     scenario_title: str | None
     turns: list[ExportTurn]
     summaries: list[ExportSummary]
+    scene_versions: list[ExportSceneVersion] = Field(default_factory=list)
+    objectives: SessionObjectives | None = Field(
+        default=None, description="The session's objectives and which were met (ADR 011)."
+    )
     dictionary: DictionaryProvenance = Field(description="Dictionary release in use at export time.")
     notes: list[str]

@@ -10,7 +10,9 @@ import {
   type FormEvent,
   type KeyboardEvent,
   type SetStateAction,
+  type ReactNode,
 } from "react";
+import { WrapUpBanner } from "@/features/scene/SceneCard";
 import {
   api,
   errorMessage,
@@ -142,6 +144,10 @@ export type WorkspaceLink = {
   onOpenFeedback: (turnId: string) => void;
   /** One line on the reply's feedback, for its button. */
   feedbackLabel: (turn: Turn) => string;
+  /** The scene card (ADR 009), shown above the turns. */
+  scene?: ReactNode;
+  /** Set while the partner's wrap-up offer is open: listening is held until the learner picks. */
+  wrapUp?: { onEnd: () => void; onKeepTalking: () => void; busy: boolean } | null;
 };
 
 /**
@@ -417,7 +423,8 @@ export function ConversationPanel({
   const handsFree = useHandsFree({
     // Released while a turn is sent or answered. While the AI speaks it stays open only if the
     // learner may interrupt; once they do, it stays open until their utterance ends.
-    suspended: !active || sending || (!!pending && !aiSpeaking && !bargingIn),
+    suspended:
+      !active || sending || (!!pending && !aiSpeaking && !bargingIn) || !!workspace?.wrapUp,
     aiSpeaking,
     maxMs: MAX_SECONDS * 1000,
     onUtterance: (recording) => void sendUtterance(recording),
@@ -630,6 +637,7 @@ export function ConversationPanel({
           </label>
         )}
       </div>
+      {workspace?.scene}
       {loadError && <p role="alert">{loadError}</p>}
       {turns && turns.length === 0 && (
         <p className="muted">No turns yet. Say something in Japanese to start the conversation.</p>
@@ -665,6 +673,13 @@ export function ConversationPanel({
         {announcement}
       </p>
 
+      {workspace?.wrapUp && active && (
+        <WrapUpBanner
+          onEnd={workspace.wrapUp.onEnd}
+          onKeepTalking={workspace.wrapUp.onKeepTalking}
+          busy={workspace.wrapUp.busy}
+        />
+      )}
       <div className="compose" ref={compose}>
         <div className="compose-row">
           {avatar && <RobotAvatar mood={mood} />}

@@ -143,7 +143,9 @@ async def job_ctx(tmp_path: Path, migrated_db_url: str) -> AsyncIterator[Any]:
     await engine.dispose()
 
 
-async def drain(ctx: Any, lane: Literal["voice", "analysis"] = "voice", *, max_jobs: int = 50) -> int:
+async def drain(
+    ctx: Any, lane: Literal["voice", "analysis", "scene"] = "voice", *, max_jobs: int = 50
+) -> int:
     """Process due jobs in ``lane`` until none remain (waits briefly for short retry backoffs)."""
     import asyncio
 

@@ -10,9 +10,10 @@ from app.api.errors import error_responses
 from app.providers.protocols import DictionaryProvider
 from app.schemas.export import SessionExport
 from app.schemas.insights import SessionAnalyses, SessionGrammar, SessionVocabulary
+from app.schemas.scenes import SessionScene
 from app.schemas.sessions import Session, SessionCreate, SessionList
 from app.schemas.summary import SessionSummary
-from app.services import deletion, export, session_insights, session_summary, sessions
+from app.services import deletion, export, scenes, session_insights, session_summary, sessions
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
@@ -34,9 +35,13 @@ async def list_sessions(
 )
 async def create_session(request: Request, body: SessionCreate, db: DbSession, user: CurrentUser) -> Session:
     """Start a session. Skill level is copied from the profile at creation time. A speaking style
-    other than ``standard`` needs its adapter configured (422 ``style_unavailable`` otherwise)."""
-    style_models = request.app.state.settings.conversation_style_models
-    return await sessions.create_session(db, user, body, style_models=style_models)
+    other than ``standard`` needs its adapter configured (422 ``style_unavailable`` otherwise).
+    With ``objectives`` the session starts at once and its objectives are written in the
+    background (ADR 011; see ``GET /sessions/{id}/scene``)."""
+    settings = request.app.state.settings
+    return await sessions.create_session(
+        db, user, body, style_models=settings.conversation_style_models, max_attempts=2
+    )
 
 
 @router.get(
@@ -122,6 +127,19 @@ async def get_session_grammar(session_id: uuid.UUID, db: DbSession, user: Curren
     """Grammar constructions found in the learner's replies by fixed tokenizer rules, each linked
     to its spans (M7; FR-060). Use is not a correctness judgement; see the reply analyses."""
     return await session_insights.session_grammar(db, user, session_id)
+
+
+@router.get(
+    "/{session_id}/scene",
+    response_model=SessionScene,
+    operation_id="getSessionScene",
+    responses=error_responses(404, 503),
+)
+async def get_session_scene(session_id: uuid.UUID, db: DbSession, user: CurrentUser) -> SessionScene:
+    """The session's scene as last recorded by the scene manager (ADR 009): the setting, the
+    order and bill (computed by the server), the stage, and a wrap-up offer if the partner ended
+    the conversation. Poll after each AI reply until ``source_turn_id`` is that reply."""
+    return await scenes.session_scene(db, user, session_id)
 
 
 @router.get(

@@ -1,6 +1,6 @@
 # ADR 003 — Local conversation LLM for the MVP demo (OpenAI-compatible adapter)
 
-**Status:** Accepted (M2) · **Date:** 2026-12-02 · **Amends:** PRD v0.4 §1.2/§8 ("hosted" conversation model,
+**Status:** Accepted (M2); model choice superseded by [ADR 010](010-gemma4-single-local-model.md) (the adapter and the rest stand) · **Date:** 2026-12-02 · **Amends:** PRD v0.4 §1.2/§8 ("hosted" conversation model,
 "no local general LLM"), TDD §1 (LLMs, deployment "no managed GPU"), AGENTS.md ("fast hosted conversation model",
 "Do not add … a dedicated GPU")
 

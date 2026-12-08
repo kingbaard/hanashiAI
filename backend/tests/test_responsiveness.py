@@ -36,7 +36,7 @@ def _output(*items: FeedbackItem, status: str = "issues_found") -> ReplyAnalysis
         naturalness=ok,
         register_=ok,
         loanword_usage=ok,
-        responsiveness=CategoryAssessment(status=status, rationale="r", items=items),  # type: ignore[arg-type]
+        responsiveness=CategoryAssessment(status=status, rationale="r", items=items),
         provider="test",
         model_id="m",
         prompt_version="p",

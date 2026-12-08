@@ -147,7 +147,7 @@ class ConversationSession(_Timestamps, Base):
 
 TURN_STATUSES = ("queued", "processing", "completed", "failed")
 JOB_STATES = ("queued", "running", "succeeded", "failed")
-JOB_LANES = ("voice", "analysis")
+JOB_LANES = ("voice", "analysis", "scene")
 
 
 class Turn(_Timestamps, Base):
@@ -298,6 +298,78 @@ class TranscriptRevision(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+
+
+class SceneStateRow(Base):
+    """One version of a session's scene (ADR 009). Immutable; the highest version is current.
+
+    Version 0 is the starting scene (no source turn, no manager). Each later version records
+    what the scene manager did after one AI reply: the tool calls it made, whether the server
+    accepted each, and the resulting state (``app.domain.scenes.SceneState`` as JSON).
+    """
+
+    __tablename__ = "scene_states"
+    __table_args__ = (
+        UniqueConstraint("session_id", "version", name="uq_scene_states_session_version"),
+        UniqueConstraint("session_id", "source_turn_id", name="uq_scene_states_session_source_turn"),
+        CheckConstraint("version >= 0", name="version"),
+        CheckConstraint("(version = 0) = (source_turn_id IS NULL)", name="source"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("sessions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    # The AI reply after which the manager made this version (null for version 0).
+    source_turn_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("turns.id", ondelete="CASCADE")
+    )
+    state: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    calls: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    provider: Mapped[str | None] = mapped_column(String(64))
+    model_id: Mapped[str | None] = mapped_column(String(200))
+    prompt_version: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class SessionObjectivesRow(Base):
+    """A session's objectives (ADR 011), if the learner asked for them.
+
+    Created ``pending`` with the session; the ``generate_objectives`` job fills it once, from the
+    model (``source='model'``) or, if that fails, from templates (``source='template'``). Never
+    changed after that. Which objectives were met is part of the scene state.
+    """
+
+    __tablename__ = "session_objectives"
+    __table_args__ = (
+        CheckConstraint("state IN ('pending', 'ready')", name="state"),
+        CheckConstraint("source IN ('model', 'template')", name="source"),
+        CheckConstraint("(state = 'ready') = (source IS NOT NULL)", name="ready_source"),
+    )
+
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("sessions.id", ondelete="CASCADE"), primary_key=True
+    )
+    state: Mapped[str] = mapped_column(String(16), nullable=False, server_default="pending")
+    source: Mapped[str | None] = mapped_column(String(16))
+    # [{"id": "o1", "text": "..."}] (``app.domain.objectives.Objective``); empty while pending.
+    items: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    provider: Mapped[str | None] = mapped_column(String(64))
+    model_id: Mapped[str | None] = mapped_column(String(200))
+    prompt_version: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    ready_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class AnalysisRun(Base):

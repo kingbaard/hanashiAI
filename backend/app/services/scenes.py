@@ -1,0 +1,211 @@
+"""Scenes and the scene manager (ADR 009).
+
+A restaurant session starts with a scene (version 0). After each completed AI reply a
+``manage_scene`` job (lane ``scene``) asks the scene manager what changed; the server checks and
+applies its tool calls and stores the result as the next version. The partner's prompt gets the
+latest version. Nothing here is on the reply path except one read of the latest version.
+"""
+
+from __future__ import annotations
+
+import uuid
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.models import ConversationSession, SceneStateRow, SessionObjectivesRow, User
+from app.db.models import Turn as TurnRow
+from app.domain.objectives import Objective
+from app.domain.scenes import RestaurantScene, SceneState, new_scene
+from app.jobs.queue import enqueue
+from app.providers.fake import PROVIDER as FAKE_PROVIDER
+from app.providers.types import ConversationTurn
+from app.schemas.scenes import (
+    MenuItemOut,
+    ObjectiveOut,
+    OrderLineOut,
+    RestaurantSceneOut,
+    SceneManagerInfo,
+    SessionObjectives,
+    SessionScene,
+    WrapUpOut,
+)
+from app.services.turns import current_revision, heard_text
+
+KIND_MANAGE_SCENE = "manage_scene"
+KIND_GENERATE_OBJECTIVES = "generate_objectives"
+
+
+async def start(db: AsyncSession, session: ConversationSession) -> None:
+    """Store the starting scene of a new session, if its scenario has one. Does not commit."""
+    state = new_scene(session.scenario, session.id)
+    if state is not None:
+        db.add(SceneStateRow(session_id=session.id, version=0, state=state.model_dump(mode="json")))
+
+
+async def request_objectives(db: AsyncSession, session: ConversationSession, *, max_attempts: int) -> None:
+    """The learner asked for objectives (ADR 011): a pending record and the job that writes it.
+    Does not commit; the session never waits for the objectives."""
+    db.add(SessionObjectivesRow(session_id=session.id, state="pending"))
+    await enqueue(
+        db,
+        kind=KIND_GENERATE_OBJECTIVES,
+        lane="scene",
+        dedupe_key=f"{KIND_GENERATE_OBJECTIVES}:{session.id}",
+        payload={"session_id": str(session.id)},
+        max_attempts=max_attempts,
+    )
+
+
+async def objectives(db: AsyncSession, session_id: uuid.UUID) -> tuple[Objective, ...]:
+    """The session's objectives once written; empty if none were asked for or still pending."""
+    row = await db.get(SessionObjectivesRow, session_id)
+    if row is None or row.state != "ready":
+        return ()
+    return tuple(Objective.model_validate(i) for i in row.items)
+
+
+async def latest(db: AsyncSession, session_id: uuid.UUID) -> SceneStateRow | None:
+    return await db.scalar(
+        select(SceneStateRow)
+        .where(SceneStateRow.session_id == session_id)
+        .order_by(SceneStateRow.version.desc())
+        .limit(1)
+    )
+
+
+async def latest_state(db: AsyncSession, session_id: uuid.UUID) -> SceneState | None:
+    row = await latest(db, session_id)
+    return SceneState.model_validate(row.state) if row else None
+
+
+async def enqueue_manage(
+    db: AsyncSession, session_id: uuid.UUID, reply_id: uuid.UUID, *, max_attempts: int
+) -> None:
+    """Queue the scene manager for a just-completed AI reply. Does not commit."""
+    await enqueue(
+        db,
+        kind=KIND_MANAGE_SCENE,
+        lane="scene",
+        dedupe_key=f"{KIND_MANAGE_SCENE}:{reply_id}",
+        payload={"session_id": str(session_id), "turn_id": str(reply_id)},
+        max_attempts=max_attempts,
+    )
+
+
+async def load_turns(
+    db: AsyncSession, session_id: uuid.UUID, *, upto_sequence_no: int, limit: int
+) -> list[ConversationTurn]:
+    """The conversation as the learner had it, up to and including the given turn (learner
+    turns at their current revision, AI replies as far as they were heard)."""
+    rows = (
+        await db.scalars(
+            select(TurnRow)
+            .where(TurnRow.session_id == session_id, TurnRow.sequence_no <= upto_sequence_no)
+            .order_by(TurnRow.sequence_no.desc())
+            .limit(limit * 2)
+        )
+    ).all()
+    turns: list[ConversationTurn] = []
+    for turn in reversed(rows):
+        if turn.speaker == "learner":
+            if turn.status != "completed":
+                continue
+            revision = await current_revision(db, turn)
+            if revision is not None and revision.text.strip():
+                turns.append(ConversationTurn(speaker="learner", text=revision.text))
+        elif turn.status == "completed" or turn.ai_interrupted_at is not None:
+            text = await heard_text(db, turn)
+            if text:
+                turns.append(
+                    ConversationTurn(
+                        speaker="assistant", text=text, interrupted=turn.ai_interrupted_at is not None
+                    )
+                )
+    return turns[-limit:]
+
+
+def _restaurant_out(scene: RestaurantScene) -> RestaurantSceneOut:
+    items = {i.id: i for i in scene.menu}
+    return RestaurantSceneOut(
+        shop_name=scene.shop_name,
+        shop_reading=scene.shop_reading,
+        shop_type=scene.shop_type,
+        menu=[MenuItemOut.model_validate(i.model_dump()) for i in scene.menu],
+        order=[
+            OrderLineOut(
+                item_id=line.item_id,
+                name=items[line.item_id].name if line.item_id in items else line.item_id,
+                quantity=line.quantity,
+                line_total=line.quantity * (items[line.item_id].price if line.item_id in items else 0),
+            )
+            for line in scene.order
+        ],
+        total=scene.total(),
+        stage=scene.stage,
+    )
+
+
+def _info(provider: str | None, model_id: str | None, prompt_version: str | None) -> SceneManagerInfo | None:
+    if not provider:
+        return None
+    return SceneManagerInfo(
+        provider=provider,
+        model_id=model_id or "",
+        prompt_version=prompt_version,
+        is_fixture=provider == FAKE_PROVIDER,
+    )
+
+
+async def objectives_out(
+    db: AsyncSession, session_id: uuid.UUID, state: SceneState | None
+) -> SessionObjectives | None:
+    row = await db.get(SessionObjectivesRow, session_id)
+    if row is None:
+        return None
+    met = {m.objective_id: m.turn_id for m in state.objectives_met} if state else {}
+    return SessionObjectives(
+        state="ready" if row.state == "ready" else "pending",
+        source="model" if row.source == "model" else "template" if row.source == "template" else None,
+        items=[
+            ObjectiveOut(
+                id=o.id,
+                text=o.text,
+                met=o.id in met,
+                met_turn_id=uuid.UUID(met[o.id]) if o.id in met else None,
+            )
+            for o in (Objective.model_validate(i) for i in row.items)
+        ],
+        generator=_info(row.provider, row.model_id, row.prompt_version),
+    )
+
+
+async def session_scene(db: AsyncSession, owner: User, session_id: uuid.UUID) -> SessionScene:
+    from app.services.sessions import _load
+
+    session = await _load(db, owner, session_id)
+    row = await latest(db, session.id)
+    if row is None:
+        return SessionScene(
+            session_id=session.id,
+            version=None,
+            source_turn_id=None,
+            restaurant=None,
+            wrap_up=None,
+            manager=None,
+            updated_at=None,
+            objectives=await objectives_out(db, session.id, None),
+        )
+    state = SceneState.model_validate(row.state)
+    return SessionScene(
+        session_id=session.id,
+        version=row.version,
+        source_turn_id=row.source_turn_id,
+        restaurant=_restaurant_out(state.restaurant) if state.restaurant else None,
+        wrap_up=WrapUpOut(reason=state.wrap_up.reason, after_turn_id=uuid.UUID(state.wrap_up.after_turn_id))
+        if state.wrap_up
+        else None,
+        manager=_info(row.provider, row.model_id, row.prompt_version),
+        updated_at=row.created_at,
+        objectives=await objectives_out(db, session.id, state),
+    )

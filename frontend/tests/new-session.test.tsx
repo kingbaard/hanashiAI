@@ -55,6 +55,7 @@ describe("NewSessionForm", () => {
       scenario: "work_school",
       register: "formal",
       speaking_style: "standard",
+      objectives: false,
     });
     expect(push).toHaveBeenCalledWith("/sessions/11111111-1111-4111-8111-111111111111");
   });
@@ -119,6 +120,7 @@ describe("NewSessionForm", () => {
         scenario: "free_conversation",
         register: "polite",
         speaking_style: "kansai",
+        objectives: false,
       });
     });
 

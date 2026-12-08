@@ -20,7 +20,7 @@ from app.domain.catalog import SCENARIOS_BY_ID
 from app.domain.styles import STANDARD
 from app.providers.fake import PROVIDER as FAKE_PROVIDER
 from app.schemas.sessions import Session, SessionCreate, style_registers
-from app.services import session_title
+from app.services import scenes, session_title
 from app.services.errors import DomainError, InvalidTransition, NotFound
 from app.services.session_summary import enqueue_summary
 from app.services.users import get_skill_level
@@ -103,7 +103,12 @@ def style_available(style_id: str, style_models: Mapping[str, str]) -> bool:
 
 
 async def create_session(
-    db: AsyncSession, owner: User, body: SessionCreate, *, style_models: Mapping[str, str]
+    db: AsyncSession,
+    owner: User,
+    body: SessionCreate,
+    *,
+    style_models: Mapping[str, str],
+    max_attempts: int = 2,
 ) -> Session:
     scenario = SCENARIOS_BY_ID[body.scenario]  # validated by the schema
     if not style_available(body.speaking_style, style_models):
@@ -119,6 +124,10 @@ async def create_session(
         status="active",
     )
     db.add(session)
+    await db.flush()  # session.id seeds the scene
+    await scenes.start(db, session)
+    if body.objectives:
+        await scenes.request_objectives(db, session, max_attempts=max_attempts)
     await db.commit()
     await db.refresh(session)
     return _to_schema(session, 0)

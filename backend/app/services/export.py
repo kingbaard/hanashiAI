@@ -9,9 +9,10 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import AnalysisRun, FeedbackItem, TranscriptRevision, User
+from app.db.models import AnalysisRun, FeedbackItem, SceneStateRow, TranscriptRevision, User
 from app.db.models import Turn as TurnRow
 from app.domain.catalog import SCENARIOS_BY_ID
+from app.domain.scenes import SceneState
 from app.providers.fake import PROVIDER as FAKE_PROVIDER
 from app.providers.protocols import DictionaryProvider
 from app.schemas.analysis import Assessments
@@ -21,11 +22,13 @@ from app.schemas.export import (
     ExportLearnerTurn,
     ExportRecording,
     ExportRevision,
+    ExportSceneVersion,
     ExportSpeech,
     ExportSummary,
     ExportTurn,
     SessionExport,
 )
+from app.services import scenes
 from app.services.analysis import _item
 from app.services.session_summary import SUMMARY_ROLE, load_snapshot
 from app.services.sessions import get_session
@@ -186,6 +189,27 @@ async def export_session(
         for run in runs
         if run.scope == "session" and run.model_role == SUMMARY_ROLE
     ]
+    scene_rows = (
+        await db.scalars(
+            select(SceneStateRow)
+            .where(SceneStateRow.session_id == session.id)
+            .order_by(SceneStateRow.version)
+        )
+    ).all()
+    scene_versions = [
+        ExportSceneVersion(
+            version=row.version,
+            source_turn_id=row.source_turn_id,
+            state=row.state,
+            calls=row.calls,
+            provider=row.provider,
+            model_id=row.model_id,
+            prompt_version=row.prompt_version,
+            is_fixture=row.provider == FAKE_PROVIDER,
+            created_at=row.created_at,
+        )
+        for row in scene_rows
+    ]
     scenario = SCENARIOS_BY_ID.get(session.scenario)
     return SessionExport(
         exported_at=datetime.now(UTC),
@@ -193,6 +217,10 @@ async def export_session(
         scenario_title=scenario.title if scenario else None,
         turns=out,
         summaries=summaries,
+        scene_versions=scene_versions,
+        objectives=await scenes.objectives_out(
+            db, session.id, SceneState.model_validate(scene_rows[-1].state) if scene_rows else None
+        ),
         dictionary=dictionary.get_version(),
         notes=NOTES,
     )

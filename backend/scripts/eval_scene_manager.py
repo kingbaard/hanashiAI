@@ -1,0 +1,164 @@
+"""Run the scene manager on the evaluation cases and score it (ADR 009).
+
+Each case goes through the production path: the manager's tool calls are checked and applied by
+``app.domain.scenes.apply_calls``. Scored per case: whether the conversation was ended exactly
+when expected, the order after the exchange, the stage where a case names one, and which
+objectives (ADR 011) the exchange completed where a case has objectives.
+
+    uv run python scripts/eval_scene_manager.py --fake
+    uv run python scripts/eval_scene_manager.py --base-url http://127.0.0.1:11434/v1 \\
+        --model qwen2.5:7b-instruct
+
+The cases are a DRAFT written by the developer: a development signal, not a measurement.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import sys
+import time
+import uuid
+from pathlib import Path
+from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.domain.objectives import Objective, ObjectiveMet
+from app.domain.scenes import (
+    SHOPS_BY_ID,
+    MenuItem,
+    OrderLine,
+    RestaurantScene,
+    SceneState,
+    apply_calls,
+    tool_schemas,
+)
+from app.providers.errors import ProviderError
+from app.providers.fake import FakeSceneManager
+from app.providers.openai_compatible import OpenAICompatibleSceneManager
+from app.providers.protocols import SceneManager
+from app.providers.types import ConversationTurn, SceneManagerInput
+
+CASES = Path(__file__).resolve().parent.parent / "evals" / "scene_manager_cases.json"
+
+
+def _objectives(case: dict[str, Any]) -> tuple[Objective, ...]:
+    return tuple(Objective(id=f"o{n}", text=t) for n, t in enumerate(case.get("objectives", []), start=1))
+
+
+def _state(case: dict[str, Any]) -> SceneState:
+    met = tuple(ObjectiveMet(objective_id=m, turn_id="earlier") for m in case.get("met", []))
+    if case["scenario"] != "restaurant":
+        return SceneState(objectives_met=met)
+    shop = SHOPS_BY_ID["ramen_ichiban"]
+    items = {i.id: i for i in shop.items}
+    menu = tuple(
+        MenuItem(id=i.id, name=i.name, reading=i.reading, price=i.price, category=i.category)
+        for i in (items[m] for m in case["menu"])
+    )
+    order = tuple(OrderLine(item_id=k, quantity=v) for k, v in case.get("order", {}).items())
+    return SceneState(
+        restaurant=RestaurantScene(
+            template_id=shop.id,
+            shop_name=shop.name,
+            shop_reading=shop.reading,
+            shop_type=shop.shop_type,
+            menu=menu,
+            order=order,
+            stage="ordering" if order else "seated",
+        ),
+        objectives_met=met,
+    )
+
+
+async def _run_case(case: dict[str, Any], manager: SceneManager) -> dict[str, Any]:
+    state = _state(case)
+    objectives = _objectives(case)
+    context = SceneManagerInput(
+        session_id="eval",
+        scenario=case["scenario"],
+        target_register="polite",
+        state=state,
+        tools=tuple(tool_schemas(state, objectives)),
+        turns=tuple(ConversationTurn(speaker=t["speaker"], text=t["text"]) for t in case["turns"]),
+        objectives=objectives,
+    )
+    started = time.monotonic()
+    try:
+        output = await manager.manage(context)
+    except ProviderError as exc:
+        return {"id": case["id"], "failed": str(exc)}
+    seconds = round(time.monotonic() - started, 2)
+    new, applied = apply_calls(state, output.calls, reply_turn_id=str(uuid.uuid4()), objectives=objectives)
+    order = {line.item_id: line.quantity for line in new.restaurant.order} if new.restaurant else {}
+    checks = {"end": (new.wrap_up is not None) == case["expect_end"]}
+    if "expect_order" in case:
+        checks["order"] = order == case["expect_order"]
+    if "expect_met" in case:
+        checks["objectives"] = new.met_ids() - state.met_ids() == set(case["expect_met"])
+    if "expect_stage" in case:
+        checks["stage"] = new.restaurant is not None and new.restaurant.stage == case["expect_stage"]
+    return {
+        "id": case["id"],
+        "seconds": seconds,
+        "ok": all(checks.values()),
+        "checks": checks,
+        "calls": [a.as_json() for a in applied],
+        "order": order,
+        "ended": new.wrap_up is not None,
+    }
+
+
+async def main() -> None:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("--fake", action="store_true")
+    parser.add_argument("--base-url")
+    parser.add_argument("--model")
+    parser.add_argument("--reasoning-effort")
+    parser.add_argument("--timeout", type=float, default=30)
+    args = parser.parse_args()
+    if args.fake:
+        manager: SceneManager = FakeSceneManager("fake-scene-manager")
+        label = "fake (fixed rules)"
+    else:
+        if not args.base_url or not args.model:
+            parser.error("--base-url and --model are required without --fake")
+        manager = OpenAICompatibleSceneManager(
+            base_url=args.base_url,
+            model_id=args.model,
+            api_key=None,
+            timeout_seconds=args.timeout,
+            reasoning_effort=args.reasoning_effort,
+        )
+        label = args.model
+    data = json.loads(CASES.read_text())
+    results = [await _run_case(c, manager) for c in data["cases"]]
+    for r in results:
+        if "failed" in r:
+            print(f"FAILED {r['id']}: {r['failed']}")
+            continue
+        wrong = [k for k, v in r["checks"].items() if not v]
+        calls = ", ".join(
+            f"{c['name']}{'' if c['ok'] else '(rejected: ' + c['note'] + ')'}" for c in r["calls"]
+        )
+        print(
+            f"{'ok   ' if r['ok'] else 'WRONG'} {r['id']:18} {r['seconds']:>5}s  {calls}"
+            + (f"  wrong: {wrong}" if wrong else "")
+        )
+    done = [r for r in results if "failed" not in r]
+    print(
+        f"\n{label}: {sum(r['ok'] for r in done)}/{len(results)} cases fully right "
+        f"(review status: {data['review_status']}); "
+        f"end decisions right {sum(r['checks']['end'] for r in done)}/{len(results)}; "
+        f"orders right {sum(r['checks'].get('order', True) for r in done)}/{len(results)}; "
+        f"objectives right {sum(r['checks']['objectives'] for r in done if 'objectives' in r['checks'])}"
+        f"/{sum('expect_met' in c for c in data['cases'])}"
+    )
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

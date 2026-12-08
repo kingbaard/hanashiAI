@@ -18,7 +18,10 @@ from typing import Any
 import httpx
 from pydantic import BaseModel, ValidationError
 
+from app.domain.scenes import ToolCall
 from app.prompts import analysis as analysis_prompt
+from app.prompts import objectives as objectives_prompt
+from app.prompts import scene_manager as scene_prompt
 from app.prompts import session_summary as summary_prompt
 from app.prompts import session_title as title_prompt
 from app.prompts.conversation import PROMPT_VERSION, build_messages
@@ -36,9 +39,13 @@ from app.providers.types import (
     ConversationReply,
     DictionaryRef,
     FeedbackItem,
+    ObjectivesInput,
+    ObjectivesOutput,
     ProviderUsage,
     ReplyAnalysisInput,
     ReplyAnalysisOutput,
+    SceneManagerInput,
+    SceneManagerOutput,
     SessionAnalysisInput,
     SessionAnalysisOutput,
     SessionTitleInput,
@@ -67,10 +74,14 @@ class OpenAICompatibleConversationModel:
         max_tokens: int,
         temperature: float,
         style_models: dict[str, str] | None = None,
+        reasoning_effort: str | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self.model_id = model_id
         self._style_models = dict(style_models or {})
+        # Sent as ``reasoning_effort`` when set ("none" keeps a thinking model from deliberating
+        # before a live reply; ADR 010); omitted otherwise.
+        self._extra = {"reasoning_effort": reasoning_effort} if reasoning_effort else {}
         self._timeout_seconds = timeout_seconds
         self._max_tokens = max_tokens
         self._temperature = temperature
@@ -94,6 +105,7 @@ class OpenAICompatibleConversationModel:
             "max_tokens": self._max_tokens,
             "temperature": self._temperature,
             "stream": False,
+            **self._extra,
         }
         response = await send(
             self._client.post("chat/completions", json=body), role=self.role, provider=PROVIDER
@@ -138,6 +150,7 @@ class OpenAICompatibleConversationModel:
             "temperature": self._temperature,
             "stream": True,
             "stream_options": {"include_usage": True},
+            **self._extra,
         }
         think = ThinkFilter()
         parts: list[str] = []
@@ -292,6 +305,7 @@ class OpenAICompatibleAnalysisModel:
         response_format: str = "json_schema",
         reasoning_effort: str | None = None,
         title_reasoning_effort: str | None = None,
+        summary_reasoning_effort: str | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self.model_id = model_id
@@ -302,6 +316,7 @@ class OpenAICompatibleAnalysisModel:
         # reasoning on Ollama); omitted otherwise, so servers that do not know it are unaffected.
         self._reasoning_effort = reasoning_effort
         self._title_reasoning_effort = title_reasoning_effort or reasoning_effort
+        self._summary_reasoning_effort = summary_reasoning_effort or reasoning_effort
         self._client = make_client(
             base_url, timeout_seconds=timeout_seconds, api_key=api_key, transport=transport
         )
@@ -455,6 +470,7 @@ class OpenAICompatibleAnalysisModel:
             summary_prompt.WireSummary,
             "session_summary",
             summary_prompt.json_schema(),
+            reasoning_effort=self._summary_reasoning_effort,
         )
         return SessionAnalysisOutput(
             recap=wire.recap,
@@ -486,4 +502,167 @@ class OpenAICompatibleAnalysisModel:
             model_id=str(data.get("model") or self.model_id),
             prompt_version=title_prompt.PROMPT_VERSION,
             usage=usage,
+        )
+
+
+# Tool calls some local models write as text instead of using the tool channel:
+# ``<tool_call>{"name": ..., "arguments": {...}}</tool_call>`` or ``name {"arg": ...}``.
+_TEXT_TOOL_TAG = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.DOTALL)
+_TEXT_TOOL_BARE = re.compile(r"\b([a-z_]+)\s*(\{[^{}]*\})")
+
+
+def _text_tool_calls(content: str, names: set[str]) -> list[ToolCall]:
+    calls: list[ToolCall] = []
+    for raw in _TEXT_TOOL_TAG.findall(content):
+        try:
+            obj = json.loads(raw)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(obj, dict) and obj.get("name") in names and isinstance(obj.get("arguments", {}), dict):
+            calls.append(ToolCall(name=obj["name"], arguments=obj.get("arguments") or {}))
+    if calls:
+        return calls
+    for name, raw in _TEXT_TOOL_BARE.findall(content):
+        if name not in names:
+            continue
+        try:
+            args = json.loads(raw)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(args, dict):
+            calls.append(ToolCall(name=name, arguments=args))
+    return calls
+
+
+class OpenAICompatibleSceneManager:
+    """Scene manager over Chat Completions with function tools (ADR 009). Returns the calls
+    unchecked: ``app.domain.scenes.apply_calls`` validates and applies them."""
+
+    role = "scene_manager"
+
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        model_id: str,
+        api_key: str | None,
+        timeout_seconds: float,
+        temperature: float = 0.0,
+        reasoning_effort: str | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        self.model_id = model_id
+        self._temperature = temperature
+        self._reasoning_effort = reasoning_effort
+        self._client = make_client(
+            base_url, timeout_seconds=timeout_seconds, api_key=api_key, transport=transport
+        )
+
+    def _error(self, code: ProviderErrorCode, message: str) -> ProviderError:
+        return ProviderError(code, role=self.role, provider=PROVIDER, message=message)
+
+    async def aclose(self) -> None:
+        await self._client.aclose()
+
+    async def manage(self, context: SceneManagerInput) -> SceneManagerOutput:
+        body: dict[str, Any] = {
+            "model": self.model_id,
+            "messages": scene_prompt.build_messages(context),
+            "tools": list(context.tools),
+            "temperature": self._temperature,
+            "max_tokens": 400,
+            "stream": False,
+            **({"reasoning_effort": self._reasoning_effort} if self._reasoning_effort else {}),
+        }
+        response = await send(
+            self._client.post("chat/completions", json=body), role=self.role, provider=PROVIDER
+        )
+        data = json_body(response, role=self.role, provider=PROVIDER)
+        try:
+            message = data["choices"][0]["message"]
+        except (KeyError, IndexError, TypeError):
+            raise self._error(ProviderErrorCode.INVALID_RESPONSE, "unexpected response shape") from None
+        if not isinstance(message, dict):
+            raise self._error(ProviderErrorCode.INVALID_RESPONSE, "unexpected message shape")
+        names = {str(t["function"]["name"]) for t in context.tools}  # type: ignore[index]
+        calls: list[ToolCall] = []
+        for raw in message.get("tool_calls") or []:
+            fn = raw.get("function") if isinstance(raw, dict) else None
+            if not isinstance(fn, dict) or not isinstance(fn.get("name"), str):
+                continue
+            args = fn.get("arguments") or {}
+            if isinstance(args, str):
+                try:
+                    args = json.loads(args) if args.strip() else {}
+                except json.JSONDecodeError:
+                    args = {"_unparsed": args[:200]}
+            calls.append(ToolCall(name=fn["name"], arguments=args if isinstance(args, dict) else {}))
+        if not calls and isinstance(message.get("content"), str):
+            calls = _text_tool_calls(message["content"], names)
+        usage: dict[str, Any] = data.get("usage") or {}
+        return SceneManagerOutput(
+            calls=tuple(calls),
+            provider=PROVIDER,
+            model_id=str(data.get("model") or self.model_id),
+            prompt_version=scene_prompt.PROMPT_VERSION,
+            usage=ProviderUsage(
+                input_units=usage.get("prompt_tokens"),
+                output_units=usage.get("completion_tokens"),
+                unit="tokens",
+            )
+            if usage
+            else None,
+        )
+
+    async def generate_objectives(self, context: ObjectivesInput) -> ObjectivesOutput:
+        """Objectives for a new session (ADR 011) as structured JSON, unchecked: the caller
+        cleans them and falls back to templates."""
+        body: dict[str, Any] = {
+            "model": self.model_id,
+            "messages": objectives_prompt.build_messages(context),
+            "temperature": objectives_prompt.TEMPERATURE,
+            "max_tokens": 400,
+            "stream": False,
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "objectives",
+                    "strict": True,
+                    "schema": objectives_prompt.json_schema(),
+                },
+            },
+            **({"reasoning_effort": self._reasoning_effort} if self._reasoning_effort else {}),
+        }
+        response = await send(
+            self._client.post("chat/completions", json=body), role=self.role, provider=PROVIDER
+        )
+        data = json_body(response, role=self.role, provider=PROVIDER)
+        try:
+            content = data["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError):
+            raise self._error(ProviderErrorCode.INVALID_RESPONSE, "unexpected response shape") from None
+        if not isinstance(content, str):
+            raise self._error(ProviderErrorCode.INVALID_RESPONSE, "content is not text")
+        text = _THINK_BLOCK.sub("", content).strip()
+        fenced = _FENCE.fullmatch(text)
+        try:
+            parsed = json.loads(fenced.group(1) if fenced else text)
+        except json.JSONDecodeError:
+            raise self._error(ProviderErrorCode.INVALID_RESPONSE, "objectives are not JSON") from None
+        items = parsed.get("objectives") if isinstance(parsed, dict) else None
+        if not isinstance(items, list):
+            raise self._error(ProviderErrorCode.INVALID_RESPONSE, "no objectives list")
+        usage: dict[str, Any] = data.get("usage") or {}
+        return ObjectivesOutput(
+            texts=tuple(str(i) for i in items if isinstance(i, str)),
+            provider=PROVIDER,
+            model_id=str(data.get("model") or self.model_id),
+            prompt_version=objectives_prompt.PROMPT_VERSION,
+            usage=ProviderUsage(
+                input_units=usage.get("prompt_tokens"),
+                output_units=usage.get("completion_tokens"),
+                unit="tokens",
+            )
+            if usage
+            else None,
         )

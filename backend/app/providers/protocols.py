@@ -12,8 +12,12 @@ from app.providers.types import (
     DictionaryCandidate,
     DictionaryEntry,
     DictionaryProvenance,
+    ObjectivesInput,
+    ObjectivesOutput,
     ReplyAnalysisInput,
     ReplyAnalysisOutput,
+    SceneManagerInput,
+    SceneManagerOutput,
     SessionAnalysisInput,
     SessionAnalysisOutput,
     SessionTitleInput,
@@ -47,6 +51,18 @@ class AnalysisModel(Protocol):
     async def analyze_session(self, context: SessionAnalysisInput) -> SessionAnalysisOutput: ...
 
     async def title_session(self, context: SessionTitleInput) -> SessionTitleOutput: ...
+
+
+@runtime_checkable
+class SceneManager(Protocol):
+    """Keeps a role-play's scene (ADR 009): reads the latest exchange and answers only with
+    tool calls, which the server checks and applies. Never speaks to the learner."""
+
+    async def manage(self, context: SceneManagerInput) -> SceneManagerOutput: ...
+
+    async def generate_objectives(self, context: ObjectivesInput) -> ObjectivesOutput:
+        """A few objectives for a new session (ADR 011), checked by the caller."""
+        ...
 
 
 @runtime_checkable

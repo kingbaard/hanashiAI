@@ -244,7 +244,7 @@ CONTEXT = SessionAnalysisInput(
 )
 
 
-def _adapter(contents: list[str], seen: list[dict[str, Any]]) -> OpenAICompatibleAnalysisModel:
+def _adapter(contents: list[str], seen: list[dict[str, Any]], **kw: Any) -> OpenAICompatibleAnalysisModel:
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(json.loads(request.content))
         return httpx.Response(
@@ -264,7 +264,22 @@ def _adapter(contents: list[str], seen: list[dict[str, Any]]) -> OpenAICompatibl
         max_tokens=1000,
         temperature=0.0,
         transport=httpx.MockTransport(handler),
+        **kw,
     )
+
+
+async def test_adapter_uses_the_summary_reasoning_effort() -> None:
+    """ADR 010: hidden reasoning can use up the output budget and cut the summary JSON short,
+    so summaries have their own setting; without it the analysis setting applies."""
+    answer = json.dumps({"recap": "Talked about the weekend.", "topics": [], "strengths": []})
+    seen: list[dict[str, Any]] = []
+    await _adapter([answer], seen, reasoning_effort="high", summary_reasoning_effort="none").analyze_session(
+        CONTEXT
+    )
+    assert seen[-1]["reasoning_effort"] == "none"
+    seen.clear()
+    await _adapter([answer], seen, reasoning_effort="high").analyze_session(CONTEXT)
+    assert seen[-1]["reasoning_effort"] == "high"
 
 
 async def test_adapter_sends_conversation_as_data_and_parses_summary() -> None:

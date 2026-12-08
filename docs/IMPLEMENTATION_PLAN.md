@@ -322,6 +322,13 @@ consistent misses on particles in context (友達に見ました with thinking o
 (options: a smaller or faster analysis model, analysis concurrency 2, or a second GPU); no other
 analysis models compared yet (would need downloads).
 
+**Superseded (same day) by [ADR 010](adr/010-gemma4-single-local-model.md):** all LLM roles now
+run on `gemma4-12b-ctx8k` with thinking off. On 66 draft cases it flagged 23/25 planted errors
+against qwen3.5's 19/25 (both thinking off), with 6 false flags against 4, at 2.1 s p50 per reply.
+Its thinking-off explanations were mostly correct on reading (two of about 25 partly wrong), unlike
+qwen3.5's. Thinking-on qwen3.5 also truncated a conversation summary by spending its 6000-token
+budget on reasoning.
+
 ## Follow-on milestones (P1/P2, not MVP blockers)
 
 - **P1-A:** feedback disputes, independent recheck and dispute audit trail (FR-036/038, FR-091).

@@ -25,6 +25,7 @@ from app.providers.fake import (
     FakeAnalysisModel,
     FakeConversationModel,
     FakeDictionaryProvider,
+    FakeSceneManager,
     FakeSpeechRecognizer,
     FakeSpeechSynthesizer,
 )
@@ -33,12 +34,14 @@ from app.providers.jmdict import JmdictDictionaryProvider
 from app.providers.openai_compatible import (
     OpenAICompatibleAnalysisModel,
     OpenAICompatibleConversationModel,
+    OpenAICompatibleSceneManager,
     OpenAICompatibleSpeechRecognizer,
 )
 from app.providers.protocols import (
     AnalysisModel,
     ConversationModel,
     DictionaryProvider,
+    SceneManager,
     SpeechRecognizer,
     SpeechSynthesizer,
 )
@@ -53,10 +56,12 @@ class ProviderSet:
     tts: SpeechSynthesizer
     tts_voice: str
     dictionary: DictionaryProvider
+    scene_manager: SceneManager
     asr_config: ModelRoleConfig
     conversation_config: ModelRoleConfig
     analysis_config: ModelRoleConfig
     tts_config: ModelRoleConfig
+    scene_manager_config: ModelRoleConfig
 
 
 def _require(value: str | None, *, role: str, provider: str, name: str) -> str:
@@ -108,6 +113,7 @@ def _openai_compatible_conversation(settings: Settings) -> ConversationModel:
         max_tokens=settings.conversation_max_tokens,
         temperature=settings.conversation_temperature,
         style_models=settings.conversation_style_models,
+        reasoning_effort=settings.conversation_reasoning_effort,
     )
 
 
@@ -129,12 +135,36 @@ def _openai_compatible_analysis(settings: Settings) -> AnalysisModel:
         response_format=settings.analysis_response_format,
         reasoning_effort=settings.analysis_reasoning_effort,
         title_reasoning_effort=settings.analysis_title_reasoning_effort,
+        summary_reasoning_effort=settings.analysis_summary_reasoning_effort,
     )
 
 
 _ANALYSIS: dict[str, Callable[[Settings], AnalysisModel]] = {
     FAKE_PROVIDER: lambda s: FakeAnalysisModel(s.analysis_model),
     OPENAI_COMPATIBLE_PROVIDER: _openai_compatible_analysis,
+}
+
+
+def _openai_compatible_scene_manager(settings: Settings) -> SceneManager:
+    key = settings.scene_manager_api_key
+    return OpenAICompatibleSceneManager(
+        base_url=_require(
+            settings.scene_manager_base_url,
+            role="scene_manager",
+            provider=OPENAI_COMPATIBLE_PROVIDER,
+            name="SCENE_MANAGER_BASE_URL",
+        ),
+        model_id=settings.scene_manager_model,
+        api_key=key.get_secret_value() if key else None,
+        timeout_seconds=settings.scene_manager_timeout_seconds,
+        temperature=settings.scene_manager_temperature,
+        reasoning_effort=settings.scene_manager_reasoning_effort,
+    )
+
+
+_SCENE_MANAGER: dict[str, Callable[[Settings], SceneManager]] = {
+    FAKE_PROVIDER: lambda s: FakeSceneManager(s.scene_manager_model),
+    OPENAI_COMPATIBLE_PROVIDER: _openai_compatible_scene_manager,
 }
 _TTS: dict[str, Callable[[Settings], SpeechSynthesizer]] = {
     FAKE_PROVIDER: lambda s: FakeSpeechSynthesizer(s.tts_model),
@@ -196,6 +226,7 @@ def build_providers(settings: Settings) -> ProviderSet:
     conv_cfg = settings.role("conversation")
     analysis_cfg = settings.role("analysis")
     tts_cfg = settings.role("tts")
+    scene_cfg = settings.role("scene_manager")
     dict_factory = _DICTIONARY.get(settings.dictionary_provider)
     if dict_factory is None:
         raise ProviderError(
@@ -211,8 +242,10 @@ def build_providers(settings: Settings) -> ProviderSet:
         tts=_resolve_settings(_TTS, tts_cfg, settings),
         tts_voice=settings.tts_voice,
         dictionary=dict_factory(settings),
+        scene_manager=_resolve_settings(_SCENE_MANAGER, scene_cfg, settings),
         asr_config=asr_cfg,
         conversation_config=conv_cfg,
         analysis_config=analysis_cfg,
         tts_config=tts_cfg,
+        scene_manager_config=scene_cfg,
     )

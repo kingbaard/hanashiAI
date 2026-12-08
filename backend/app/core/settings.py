@@ -19,7 +19,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from app.domain.styles import STANDARD, STYLES_BY_ID
 
 AppEnv = Literal["development", "test", "production"]
-ModelRole = Literal["asr", "conversation", "analysis", "tts"]
+ModelRole = Literal["asr", "conversation", "analysis", "tts", "scene_manager"]
 
 FAKE_PROVIDER = "fake"
 OPENAI_COMPATIBLE_PROVIDER = "openai_compatible"
@@ -68,6 +68,9 @@ class Settings(BaseSettings):
     conversation_timeout_seconds: float = Field(default=30.0, gt=0)
     conversation_max_tokens: int = Field(default=300, gt=0)
     conversation_temperature: float = Field(default=0.7, ge=0, le=2)
+    # Optional ``reasoning_effort`` (e.g. "none"): a thinking model such as Gemma 4 must not
+    # deliberate before a live reply (ADR 010); unset = not sent.
+    conversation_reasoning_effort: str | None = None
     # Bounded context window: most recent turns sent with each request (TDD §5.3).
     conversation_history_turns: int = Field(default=20, ge=0, le=200)
     # Speaking-style LoRA adapters (ADR 007): style ID -> model name the conversation server
@@ -89,6 +92,20 @@ class Settings(BaseSettings):
     # The same for conversation titles only, which need no deliberation (e.g. "none" while
     # reply analysis keeps thinking on); unset = ANALYSIS_REASONING_EFFORT.
     analysis_title_reasoning_effort: str | None = None
+    # The same for conversation summaries; unset = ANALYSIS_REASONING_EFFORT. "none" keeps hidden
+    # reasoning from using up the output budget and cutting the JSON short (ADR 010).
+    analysis_summary_reasoning_effort: str | None = None
+    # Scene manager (ADR 009): reads each exchange and answers only with tool calls. A small
+    # fast model is enough; the conversation model already loaded works (ADR 010: gemma4-12b-ctx8k).
+    scene_manager_provider: str = FAKE_PROVIDER
+    scene_manager_model: str = "fake-scene-manager-v1"
+    scene_manager_api_key: SecretStr | None = None
+    scene_manager_base_url: str | None = None
+    scene_manager_timeout_seconds: float = Field(default=20.0, gt=0)
+    scene_manager_temperature: float = Field(default=0.0, ge=0, le=2)
+    scene_manager_reasoning_effort: str | None = None
+    # Recent turns the manager sees (the latest exchange is always included).
+    scene_manager_history_turns: int = Field(default=8, ge=2, le=40)
     tts_provider: str = FAKE_PROVIDER
     tts_model: str = "fake-tts-v1"
     tts_voice: str = "fake-voice-ja"
@@ -124,6 +141,8 @@ class Settings(BaseSettings):
     # Durable job queue (TDD §5.2): separate capacity so analysis cannot starve replies.
     worker_voice_concurrency: int = Field(default=2, ge=1, le=32)
     worker_analysis_concurrency: int = Field(default=1, ge=1, le=32)
+    # Scene manager jobs (ADR 009): their own lane, so they never wait behind analysis.
+    worker_scene_concurrency: int = Field(default=1, ge=1, le=8)
     job_lease_seconds: int = Field(default=120, ge=5)
     job_max_attempts: int = Field(default=3, ge=1, le=10)
     job_retry_base_seconds: float = Field(default=2.0, gt=0)
@@ -153,6 +172,10 @@ class Settings(BaseSettings):
             raise ValueError("DATABASE_URL must use the postgresql+psycopg:// driver")
         if self.analysis_provider == OPENAI_COMPATIBLE_PROVIDER and not self.analysis_base_url:
             raise ValueError("ANALYSIS_BASE_URL is required for ANALYSIS_PROVIDER=openai_compatible")
+        if self.scene_manager_provider == OPENAI_COMPATIBLE_PROVIDER and not self.scene_manager_base_url:
+            raise ValueError(
+                "SCENE_MANAGER_BASE_URL is required for SCENE_MANAGER_PROVIDER=openai_compatible"
+            )
         if self.conversation_provider == OPENAI_COMPATIBLE_PROVIDER and not self.conversation_base_url:
             raise ValueError("CONVERSATION_BASE_URL is required for CONVERSATION_PROVIDER=openai_compatible")
         unknown = set(self.conversation_style_models) - (set(STYLES_BY_ID) - {STANDARD})
@@ -175,6 +198,7 @@ class Settings(BaseSettings):
             self.asr_timeout_seconds,
             self.tts_timeout_seconds,
             self.analysis_timeout_seconds,
+            self.scene_manager_timeout_seconds,
         )
         if self.job_lease_seconds <= longest:
             raise ValueError("JOB_LEASE_SECONDS must exceed every provider timeout (*_TIMEOUT_SECONDS)")
@@ -188,7 +212,7 @@ class Settings(BaseSettings):
                 not o.startswith("https://") for o in self.allowed_origin_set
             ):
                 problems.append("ALLOWED_ORIGINS must list the public https:// origin(s)")
-            for role in ("asr", "conversation", "analysis", "tts"):
+            for role in ("asr", "conversation", "analysis", "tts", "scene_manager"):
                 cfg = self.role(role)
                 if cfg.is_fake:
                     problems.append(f"{role.upper()}_PROVIDER=fake is not allowed in production")

@@ -1,0 +1,8 @@
+# The single local model for every LLM role in the demo (ADR 010): conversation, scene manager,
+# reply analysis, summaries and titles. Same weights as gemma4:12b; only the context is raised:
+# Ollama's default 4096 tokens is too small for the analysis prompt plus its answer, and Ollama's
+# OpenAI-compatible endpoint cannot set it per request. Thinking is switched off per request
+# (the *_REASONING_EFFORT=none settings), not here.
+#   make local-model     # needs `ollama pull gemma4:12b` first (7.7 GB download)
+FROM gemma4:12b
+PARAMETER num_ctx 8192

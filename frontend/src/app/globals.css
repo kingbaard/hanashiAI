@@ -1451,3 +1451,93 @@ mark.hl-selected {
 .session-subtitle {
   margin: 2px 0 6px;
 }
+
+/* Scene card and wrap-up offer (ADR 009) */
+.scene-card {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  padding: 0.4rem 0.75rem;
+  margin-bottom: 0.75rem;
+}
+.scene-card summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.scene-card summary .muted {
+  font-weight: normal;
+}
+.scene-body {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin-top: 0.5rem;
+}
+.scene-body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+.scene-body th {
+  text-align: left;
+  font-weight: normal;
+}
+.scene-body td {
+  text-align: right;
+  white-space: nowrap;
+}
+.scene-body tfoot th,
+.scene-body tfoot td {
+  font-weight: 600;
+  border-top: 1px solid var(--border);
+}
+.scene-order h3 {
+  font-size: 1rem;
+  margin: 0 0 0.25rem;
+}
+.wrap-up {
+  border: 2px solid var(--accent);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+  margin: 0.5rem 0;
+  background: var(--panel);
+}
+.wrap-up p {
+  margin: 0 0 0.4rem;
+}
+
+/* Session objectives (ADR 011) */
+.check-field {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+.check-field input {
+  margin-top: 0.25rem;
+}
+.objectives-card {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  padding: 0.4rem 0.75rem;
+  margin-bottom: 0.75rem;
+}
+.objectives-card h3 {
+  margin: 0.2rem 0 0.4rem;
+  font-size: 1rem;
+}
+.objectives {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.objectives li {
+  padding: 0.15rem 0;
+}
+.objectives li.met {
+  color: var(--muted);
+}
+.objectives li.met > span:first-child {
+  color: var(--accent);
+  font-weight: bold;
+}

@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Job
 
-Lane = Literal["voice", "analysis"]
+Lane = Literal["voice", "analysis", "scene"]
 
 
 @dataclass(frozen=True)
@@ -177,6 +177,6 @@ async def requeue(db: AsyncSession, dedupe_key: str) -> bool:
     changed = bool(getattr(result, "rowcount", 0))
     if changed:
         lane = await db.scalar(text("SELECT lane FROM jobs WHERE dedupe_key = :key"), {"key": dedupe_key})
-        if lane in ("voice", "analysis"):
+        if lane in ("voice", "analysis", "scene"):
             await notify(db, lane)
     return changed

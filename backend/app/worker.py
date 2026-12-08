@@ -136,7 +136,11 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
         audio_store=FilesystemAudioStore(settings.audio_storage_dir),
     )
     base = f"{socket.gethostname()}:{os.getpid()}"
-    wake: dict[Lane, asyncio.Event] = {"voice": asyncio.Event(), "analysis": asyncio.Event()}
+    wake: dict[Lane, asyncio.Event] = {
+        "voice": asyncio.Event(),
+        "analysis": asyncio.Event(),
+        "scene": asyncio.Event(),
+    }
     tasks = [
         asyncio.create_task(_heartbeat_loop(engine, settings, stop)),
         asyncio.create_task(listen_for_jobs(settings.database_url, wake, stop)),
@@ -144,6 +148,7 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
     lanes: tuple[tuple[Lane, int], ...] = (
         ("voice", settings.worker_voice_concurrency),
         ("analysis", settings.worker_analysis_concurrency),
+        ("scene", settings.worker_scene_concurrency),
     )
     for lane, count in lanes:
         for i in range(count):
@@ -157,6 +162,7 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
             "conversation_model": f"{settings.conversation_provider}/{settings.conversation_model}",
             "tts_model": f"{settings.tts_provider}/{settings.tts_model} voice={settings.tts_voice}",
             "analysis_model": f"{settings.analysis_provider}/{settings.analysis_model}",
+            "scene_manager_model": f"{settings.scene_manager_provider}/{settings.scene_manager_model}",
         },
     )
     try:

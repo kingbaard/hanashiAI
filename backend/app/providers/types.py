@@ -11,6 +11,9 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.domain.objectives import Objective
+from app.domain.scenes import RestaurantScene, SceneState, ToolCall
+
 
 class _Frozen(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -72,6 +75,8 @@ class ConversationContext(_Frozen):
     learner_text_source: Literal["asr", "confirmed"]
     # Speaking style of the partner (ADR 007); selects the adapter model.
     speaking_style: str = "standard"
+    # The scene as last recorded by the scene manager (ADR 009); None without one.
+    scene: SceneState | None = None
 
 
 class ConversationReply(_Frozen):
@@ -328,4 +333,49 @@ class SessionTitleOutput(_Frozen):
     provider: str
     model_id: str
     prompt_version: str | None = None
+    usage: ProviderUsage | None = None
+
+
+# ----------------------------------------------------------------- scene manager (ADR 009)
+
+
+class SceneManagerInput(_Frozen):
+    """One exchange to record: the turns end with the AI reply the learner just heard."""
+
+    session_id: str
+    scenario: str
+    target_register: Register
+    state: SceneState
+    tools: tuple[dict[str, object], ...]
+    turns: tuple[ConversationTurn, ...]
+    objectives: tuple[Objective, ...] = ()  # ADR 011; met ones are in ``state.objectives_met``
+
+
+class SceneManagerOutput(_Frozen):
+    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
+
+    calls: tuple[ToolCall, ...]
+    provider: str
+    model_id: str
+    prompt_version: str
+    usage: ProviderUsage | None = None
+
+
+class ObjectivesInput(_Frozen):
+    """What a session's objectives are written for (ADR 011). Server data only: no learner text."""
+
+    scenario: str
+    target_register: Register
+    skill_level: str
+    language: Literal["en", "ja"]  # the learner's explanation language
+    restaurant: RestaurantScene | None = None
+
+
+class ObjectivesOutput(_Frozen):
+    """The model's objective texts, unchecked (``app.domain.objectives.clean_objectives``)."""
+
+    texts: tuple[str, ...]
+    provider: str
+    model_id: str
+    prompt_version: str
     usage: ProviderUsage | None = None

@@ -1,0 +1,130 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { SessionWorkspace } from "@/features/sessions/SessionWorkspace";
+import { lastReplyId } from "@/features/scene/useScene";
+import type { Turn } from "@/lib/api/client";
+import { SCENARIOS, mockApi, reply, session, turn } from "./apiMock";
+
+const ID = "11111111-1111-4111-8111-111111111111";
+const TURNS = [
+  turn({ id: "l1", sequence_no: 1, status: "completed" }),
+  reply({ id: "a1", sequence_no: 2 }),
+];
+
+const RESTAURANT = {
+  shop_name: "らーめん一番",
+  shop_reading: "らーめんいちばん",
+  shop_type: "ラーメン屋",
+  menu: [
+    {
+      id: "miso_ramen",
+      name: "味噌ラーメン",
+      reading: "みそラーメン",
+      price: 850,
+      category: "main",
+    },
+    { id: "gyoza", name: "餃子", reading: "ぎょうざ", price: 400, category: "side" },
+  ],
+  order: [
+    { item_id: "miso_ramen", name: "味噌ラーメン", quantity: 1, line_total: 850 },
+    { item_id: "gyoza", name: "餃子", quantity: 2, line_total: 800 },
+  ],
+  total: 1650,
+  stage: "paying",
+};
+
+function scene(o: Record<string, unknown> = {}) {
+  return {
+    session_id: ID,
+    version: 3,
+    source_turn_id: "a1",
+    restaurant: RESTAURANT,
+    wrap_up: null,
+    manager: {
+      provider: "openai_compatible",
+      model_id: "qwen2.5:7b-instruct",
+      prompt_version: "scene-manager-prompt-1",
+      is_fixture: false,
+    },
+    updated_at: "2026-12-07T12:00:00Z",
+    ...o,
+  };
+}
+
+function setup(sceneBody: unknown, turns: unknown[] = TURNS) {
+  return mockApi({
+    "GET /api/v1/scenarios": () => ({ status: 200, body: SCENARIOS }),
+    [`GET /api/v1/sessions/${ID}`]: () => ({
+      status: 200,
+      body: session({ scenario: "restaurant" }),
+    }),
+    [`GET /api/v1/sessions/${ID}/turns`]: () => ({ status: 200, body: { items: turns } }),
+    [`GET /api/v1/sessions/${ID}/scene`]: () => ({ status: 200, body: sceneBody }),
+    [`POST /api/v1/sessions/${ID}/end`]: () => ({
+      status: 200,
+      body: session({ scenario: "restaurant", status: "ended", ended_at: "2026-12-07T12:01:00Z" }),
+    }),
+  });
+}
+
+describe("scene card", () => {
+  it("shows the menu, the order and the server's total", async () => {
+    setup(scene());
+    render(<SessionWorkspace sessionId={ID} />);
+    const menu = await screen.findByRole("table", { name: "Menu" });
+    expect(within(menu).getByText("850円")).toBeInTheDocument();
+    const order = screen.getByRole("table", { name: "Your order" });
+    expect(within(order).getByText("餃子 ×2")).toBeInTheDocument();
+    expect(within(order).getByText("1,650円")).toBeInTheDocument();
+    expect(screen.getByText(/Paying/)).toBeInTheDocument();
+    expect(screen.getByText(/Kept by qwen2.5:7b-instruct/)).toBeInTheDocument();
+  });
+
+  it("is absent for scenarios without a scene", async () => {
+    setup(scene({ restaurant: null, version: null, source_turn_id: null, manager: null }));
+    render(<SessionWorkspace sessionId={ID} />);
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.queryByRole("table", { name: "Menu" })).not.toBeInTheDocument();
+  });
+
+  it("follows the last completed reply", () => {
+    expect(lastReplyId(TURNS as unknown as Turn[])).toBe("a1");
+    expect(lastReplyId([])).toBeNull();
+  });
+});
+
+describe("wrap-up offer", () => {
+  const wrapped = scene({ wrap_up: { reason: "goodbye", after_turn_id: "a1" } });
+
+  it("offers to end the session without the usual confirmation", async () => {
+    const calls = setup(wrapped);
+    const confirm = vi.spyOn(window, "confirm");
+    const user = userEvent.setup();
+    render(<SessionWorkspace sessionId={ID} />);
+    const banner = await screen.findByRole("region", { name: "Conversation finished" });
+    expect(banner).toHaveTextContent("Your partner wrapped up the conversation");
+    await user.click(within(banner).getByRole("button", { name: "End session" }));
+    await waitFor(() =>
+      expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/end"))).toBe(true),
+    );
+    expect(confirm).not.toHaveBeenCalled();
+    confirm.mockRestore();
+  });
+
+  it("goes away when the learner keeps talking", async () => {
+    const calls = setup(wrapped);
+    const user = userEvent.setup();
+    render(<SessionWorkspace sessionId={ID} />);
+    const banner = await screen.findByRole("region", { name: "Conversation finished" });
+    await user.click(within(banner).getByRole("button", { name: "Keep talking" }));
+    expect(screen.queryByRole("region", { name: "Conversation finished" })).not.toBeInTheDocument();
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
+  it("is not offered once the conversation has moved on", async () => {
+    setup(wrapped, [...TURNS, turn({ id: "l2", sequence_no: 3, status: "completed" })]);
+    render(<SessionWorkspace sessionId={ID} />);
+    await screen.findByRole("table", { name: "Menu" });
+    expect(screen.queryByRole("region", { name: "Conversation finished" })).not.toBeInTheDocument();
+  });
+});

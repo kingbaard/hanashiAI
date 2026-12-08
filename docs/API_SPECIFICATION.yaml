@@ -6,7 +6,7 @@ info:
     Authoritative external API contract for hanashiAI (see docs/TECHNICAL_DESIGN.md §8).
 
     This file is grown milestone by milestone (ADR 001). It currently contains
-    the M0–M8 surface plus speaking styles (ADR 007), AI session titles and responsiveness (ADR 008). `backend/tests/test_openapi_contract.py` fails if the
+    the M0–M8 surface plus speaking styles (ADR 007), AI session titles, responsiveness (ADR 008), scenes (ADR 009) and session objectives (ADR 011). `backend/tests/test_openapi_contract.py` fails if the
     FastAPI-generated OpenAPI diverges from the `paths` and `components.schemas`
     below (descriptions, summaries and titles are ignored by the comparison).
 
@@ -394,6 +394,50 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SessionGrammar'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sessions/{session_id}/scene:
+    get:
+      tags:
+      - sessions
+      summary: Get Session Scene
+      description: 'The session''s scene as last recorded by the scene manager (ADR 009): the setting, the
+
+        order and bill (computed by the server), the stage, and a wrap-up offer if the partner ended
+
+        the conversation. Poll after each AI reply until ``source_turn_id`` is that reply.'
+      operationId: getSessionScene
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Session Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionScene'
         '404':
           description: Not found
           content:
@@ -1278,6 +1322,10 @@ components:
           - close_friend
           title: Speaking Style
           default: standard
+        objectives:
+          type: boolean
+          title: Objectives
+          default: false
       additionalProperties: false
       type: object
       required:
@@ -2772,6 +2820,16 @@ components:
             $ref: '#/components/schemas/ExportSummary'
           type: array
           title: Summaries
+        scene_versions:
+          items:
+            $ref: '#/components/schemas/ExportSceneVersion'
+          type: array
+          title: Scene Versions
+        objectives:
+          anyOf:
+          - $ref: '#/components/schemas/SessionObjectives'
+          - type: 'null'
+          description: The session's objectives and which were met (ADR 011).
         dictionary:
           $ref: '#/components/schemas/DictionaryProvenance'
           description: Dictionary release in use at export time.
@@ -3036,3 +3094,324 @@ components:
       description: 'AI-written title for the session list (not feedback). Shown in place of the scenario
 
         title once it exists; refreshed at the end if the conversation grew since.'
+    ExportSceneVersion:
+      properties:
+        version:
+          type: integer
+          title: Version
+        source_turn_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Source Turn Id
+        state:
+          additionalProperties: true
+          type: object
+          title: State
+        calls:
+          items:
+            additionalProperties: true
+            type: object
+          type: array
+          title: Calls
+        provider:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Provider
+        model_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Model Id
+        prompt_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Prompt Version
+        is_fixture:
+          type: boolean
+          title: Is Fixture
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - version
+      - source_turn_id
+      - state
+      - calls
+      - provider
+      - model_id
+      - prompt_version
+      - is_fixture
+      - created_at
+      title: ExportSceneVersion
+      description: 'One version of the scene (ADR 009): version 0 is the starting scene; each later one is
+
+        what the scene manager recorded after an AI reply, with its tool calls and whether the
+
+        server accepted each.'
+    MenuItemOut:
+      properties:
+        id:
+          type: string
+          title: Id
+        name:
+          type: string
+          title: Name
+        reading:
+          type: string
+          title: Reading
+        price:
+          type: integer
+          title: Price
+          description: Yen, tax included.
+        category:
+          type: string
+          enum:
+          - main
+          - side
+          - drink
+          - dessert
+          title: Category
+      type: object
+      required:
+      - id
+      - name
+      - reading
+      - price
+      - category
+      title: MenuItemOut
+    OrderLineOut:
+      properties:
+        item_id:
+          type: string
+          title: Item Id
+        name:
+          type: string
+          title: Name
+        quantity:
+          type: integer
+          title: Quantity
+        line_total:
+          type: integer
+          title: Line Total
+      type: object
+      required:
+      - item_id
+      - name
+      - quantity
+      - line_total
+      title: OrderLineOut
+    RestaurantSceneOut:
+      properties:
+        shop_name:
+          type: string
+          title: Shop Name
+        shop_reading:
+          type: string
+          title: Shop Reading
+        shop_type:
+          type: string
+          title: Shop Type
+        menu:
+          items:
+            $ref: '#/components/schemas/MenuItemOut'
+          type: array
+          title: Menu
+        order:
+          items:
+            $ref: '#/components/schemas/OrderLineOut'
+          type: array
+          title: Order
+        total:
+          type: integer
+          title: Total
+          description: Computed by the server from menu prices.
+        stage:
+          type: string
+          enum:
+          - seated
+          - ordering
+          - eating
+          - paying
+          - leaving
+          title: Stage
+      type: object
+      required:
+      - shop_name
+      - shop_reading
+      - shop_type
+      - menu
+      - order
+      - total
+      - stage
+      title: RestaurantSceneOut
+    SceneManagerInfo:
+      properties:
+        provider:
+          type: string
+          title: Provider
+        model_id:
+          type: string
+          title: Model Id
+        prompt_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Prompt Version
+        is_fixture:
+          type: boolean
+          title: Is Fixture
+          description: 'The fake scene manager: fixed rules, not a language model.'
+      type: object
+      required:
+      - provider
+      - model_id
+      - prompt_version
+      - is_fixture
+      title: SceneManagerInfo
+    SessionScene:
+      properties:
+        session_id:
+          type: string
+          format: uuid
+          title: Session Id
+        version:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Version
+        source_turn_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Source Turn Id
+          description: The AI reply this version was recorded after; null for the starting
+            scene.
+        restaurant:
+          anyOf:
+          - $ref: '#/components/schemas/RestaurantSceneOut'
+          - type: 'null'
+        wrap_up:
+          anyOf:
+          - $ref: '#/components/schemas/WrapUpOut'
+          - type: 'null'
+        manager:
+          anyOf:
+          - $ref: '#/components/schemas/SceneManagerInfo'
+          - type: 'null'
+        updated_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Updated At
+        objectives:
+          anyOf:
+          - $ref: '#/components/schemas/SessionObjectives'
+          - type: 'null'
+          description: Null unless the learner asked for objectives (ADR 011).
+      type: object
+      required:
+      - session_id
+      - version
+      - source_turn_id
+      - restaurant
+      - wrap_up
+      - manager
+      - updated_at
+      title: SessionScene
+      description: 'The latest version of the scene. ``version`` is null when the session
+        has no scene record
+
+        yet (a scenario without a setting before its first reply).'
+    WrapUpOut:
+      properties:
+        reason:
+          type: string
+          enum:
+          - goodbye
+          - task_complete
+          - learner_requested
+          title: Reason
+        after_turn_id:
+          type: string
+          format: uuid
+          title: After Turn Id
+          description: The AI reply after which the partner wrapped up. Offer to end the session only while
+            this is still the last turn.
+      type: object
+      required:
+      - reason
+      - after_turn_id
+      title: WrapUpOut
+    SessionObjectives:
+      properties:
+        state:
+          type: string
+          enum:
+          - pending
+          - ready
+          title: State
+          description: 'pending: still being written.'
+        source:
+          anyOf:
+          - type: string
+            enum:
+            - model
+            - template
+          - type: 'null'
+          title: Source
+          description: 'model: written for this session by ``generator``; template: fixed
+            fallback objectives (generation failed).'
+        items:
+          items:
+            $ref: '#/components/schemas/ObjectiveOut'
+          type: array
+          title: Items
+        generator:
+          anyOf:
+          - $ref: '#/components/schemas/SceneManagerInfo'
+          - type: 'null'
+      type: object
+      required:
+      - state
+      - source
+      - items
+      - generator
+      title: SessionObjectives
+      description: 'Objectives the learner asked for (ADR 011). Only the learner sees
+        them; the partner is
+
+        not told.'
+    ObjectiveOut:
+      properties:
+        id:
+          type: string
+          title: Id
+        text:
+          type: string
+          title: Text
+        met:
+          type: boolean
+          title: Met
+        met_turn_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Met Turn Id
+          description: The AI reply after which the scene manager judged the objective
+            reached.
+      type: object
+      required:
+      - id
+      - text
+      - met
+      - met_turn_id
+      title: ObjectiveOut

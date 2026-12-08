@@ -1,7 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import type { Session, SessionSummary, Turn, TurnAnalysis } from "@/lib/api/client";
+import type {
+  Session,
+  SessionObjectives,
+  SessionSummary,
+  Turn,
+  TurnAnalysis,
+} from "@/lib/api/client";
+import { ObjectivesCard } from "@/features/scene/ObjectivesCard";
 import { CATEGORY_LABELS } from "@/features/analysis/ReplyAnalysis";
 import { REGISTER_LABELS } from "@/lib/labels";
 import { duration, overview, type Finding, type Reply } from "./aggregate";
@@ -11,6 +18,8 @@ export type SummaryView = {
   summary: SessionSummary | null;
   error: boolean;
   retry: () => Promise<void>;
+  /** The session's objectives and which were reached (ADR 011), if the learner asked for them. */
+  objectives?: SessionObjectives | null;
 };
 
 /**
@@ -47,6 +56,8 @@ export function ConversationTab({
         replies={replies}
         onOpen={onOpen}
       />
+
+      <ObjectivesCard objectives={summary.objectives} heading="Objectives" />
 
       <h3>Session facts</h3>
       <dl className="facts">

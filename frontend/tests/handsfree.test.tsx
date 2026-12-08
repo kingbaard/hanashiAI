@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
-import { ConversationPanel } from "@/features/conversation/ConversationPanel";
+import { useState } from "react";
+import { ConversationPanel, type WorkspaceLink } from "@/features/conversation/ConversationPanel";
+import type { Turn } from "@/lib/api/client";
 import type { VadOptions } from "@/features/voice/vad";
 import { encodeWav } from "@/features/voice/wav";
 import { mockApi, reply, turn, type UploadedFile } from "./apiMock";
@@ -716,5 +718,36 @@ describe("encodeWav", () => {
     expect([1, 2, 3, 4].map((i) => view.getInt16(42 + i * 2, true))).toEqual([
       0, 32767, -32768, 32767,
     ]);
+  });
+});
+
+describe("partner wrap-up (ADR 009)", () => {
+  function Panel({ wrapUp }: { wrapUp: boolean }) {
+    const [turns, setTurns] = useState<Turn[] | null>(null);
+    const link: WorkspaceLink = {
+      turns,
+      setTurns,
+      furigana: false,
+      setFurigana: () => {},
+      selectedTurnId: null,
+      onOpenFeedback: () => {},
+      feedbackLabel: () => "Feedback",
+      wrapUp: wrapUp ? { onEnd: () => {}, onKeepTalking: () => {}, busy: false } : null,
+    };
+    return <ConversationPanel sessionId={SID} sessionStatus="active" workspace={link} />;
+  }
+
+  it("holds listening while the offer is open and resumes after", async () => {
+    window.localStorage.setItem("hanashi.recording-notice-v1", "1");
+    mockApi({ [LIST]: () => ({ status: 200, body: { items: [] } }) });
+    const user = userEvent.setup();
+    const { rerender } = render(<Panel wrapUp={false} />);
+    await startConversation(user);
+    rerender(<Panel wrapUp />);
+    expect(screen.getByRole("region", { name: "Conversation finished" })).toBeInTheDocument();
+    await waitFor(() => expect(vad().listening).toBe(false));
+    rerender(<Panel wrapUp={false} />);
+    await waitFor(() => expect(vad().listening).toBe(true));
+    expect(screen.queryByRole("region", { name: "Conversation finished" })).not.toBeInTheDocument();
   });
 });

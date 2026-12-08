@@ -20,7 +20,7 @@ import uuid
 from collections.abc import Awaitable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Protocol
+from typing import Literal, Protocol
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -38,9 +38,13 @@ from app.db.models import (
     FeedbackItem,
     Profile,
     ReplyChunk,
+    SceneStateRow,
+    SessionObjectivesRow,
     TranscriptRevision,
     Turn,
 )
+from app.domain.objectives import Objective, clean_objectives, template_objectives
+from app.domain.scenes import SceneState, apply_calls, tool_schemas
 from app.jobs.queue import ClaimedJob, enqueue
 from app.providers.errors import ProviderError, ProviderErrorCode
 from app.providers.protocols import AudioStore
@@ -48,13 +52,15 @@ from app.providers.registry import ProviderSet
 from app.providers.types import (
     ConversationContext,
     ConversationReply,
+    ObjectivesInput,
     ProviderUsage,
     ReplyAnalysisInput,
     ReplyAnalysisOutput,
+    SceneManagerInput,
     SessionTitleInput,
     SynthesizedAudio,
 )
-from app.services import deletion, session_title
+from app.services import deletion, scenes, session_title
 from app.services.session_summary import (
     KIND_SUMMARIZE_SESSION,
     SUMMARY_ROLE,
@@ -277,6 +283,7 @@ async def _finish_interrupted_reply(ctx: JobContext, learner_id: uuid.UUID) -> b
                 max_attempts=ctx.settings.job_max_attempts,
                 priority=10,
             )
+        await _after_reply(ctx, db, reply.session_id, reply.id)
         await db.commit()
         return True
 
@@ -363,12 +370,15 @@ async def _mark_audio_failed(ctx: JobContext, turn_id: uuid.UUID, code: str) -> 
             await db.commit()
 
 
-async def _queue_title(ctx: JobContext, db: AsyncSession, session_id: uuid.UUID) -> None:
-    """Queue the session's first title once it has enough replies (does not commit). Only
-    queues: the title is made in the analysis lane, never on the reply path."""
+async def _after_reply(ctx: JobContext, db: AsyncSession, session_id: uuid.UUID, reply_id: uuid.UUID) -> None:
+    """Background work for a just-completed AI reply (does not commit; only queues, never on the
+    reply path): the session's first title, and the scene manager (ADR 009)."""
     session = await db.get(ConversationSession, session_id)
-    if session is not None:
-        await session_title.after_reply(db, session, max_attempts=ctx.settings.job_max_attempts)
+    if session is None:
+        return
+    await session_title.after_reply(db, session, max_attempts=ctx.settings.job_max_attempts)
+    if session.status == "active":
+        await scenes.enqueue_manage(db, session_id, reply_id, max_attempts=2)
 
 
 class ConversationReplyHandler:
@@ -455,7 +465,7 @@ class ConversationReplyHandler:
                 if reply_row is None:
                     return
                 reply_row.status, reply_row.ai_text = "completed", stream.spoken_text
-                await _queue_title(ctx, db, session_id)
+                await _after_reply(ctx, db, session_id, reply_id)
                 await db.commit()
             await stream.finish_audio(stream.spoken_text)
             return
@@ -470,7 +480,7 @@ class ConversationReplyHandler:
             reply_row.ai_prompt_version = reply.prompt_version
             learner.status, learner.stage = "completed", None
             learner.error_code = learner.error_stage = None
-            await _queue_title(ctx, db, session_id)
+            await _after_reply(ctx, db, session_id, reply_id)
             await db.commit()
 
         await stream.finish_audio(reply.text)
@@ -1078,6 +1088,198 @@ class TitleSessionHandler:
         log.warning("title failed permanently", extra={"job_id": str(job.id), "error_code": error_code})
 
 
+class ManageSceneHandler:
+    """The scene manager after one AI reply (lane ``scene``, ADR 009).
+
+    Reads the exchange as the learner had it, asks the manager for tool calls, checks and applies
+    them (``app.domain.scenes.apply_calls``) and stores the next scene version. Stores nothing if
+    a version from a later reply already exists, so a late retry never rolls the scene back.
+    A failure only leaves the scene as it was; the conversation is unaffected.
+    """
+
+    async def run(self, ctx: JobContext, job: ClaimedJob) -> None:
+        session_id = uuid.UUID(job.payload["session_id"])
+        reply_id = uuid.UUID(job.payload["turn_id"])
+        cfg = ctx.providers.scene_manager_config
+        async with ctx.sessionmaker() as db:
+            session = await db.get(ConversationSession, session_id)
+            reply = await db.get(Turn, reply_id)
+            if session is None or reply is None or session.status in ("ended", "deleting"):
+                return
+            if await self._superseded(db, session_id, reply):
+                return
+            state = await scenes.latest_state(db, session_id) or SceneState()
+            turns = await scenes.load_turns(
+                db,
+                session_id,
+                upto_sequence_no=reply.sequence_no,
+                limit=ctx.settings.scene_manager_history_turns,
+            )
+            if not turns or turns[-1].speaker != "assistant":
+                return  # nothing heard of this reply
+            objectives = await scenes.objectives(db, session_id)
+            context = SceneManagerInput(
+                session_id=str(session_id),
+                scenario=session.scenario,
+                target_register=session.register,
+                state=state,
+                tools=tuple(tool_schemas(state, objectives)),
+                turns=tuple(turns),
+                objectives=objectives,
+            )
+
+        output, _ = await _timed(
+            ctx,
+            ctx.providers.scene_manager.manage(context),
+            stage="scene_manager",
+            provider=cfg.provider,
+            model_id=cfg.model_id,
+            session_id=session_id,
+            turn_id=reply_id,
+        )
+        new_state, applied = apply_calls(
+            state, output.calls, reply_turn_id=str(reply_id), objectives=objectives
+        )
+
+        async with ctx.sessionmaker() as db:
+            session = await db.get(ConversationSession, session_id, with_for_update=True)
+            reply = await db.get(Turn, reply_id)
+            if session is None or reply is None or session.status == "deleting":
+                await db.commit()
+                return
+            if await self._superseded(db, session_id, reply):
+                await db.commit()
+                return
+            current = await scenes.latest(db, session_id)
+            db.add(
+                SceneStateRow(
+                    session_id=session_id,
+                    version=(current.version + 1) if current else 1,
+                    source_turn_id=reply_id,
+                    state=new_state.model_dump(mode="json"),
+                    calls=[a.as_json() for a in applied],
+                    provider=output.provider,
+                    model_id=output.model_id,
+                    prompt_version=output.prompt_version,
+                )
+            )
+            await db.commit()
+        log.info(
+            "scene updated",
+            extra={"job_id": str(job.id), "calls": len(applied), "rejected": sum(not a.ok for a in applied)},
+        )
+
+    @staticmethod
+    async def _superseded(db: AsyncSession, session_id: uuid.UUID, reply: Turn) -> bool:
+        """A version for this reply or a later one already exists."""
+        later = await db.scalar(
+            select(func.count())
+            .select_from(SceneStateRow)
+            .join(Turn, Turn.id == SceneStateRow.source_turn_id)
+            .where(SceneStateRow.session_id == session_id, Turn.sequence_no >= reply.sequence_no)
+        )
+        return bool(later)
+
+    async def on_permanent_failure(self, ctx: JobContext, job: ClaimedJob, error_code: str) -> None:
+        log.warning(
+            "scene manager failed permanently", extra={"job_id": str(job.id), "error_code": error_code}
+        )
+
+
+class GenerateObjectivesHandler:
+    """Writes the objectives a learner asked for (lane ``scene``, ADR 011).
+
+    Uses the scene-manager model; the result is checked by ``clean_objectives``. Too few usable
+    objectives is an invalid response, and any permanent failure stores template objectives
+    instead, so the learner always gets some. Written once: a record that is already ready is
+    left alone.
+    """
+
+    async def run(self, ctx: JobContext, job: ClaimedJob) -> None:
+        session_id = uuid.UUID(job.payload["session_id"])
+        cfg = ctx.providers.scene_manager_config
+        async with ctx.sessionmaker() as db:
+            row = await db.get(SessionObjectivesRow, session_id)
+            session = await db.get(ConversationSession, session_id)
+            if row is None or row.state == "ready" or session is None or session.status == "deleting":
+                return
+            state = await scenes.latest_state(db, session_id)
+            context = ObjectivesInput(
+                scenario=session.scenario,
+                target_register=session.register,
+                skill_level=session.skill_level,
+                language=await _explanation_language(db, session),
+                restaurant=state.restaurant if state else None,
+            )
+
+        output, _ = await _timed(
+            ctx,
+            ctx.providers.scene_manager.generate_objectives(context),
+            stage="objectives",
+            provider=cfg.provider,
+            model_id=cfg.model_id,
+            session_id=session_id,
+            turn_id=None,
+        )
+        items = clean_objectives(list(output.texts))
+        if items is None:
+            raise ProviderError(
+                ProviderErrorCode.INVALID_RESPONSE,
+                role="scene_manager",
+                provider=output.provider,
+                message="too few usable objectives",
+            )
+        await self._store(
+            ctx,
+            session_id,
+            items,
+            source="model",
+            provenance=(output.provider, output.model_id, output.prompt_version),
+        )
+        log.info("objectives stored", extra={"job_id": str(job.id), "count": len(items)})
+
+    async def on_permanent_failure(self, ctx: JobContext, job: ClaimedJob, error_code: str) -> None:
+        session_id = uuid.UUID(job.payload["session_id"])
+        async with ctx.sessionmaker() as db:
+            session = await db.get(ConversationSession, session_id)
+            if session is None:
+                return
+            language = await _explanation_language(db, session)
+        items = template_objectives(session.scenario, session_id, language)
+        await self._store(ctx, session_id, items, source="template", provenance=None)
+        log.warning(
+            "objectives fell back to templates", extra={"job_id": str(job.id), "error_code": error_code}
+        )
+
+    @staticmethod
+    async def _store(
+        ctx: JobContext,
+        session_id: uuid.UUID,
+        items: tuple[Objective, ...],
+        *,
+        source: str,
+        provenance: tuple[str, str, str] | None,
+    ) -> None:
+        async with ctx.sessionmaker() as db:
+            row = await db.get(SessionObjectivesRow, session_id, with_for_update=True)
+            if row is None or row.state == "ready":
+                await db.commit()
+                return
+            row.state = "ready"
+            row.source = source
+            row.items = [o.model_dump() for o in items]
+            row.provider, row.model_id, row.prompt_version = provenance or (None, None, None)
+            row.ready_at = datetime.now(UTC)
+            await db.commit()
+
+
+async def _explanation_language(db: AsyncSession, session: ConversationSession) -> Literal["en", "ja"]:
+    language = await db.scalar(
+        select(Profile.explanation_language).where(Profile.user_id == session.owner_user_id)
+    )
+    return "ja" if language == "ja" else "en"
+
+
 class PurgeSessionHandler:
     """Deletes a session marked ``deleting`` and its audio objects (M8; ``app.services.deletion``).
     Every step is repeatable; storage errors and still-running jobs are retried with backoff."""
@@ -1135,5 +1337,7 @@ HANDLERS: dict[str, Handler] = {
     KIND_ANALYZE_REPLY: AnalyzeReplyHandler(),
     KIND_SUMMARIZE_SESSION: SummarizeSessionHandler(),
     session_title.KIND_TITLE_SESSION: TitleSessionHandler(),
+    scenes.KIND_MANAGE_SCENE: ManageSceneHandler(),
+    scenes.KIND_GENERATE_OBJECTIVES: GenerateObjectivesHandler(),
     deletion.KIND_PURGE_SESSION: PurgeSessionHandler(),
 }

@@ -15,6 +15,8 @@ REAL = {
     "analysis_api_key": "k3",
     "tts_provider": "vendor-d",
     "tts_api_key": "k4",
+    "scene_manager_provider": "vendor-e",
+    "scene_manager_api_key": "k5",
     "dictionary_provider": "jamdict",
     "allowed_origins": "https://demo.invalid",
 }
@@ -22,7 +24,7 @@ REAL = {
 
 def test_defaults_use_fake_providers(tmp_path: Path) -> None:
     s = make_settings(tmp_path)
-    for role in ("asr", "conversation", "analysis", "tts"):
+    for role in ("asr", "conversation", "analysis", "tts", "scene_manager"):
         assert s.role(role).is_fake
 
 

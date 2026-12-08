@@ -9,10 +9,11 @@ instructions).
 from __future__ import annotations
 
 from app.domain.catalog import SCENARIOS_BY_ID
+from app.domain.scenes import SceneState
 from app.domain.styles import STYLES_BY_ID
 from app.providers.types import ConversationContext
 
-PROMPT_VERSION = "conversation-5"  # 5: speaking style line (ADR 007)
+PROMPT_VERSION = "conversation-6"  # 5: speaking style line (ADR 007); 6: scene facts (ADR 009)
 
 INTERRUPTED_NOTE = "Note: the learner interrupted you at this point and did not hear the rest."
 
@@ -40,6 +41,38 @@ _ROLE = {
 }
 
 
+_STAGE = {
+    "seated": "the customer has just sat down",
+    "ordering": "the customer is ordering",
+    "eating": "the food has been served",
+    "paying": "the customer is paying",
+    "leaving": "the customer has paid and is leaving",
+}
+
+
+def scene_facts(state: SceneState | None) -> list[str]:
+    """The scene as facts for the partner (ADR 009). Prices come from the scene, never from the
+    model; the bill is computed by the server."""
+    scene = state.restaurant if state else None
+    if scene is None:
+        return []
+    names = {i.id: i.name for i in scene.menu}
+    order = "、".join(f"{names.get(line.item_id, line.item_id)}×{line.quantity}" for line in scene.order)
+    menu = "、".join(f"{i.name} {i.price:,}円" for i in scene.menu)
+    return [
+        "Scene facts (true; stay consistent with them):",
+        f"- The restaurant: {scene.shop_name} ({scene.shop_type}).",
+        f"- The menu, prices with tax: {menu}. Nothing else is served; if asked for something"
+        " else, say you don't have it.",
+        f"- Order recorded so far: {order} (total {scene.total():,}円)."
+        if scene.order
+        else "- Order recorded so far: nothing yet.",
+        "- The record lags one exchange: it may not include what the customer just said.",
+        f"- Now: {_STAGE[scene.stage]}.",
+        "- You are the staff: you ask the customer what they want; never ask them what the shop serves.",
+    ]
+
+
 def system_prompt(context: ConversationContext) -> str:
     scenario = SCENARIOS_BY_ID.get(context.scenario)
     goal = scenario.goal if scenario else "Have a natural conversation"
@@ -51,6 +84,7 @@ def system_prompt(context: ConversationContext) -> str:
             _REGISTER[context.target_register],
             *([style.partner_instruction] if style and style.partner_instruction else []),
             _LEVEL.get(context.skill_level, _LEVEL["beginner"]),
+            *scene_facts(context.scene),
             "Rules:",
             "- Reply only in Japanese (no English, no romaji, no translations).",
             "- Talk like a real person in this scene, not an assistant or a teacher: don't praise the"

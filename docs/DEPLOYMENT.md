@@ -39,7 +39,7 @@ any models set `CONVERSATION_PROVIDER=fake`, `ASR_PROVIDER=fake` and `TTS_PROVID
 
 | Role | Local server | Start | Default URL (backend on host) |
 |---|---|---|---|
-| Conversation | Ollama, `qwen2.5:7b-instruct` | `ollama serve` (system service) | `http://127.0.0.1:11434/v1` |
+| Conversation, scene manager, analysis (ADR 010) | Ollama, `gemma4-12b-ctx8k` | `ollama serve` (system service) | `http://127.0.0.1:11434/v1` |
 | ASR | `tools/whisper-server` (faster-whisper, GPU) | `make whisper` | `http://127.0.0.1:8090/v1` |
 | TTS | VOICEVOX Engine 0.26.2 (CPU) | `make voicevox` | `http://127.0.0.1:50021` |
 
@@ -69,12 +69,16 @@ curl -s http://127.0.0.1:50021/version    # "0.26.2"
 - Benchmark: `make speech-bench` (synthetic) or with your own recordings, see
   `tools/speech-bench/bench.py` and ADR 004.
 
-### Local conversation model (Ollama, ADR 003)
+### Local model (Ollama, ADR 003 and ADR 010)
 
 ```sh
-ollama pull qwen2.5:7b-instruct          # already installed on the demo machine
+ollama pull gemma4:12b                   # 7.7 GB; about 9 GB of VRAM when loaded
+make local-model                         # gemma4-12b-ctx8k: the same weights with an 8k context
 curl -s http://127.0.0.1:11434/v1/models # must list the model
 ```
+
+Gemma 4 thinks by default: set `CONVERSATION_REASONING_EFFORT=none`, `ANALYSIS_REASONING_EFFORT=none`
+and `SCENE_MANAGER_REASONING_EFFORT=none`. The same model and URL serve every LLM role.
 
 - **Backend on the host** (no Docker): `CONVERSATION_BASE_URL=http://127.0.0.1:11434/v1`.
 - **Backend in Docker:** `CONVERSATION_BASE_URL=http://host.docker.internal:11434/v1`. Compose maps

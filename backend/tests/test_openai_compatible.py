@@ -33,7 +33,9 @@ def _ok(content: str = "はい、どうぞ。", **extra: object) -> dict[str, ob
     }
 
 
-def _model(handler: object, api_key: str | None = None) -> OpenAICompatibleConversationModel:
+def _model(
+    handler: object, api_key: str | None = None, reasoning_effort: str | None = None
+) -> OpenAICompatibleConversationModel:
     return OpenAICompatibleConversationModel(
         base_url="http://llm.test/v1",
         model_id="qwen2.5:7b-instruct",
@@ -41,6 +43,7 @@ def _model(handler: object, api_key: str | None = None) -> OpenAICompatibleConve
         timeout_seconds=5,
         max_tokens=123,
         temperature=0.5,
+        reasoning_effort=reasoning_effort,
         transport=httpx.MockTransport(handler),  # type: ignore[arg-type]
     )
 
@@ -72,6 +75,24 @@ async def test_request_shape_and_reply() -> None:
     assert roles == ["system", "user", "assistant", "user"]
     assert body["messages"][-1]["content"] == "メニューをください。"
     assert "です・ます" in body["messages"][0]["content"]
+
+
+async def test_reasoning_effort_is_sent_only_when_configured() -> None:
+    """ADR 010: a thinking model (Gemma 4) must not deliberate before a live reply."""
+    seen: list[dict[str, object]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.content))
+        if seen[-1]["stream"]:
+            body = _sse(_delta("はい。"))
+            return httpx.Response(200, content=body, headers={"content-type": "text/event-stream"})
+        return httpx.Response(200, json=_ok())
+
+    await _model(handler).generate(CTX)
+    await _model(handler, reasoning_effort="none").generate(CTX)
+    await _collect(_model(handler, reasoning_effort="none"))
+    assert "reasoning_effort" not in seen[0]
+    assert seen[1]["reasoning_effort"] == "none" and seen[2]["reasoning_effort"] == "none"
 
 
 async def test_api_key_sent_as_bearer() -> None:

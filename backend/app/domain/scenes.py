@@ -1,0 +1,380 @@
+"""Scenes: the setting and running state of a role-play (ADR 009).
+
+Product content (shop templates) plus the state the scene manager changes through tools. Every
+change goes through ``apply_calls``, which checks it against the scene: items must be on the
+menu, quantities are bounded, and the bill is computed here from menu prices, never by a model.
+
+A scene is a fiction for practice. Template IDs and item IDs are stored in scene states, so they
+must not be renamed; add new ones instead.
+"""
+
+from __future__ import annotations
+
+import random
+import uuid
+from dataclasses import dataclass
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.domain.objectives import Objective, ObjectiveMet
+
+Stage = Literal["seated", "ordering", "eating", "paying", "leaving"]
+STAGES: tuple[Stage, ...] = ("seated", "ordering", "eating", "paying", "leaving")
+WrapUpReason = Literal["goodbye", "task_complete", "learner_requested"]
+WRAP_UP_REASONS: tuple[WrapUpReason, ...] = ("goodbye", "task_complete", "learner_requested")
+MAX_QUANTITY = 10
+MAX_CALLS = 8  # per manager run; more is treated as a malfunction
+
+
+# ------------------------------------------------------------------ templates
+
+
+@dataclass(frozen=True)
+class ItemTemplate:
+    id: str
+    name: str
+    reading: str
+    price: int  # yen, tax included
+    category: Literal["main", "side", "drink", "dessert"]
+
+
+@dataclass(frozen=True)
+class ShopTemplate:
+    id: str
+    name: str
+    reading: str
+    shop_type: str  # how staff would describe the place, in Japanese
+    items: tuple[ItemTemplate, ...]
+    mains: int  # how many main dishes a session's menu has
+    others: int  # how many sides, drinks and desserts
+
+
+RESTAURANT_SHOPS: tuple[ShopTemplate, ...] = (
+    ShopTemplate(
+        "ramen_ichiban",
+        "らーめん一番",
+        "らーめんいちばん",
+        "ラーメン屋",
+        (
+            ItemTemplate("shoyu_ramen", "醤油ラーメン", "しょうゆラーメン", 800, "main"),
+            ItemTemplate("miso_ramen", "味噌ラーメン", "みそラーメン", 850, "main"),
+            ItemTemplate("tonkotsu_ramen", "豚骨ラーメン", "とんこつラーメン", 900, "main"),
+            ItemTemplate("shio_ramen", "塩ラーメン", "しおラーメン", 800, "main"),
+            ItemTemplate("tsukemen", "つけ麺", "つけめん", 950, "main"),
+            ItemTemplate("gyoza", "餃子", "ぎょうざ", 400, "side"),
+            ItemTemplate("rice", "ご飯", "ごはん", 150, "side"),
+            ItemTemplate("ajitama", "味玉", "あじたま", 120, "side"),
+            ItemTemplate("chahan", "チャーハン", "チャーハン", 500, "side"),
+            ItemTemplate("beer", "生ビール", "なまビール", 550, "drink"),
+            ItemTemplate("oolong", "ウーロン茶", "ウーロンちゃ", 250, "drink"),
+        ),
+        mains=3,
+        others=4,
+    ),
+    ShopTemplate(
+        "teishoku_hinata",
+        "ひなた食堂",
+        "ひなたしょくどう",
+        "定食屋",
+        (
+            ItemTemplate("karaage_teishoku", "唐揚げ定食", "からあげていしょく", 950, "main"),
+            ItemTemplate("saba_teishoku", "さばの味噌煮定食", "さばのみそにていしょく", 1000, "main"),
+            ItemTemplate("shogayaki_teishoku", "生姜焼き定食", "しょうがやきていしょく", 980, "main"),
+            ItemTemplate("tonkatsu_teishoku", "とんかつ定食", "とんかつていしょく", 1100, "main"),
+            ItemTemplate("oyakodon", "親子丼", "おやこどん", 850, "main"),
+            ItemTemplate("miso_soup", "味噌汁", "みそしる", 150, "side"),
+            ItemTemplate("hiyayakko", "冷奴", "ひややっこ", 250, "side"),
+            ItemTemplate("natto", "納豆", "なっとう", 100, "side"),
+            ItemTemplate("green_tea", "緑茶", "りょくちゃ", 0, "drink"),
+            ItemTemplate("bottled_beer", "瓶ビール", "びんビール", 600, "drink"),
+            ItemTemplate("warabimochi", "わらび餅", "わらびもち", 300, "dessert"),
+        ),
+        mains=3,
+        others=4,
+    ),
+    ShopTemplate(
+        "kissa_komorebi",
+        "喫茶こもれび",
+        "きっさこもれび",
+        "喫茶店",
+        (
+            ItemTemplate("napolitan", "ナポリタン", "ナポリタン", 900, "main"),
+            ItemTemplate("curry_rice", "カレーライス", "カレーライス", 950, "main"),
+            ItemTemplate("pizza_toast", "ピザトースト", "ピザトースト", 700, "main"),
+            ItemTemplate("egg_sandwich", "たまごサンド", "たまごサンド", 650, "main"),
+            ItemTemplate("blend_coffee", "ブレンドコーヒー", "ブレンドコーヒー", 500, "drink"),
+            ItemTemplate("iced_coffee", "アイスコーヒー", "アイスコーヒー", 550, "drink"),
+            ItemTemplate("cream_soda", "クリームソーダ", "クリームソーダ", 650, "drink"),
+            ItemTemplate("pudding", "プリン", "プリン", 450, "dessert"),
+            ItemTemplate("cheesecake", "チーズケーキ", "チーズケーキ", 500, "dessert"),
+        ),
+        mains=3,
+        others=4,
+    ),
+)
+SHOPS_BY_ID: dict[str, ShopTemplate] = {s.id: s for s in RESTAURANT_SHOPS}
+SCENE_SCENARIOS = frozenset({"restaurant"})
+
+
+# ------------------------------------------------------------------ state
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+
+class MenuItem(_Model):
+    id: str
+    name: str
+    reading: str
+    price: int = Field(ge=0)
+    category: Literal["main", "side", "drink", "dessert"]
+
+
+class OrderLine(_Model):
+    item_id: str
+    quantity: int = Field(ge=1, le=MAX_QUANTITY)
+
+
+class RestaurantScene(_Model):
+    kind: Literal["restaurant"] = "restaurant"
+    template_id: str
+    shop_name: str
+    shop_reading: str
+    shop_type: str
+    menu: tuple[MenuItem, ...]
+    order: tuple[OrderLine, ...] = ()
+    stage: Stage = "seated"
+
+    def item(self, item_id: str) -> MenuItem | None:
+        return next((i for i in self.menu if i.id == item_id), None)
+
+    def total(self) -> int:
+        """The bill, from menu prices (never from a model)."""
+        return sum(line.quantity * (self.item(line.item_id) or _FREE).price for line in self.order)
+
+
+_FREE = MenuItem(id="", name="", reading="", price=0, category="side")
+
+
+class WrapUp(_Model):
+    """The manager judged the conversation finished after this AI reply. Only an offer: the
+    learner decides whether to end the session."""
+
+    reason: WrapUpReason
+    after_turn_id: str
+
+
+class SceneState(_Model):
+    restaurant: RestaurantScene | None = None
+    wrap_up: WrapUp | None = None
+    # Objectives reached so far (ADR 011); the objectives themselves are stored per session.
+    objectives_met: tuple[ObjectiveMet, ...] = ()
+
+    def met_ids(self) -> set[str]:
+        return {m.objective_id for m in self.objectives_met}
+
+
+def new_scene(scenario: str, session_id: uuid.UUID) -> SceneState | None:
+    """The starting scene of a session, or None if its scenario has none. Picks are seeded by the
+    session ID, so a session's scene can be reproduced."""
+    if scenario not in SCENE_SCENARIOS:
+        return None
+    rng = random.Random(session_id.int)  # noqa: S311 - variety, not security
+    shop = rng.choice(RESTAURANT_SHOPS)
+    mains = [i for i in shop.items if i.category == "main"]
+    others = [i for i in shop.items if i.category != "main"]
+    picked = set(rng.sample(mains, shop.mains) + rng.sample(others, shop.others))
+    menu = tuple(
+        MenuItem(id=i.id, name=i.name, reading=i.reading, price=i.price, category=i.category)
+        for i in shop.items  # template order: mains first, as on a printed menu
+        if i in picked
+    )
+    return SceneState(
+        restaurant=RestaurantScene(
+            template_id=shop.id,
+            shop_name=shop.name,
+            shop_reading=shop.reading,
+            shop_type=shop.shop_type,
+            menu=menu,
+        )
+    )
+
+
+# ------------------------------------------------------------------ tools
+
+
+@dataclass(frozen=True)
+class ToolCall:
+    name: str
+    arguments: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class AppliedCall:
+    name: str
+    arguments: dict[str, Any]
+    ok: bool
+    note: str = ""
+
+    def as_json(self) -> dict[str, Any]:
+        return {"name": self.name, "arguments": self.arguments, "ok": self.ok, "note": self.note}
+
+
+def _fn(name: str, description: str, properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
+    return {
+        "type": "function",
+        "function": {
+            "name": name,
+            "description": description,
+            "parameters": {
+                "type": "object",
+                "properties": properties,
+                "required": required,
+                "additionalProperties": False,
+            },
+        },
+    }
+
+
+def tool_schemas(state: SceneState, objectives: tuple[Objective, ...] = ()) -> list[dict[str, Any]]:
+    """The tools offered to the manager for this scene (OpenAI function-tool format)."""
+    tools = [
+        _fn(
+            "end_conversation",
+            "The conversation is over: the learner said goodbye, finished the scenario's task "
+            "and is leaving, or asked to stop. Thanking, ordering more or a pause is not an end.",
+            {"reason": {"type": "string", "enum": list(WRAP_UP_REASONS)}},
+            ["reason"],
+        ),
+        _fn("continue_conversation", "Nothing else to record; the conversation goes on.", {}, []),
+    ]
+    pending = [o.id for o in objectives if o.id not in state.met_ids()]
+    if pending:
+        tools.insert(
+            0,
+            _fn(
+                "complete_objective",
+                "The learner's own words in the latest exchange achieved this objective. The "
+                "partner doing it, or the learner only starting it, does not count.",
+                {"objective_id": {"type": "string", "enum": pending}},
+                ["objective_id"],
+            ),
+        )
+    scene = state.restaurant
+    if scene is not None:
+        ids = [i.id for i in scene.menu]
+        quantity = {"type": "integer", "minimum": 1, "maximum": MAX_QUANTITY}
+        tools[:0] = [
+            _fn(
+                "add_to_order",
+                "The customer ordered a menu item and the staff accepted it.",
+                {"item_id": {"type": "string", "enum": ids}, "quantity": quantity},
+                ["item_id", "quantity"],
+            ),
+            _fn(
+                "remove_from_order",
+                "The customer cancelled an item they had ordered.",
+                {"item_id": {"type": "string", "enum": ids}, "quantity": quantity},
+                ["item_id", "quantity"],
+            ),
+            _fn(
+                "set_stage",
+                "The visit moved to another stage: seated (just arrived), ordering, eating "
+                "(food served), paying (asked for the bill), leaving (paid, saying goodbye).",
+                {"stage": {"type": "string", "enum": list(STAGES)}},
+                ["stage"],
+            ),
+        ]
+    return tools
+
+
+def _quantity(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int | float) and float(value).is_integer() and 1 <= value <= MAX_QUANTITY:
+        return int(value)
+    if isinstance(value, str) and value.strip().isdigit():
+        return _quantity(int(value.strip()))
+    return None
+
+
+def _apply_one(
+    state: SceneState, call: ToolCall, reply_turn_id: str, objectives: tuple[Objective, ...]
+) -> tuple[SceneState, AppliedCall]:
+    args = call.arguments
+
+    def rejected(note: str) -> tuple[SceneState, AppliedCall]:
+        return state, AppliedCall(call.name, args, ok=False, note=note)
+
+    def accepted(new: SceneState, note: str = "") -> tuple[SceneState, AppliedCall]:
+        return new, AppliedCall(call.name, args, ok=True, note=note)
+
+    if call.name == "continue_conversation":
+        return accepted(state)
+    if call.name == "end_conversation":
+        reason = args.get("reason")
+        if reason not in WRAP_UP_REASONS:
+            return rejected("unknown reason")
+        return accepted(
+            state.model_copy(update={"wrap_up": WrapUp(reason=reason, after_turn_id=reply_turn_id)})
+        )
+    if call.name == "complete_objective":
+        objective_id = str(args.get("objective_id", ""))
+        if objective_id not in {o.id for o in objectives}:
+            return rejected("no such objective")
+        if objective_id in state.met_ids():
+            return rejected("objective already met")
+        met = ObjectiveMet(objective_id=objective_id, turn_id=reply_turn_id)
+        return accepted(state.model_copy(update={"objectives_met": (*state.objectives_met, met)}))
+
+    scene = state.restaurant
+    if scene is None:
+        return rejected("this scenario has no scene")
+    if call.name == "set_stage":
+        stage = args.get("stage")
+        if stage not in STAGES:
+            return rejected("unknown stage")
+        return accepted(state.model_copy(update={"restaurant": scene.model_copy(update={"stage": stage})}))
+    if call.name in ("add_to_order", "remove_from_order"):
+        item = scene.item(str(args.get("item_id", "")))
+        if item is None:
+            return rejected("not on the menu")
+        qty = _quantity(args.get("quantity", 1))
+        if qty is None:
+            return rejected(f"quantity must be 1-{MAX_QUANTITY}")
+        lines = {line.item_id: line.quantity for line in scene.order}
+        if call.name == "add_to_order":
+            new_qty = lines.get(item.id, 0) + qty
+            if new_qty > MAX_QUANTITY:
+                return rejected(f"more than {MAX_QUANTITY} of one item")
+            lines[item.id] = new_qty
+        else:
+            if item.id not in lines:
+                return rejected("not in the order")
+            lines[item.id] = max(0, lines[item.id] - qty)
+        order = tuple(OrderLine(item_id=i, quantity=q) for i, q in lines.items() if q > 0)
+        return accepted(state.model_copy(update={"restaurant": scene.model_copy(update={"order": order})}))
+    return rejected("unknown tool")
+
+
+def apply_calls(
+    state: SceneState,
+    calls: tuple[ToolCall, ...],
+    *,
+    reply_turn_id: str,
+    objectives: tuple[Objective, ...] = (),
+) -> tuple[SceneState, list[AppliedCall]]:
+    """Apply the manager's calls for one exchange, checking each against the scene. Invalid calls
+    are rejected and recorded, never applied. A wrap-up offer belongs to the reply it followed,
+    so each run starts without one."""
+    current = state.model_copy(update={"wrap_up": None})
+    applied: list[AppliedCall] = []
+    for n, call in enumerate(calls):
+        if n >= MAX_CALLS:
+            applied.append(AppliedCall(call.name, call.arguments, ok=False, note="too many calls"))
+            continue
+        current, result = _apply_one(current, call, reply_turn_id, objectives)
+        applied.append(result)
+    return current, applied

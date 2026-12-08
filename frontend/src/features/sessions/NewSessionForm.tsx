@@ -31,6 +31,7 @@ export function NewSessionForm() {
   const [scenarioId, setScenarioId] = useState<string | null>(null);
   const [styleId, setStyleId] = useState<SpeakingStyleId>("standard");
   const [register, setRegister] = useState<Register | null>(null);
+  const [objectives, setObjectives] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
 
@@ -54,6 +55,7 @@ export function NewSessionForm() {
         scenario: selected.id,
         register: effectiveRegister,
         speaking_style: style?.id ?? "standard",
+        objectives,
       },
     });
     if (data) {
@@ -138,6 +140,21 @@ export function NewSessionForm() {
                 </option>
               ))}
             </select>
+          </label>
+          <label className="check-field">
+            <input
+              type="checkbox"
+              checked={objectives}
+              onChange={(e) => setObjectives(e.target.checked)}
+            />
+            <span>
+              Give me objectives
+              <br />
+              <span className="muted">
+                HanashiAI writes a few goals for this conversation and ticks them off as you reach
+                them. Your partner is not told them: steering toward them is up to you.
+              </span>
+            </span>
           </label>
           <div className="actions">
             <button type="submit" className="primary" disabled={starting}>

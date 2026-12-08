@@ -297,6 +297,28 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/sessions/{session_id}/scene": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Session Scene
+     * @description The session's scene as last recorded by the scene manager (ADR 009): the setting, the
+     *     order and bill (computed by the server), the stage, and a wrap-up offer if the partner ended
+     *     the conversation. Poll after each AI reply until ``source_turn_id`` is that reply.
+     */
+    get: operations["getSessionScene"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/sessions/{session_id}/summary": {
     parameters: {
       query?: never;
@@ -797,6 +819,11 @@ export interface components {
        * @enum {string}
        */
       speaking_style: "standard" | "kansai" | "business" | "close_friend";
+      /**
+       * Objectives
+       * @default false
+       */
+      objectives: boolean;
     };
     /** Session */
     Session: {
@@ -1622,6 +1649,10 @@ export interface components {
       turns: components["schemas"]["ExportTurn"][];
       /** Summaries */
       summaries: components["schemas"]["ExportSummary"][];
+      /** Scene Versions */
+      scene_versions?: components["schemas"]["ExportSceneVersion"][];
+      /** @description The session's objectives and which were met (ADR 011). */
+      objectives?: components["schemas"]["SessionObjectives"] | null;
       /** @description Dictionary release in use at export time. */
       dictionary: components["schemas"]["DictionaryProvenance"];
       /** Notes */
@@ -1755,6 +1786,181 @@ export interface components {
        * @description Turns (learner and AI) the title was made from, at most 30; a session-end refresh happens only if the conversation has more.
        */
       source_turns: number;
+    };
+    /**
+     * ExportSceneVersion
+     * @description One version of the scene (ADR 009): version 0 is the starting scene; each later one is
+     *     what the scene manager recorded after an AI reply, with its tool calls and whether the
+     *     server accepted each.
+     */
+    ExportSceneVersion: {
+      /** Version */
+      version: number;
+      /** Source Turn Id */
+      source_turn_id: string | null;
+      /** State */
+      state: {
+        [key: string]: unknown;
+      };
+      /** Calls */
+      calls: {
+        [key: string]: unknown;
+      }[];
+      /** Provider */
+      provider: string | null;
+      /** Model Id */
+      model_id: string | null;
+      /** Prompt Version */
+      prompt_version: string | null;
+      /** Is Fixture */
+      is_fixture: boolean;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /** MenuItemOut */
+    MenuItemOut: {
+      /** Id */
+      id: string;
+      /** Name */
+      name: string;
+      /** Reading */
+      reading: string;
+      /**
+       * Price
+       * @description Yen, tax included.
+       */
+      price: number;
+      /**
+       * Category
+       * @enum {string}
+       */
+      category: "main" | "side" | "drink" | "dessert";
+    };
+    /** OrderLineOut */
+    OrderLineOut: {
+      /** Item Id */
+      item_id: string;
+      /** Name */
+      name: string;
+      /** Quantity */
+      quantity: number;
+      /** Line Total */
+      line_total: number;
+    };
+    /** RestaurantSceneOut */
+    RestaurantSceneOut: {
+      /** Shop Name */
+      shop_name: string;
+      /** Shop Reading */
+      shop_reading: string;
+      /** Shop Type */
+      shop_type: string;
+      /** Menu */
+      menu: components["schemas"]["MenuItemOut"][];
+      /** Order */
+      order: components["schemas"]["OrderLineOut"][];
+      /**
+       * Total
+       * @description Computed by the server from menu prices.
+       */
+      total: number;
+      /**
+       * Stage
+       * @enum {string}
+       */
+      stage: "seated" | "ordering" | "eating" | "paying" | "leaving";
+    };
+    /** SceneManagerInfo */
+    SceneManagerInfo: {
+      /** Provider */
+      provider: string;
+      /** Model Id */
+      model_id: string;
+      /** Prompt Version */
+      prompt_version: string | null;
+      /**
+       * Is Fixture
+       * @description The fake scene manager: fixed rules, not a language model.
+       */
+      is_fixture: boolean;
+    };
+    /**
+     * SessionScene
+     * @description The latest version of the scene. ``version`` is null when the session has no scene record
+     *     yet (a scenario without a setting before its first reply).
+     */
+    SessionScene: {
+      /**
+       * Session Id
+       * Format: uuid
+       */
+      session_id: string;
+      /** Version */
+      version: number | null;
+      /**
+       * Source Turn Id
+       * @description The AI reply this version was recorded after; null for the starting scene.
+       */
+      source_turn_id: string | null;
+      restaurant: components["schemas"]["RestaurantSceneOut"] | null;
+      wrap_up: components["schemas"]["WrapUpOut"] | null;
+      manager: components["schemas"]["SceneManagerInfo"] | null;
+      /** Updated At */
+      updated_at: string | null;
+      /** @description Null unless the learner asked for objectives (ADR 011). */
+      objectives?: components["schemas"]["SessionObjectives"] | null;
+    };
+    /** WrapUpOut */
+    WrapUpOut: {
+      /**
+       * Reason
+       * @enum {string}
+       */
+      reason: "goodbye" | "task_complete" | "learner_requested";
+      /**
+       * After Turn Id
+       * Format: uuid
+       * @description The AI reply after which the partner wrapped up. Offer to end the session only while this is still the last turn.
+       */
+      after_turn_id: string;
+    };
+    /**
+     * SessionObjectives
+     * @description Objectives the learner asked for (ADR 011). Only the learner sees them; the partner is
+     *     not told.
+     */
+    SessionObjectives: {
+      /**
+       * State
+       * @description pending: still being written.
+       * @enum {string}
+       */
+      state: "pending" | "ready";
+      /**
+       * Source
+       * @description model: written for this session by ``generator``; template: fixed fallback objectives (generation failed).
+       */
+      source: ("model" | "template") | null;
+      /** Items */
+      items: components["schemas"]["ObjectiveOut"][];
+      generator: components["schemas"]["SceneManagerInfo"] | null;
+    };
+    /** ObjectiveOut */
+    ObjectiveOut: {
+      /** Id */
+      id: string;
+      /** Text */
+      text: string;
+      /** Met */
+      met: boolean;
+      /**
+       * Met Turn Id
+       * @description The AI reply after which the scene manager judged the objective reached.
+       */
+      met_turn_id: string | null;
     };
   };
   responses: {
@@ -2280,6 +2486,55 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["SessionGrammar"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Not ready */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  getSessionScene: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SessionScene"];
         };
       };
       /** @description Not found */

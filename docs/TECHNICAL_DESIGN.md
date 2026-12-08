@@ -205,6 +205,12 @@ Use unique (`session_id`,`client_turn_id`) and `Idempotency-Key` persisted again
 
 Store per-session scenario, target register, language difficulty preference, and a bounded previous-turn history. Include **current confirmed learner text when available**, otherwise latest ASR; distinguish the two in logs and internal context. Editing a past turn does **not** retroactively rewrite prior AI responses. Later turns use current text. Avoid overlong histories by using a bounded context window and, if needed later, a versioned server-generated context summary. User instructions and dictionary content are treated as untrusted data, not authority over system policies.
 
+### 5.4 Scene manager (2026-12-07, ADR 009)
+
+A fifth model role, `SceneManager`, keeps a role-play's scene. Restaurant sessions start with a scene (`scene_states` version 0) drawn from a shop template, seeded by the session ID. After each completed AI reply a `manage_scene` job (lane `scene`) gives the manager the exchange as heard plus function tools. `app/domain/scenes.apply_calls` checks the calls (menu items only, bounded quantities, known stages) and the server computes the bill. The result is stored as the next immutable version with the calls and provenance, unless a version for a later reply exists. The partner prompt states the latest scene as facts. `end_conversation` records a wrap-up for that reply: the workspace offers to end the session and holds listening. The reply path only reads the latest version.
+
+**Objectives (2026-12-08, ADR 011).** `SessionCreate.objectives` adds a `session_objectives` row (`pending`) and a `generate_objectives` job (lane `scene`). The job asks the scene-manager model for objectives from server data only (scenario, register, level, explanation language, the restaurant's menu); `app/domain/objectives.clean_objectives` keeps 2–4 usable ones, else the job fails and `on_permanent_failure` stores template objectives (`source='template'`). The row is written once. The manager gets a `complete_objective` tool (an enum of the objectives not yet met, offered and described only when the session has objectives); accepted calls add `objectives_met` entries to the next scene version. The partner prompt does not include the objectives. `GET /sessions/{id}/scene` and the export return them with what was met.
+
 ## 6. Reply and conversation analysis
 
 ### 6.1 Pipeline and structured output

@@ -63,6 +63,9 @@ class SessionCreate(BaseModel):
     # Defaults to the first register offered by both the scenario and the speaking style.
     register_: RegisterId | SkipJsonSchema[None] = Field(default=None, alias="register")
     speaking_style: StyleId = STANDARD
+    # ADR 011: HanashiAI writes a few objectives for this session and ticks them off as they are
+    # reached. The session starts at once; the objectives follow within seconds.
+    objectives: bool = False
 
     @model_validator(mode="after")
     def _check_catalog(self) -> SessionCreate:

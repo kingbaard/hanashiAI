@@ -16,6 +16,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from app.domain.objectives import TEMPLATES
+from app.domain.scenes import ToolCall
 from app.providers.errors import ProviderError, ProviderErrorCode
 from app.providers.protocols import DeltaCallback
 from app.providers.style_models import model_for_style
@@ -29,9 +31,13 @@ from app.providers.types import (
     DictionaryCandidate,
     DictionaryEntry,
     DictionaryProvenance,
+    ObjectivesInput,
+    ObjectivesOutput,
     ProviderUsage,
     ReplyAnalysisInput,
     ReplyAnalysisOutput,
+    SceneManagerInput,
+    SceneManagerOutput,
     SessionAnalysisInput,
     SessionAnalysisOutput,
     SessionTitleInput,
@@ -102,6 +108,7 @@ class FakeConversationModel(_FailureInjection):
         super().__init__(**kw)
         self.model_id = model_id
         self.style_models = dict(style_models or {})
+        self.inputs: list[ConversationContext] = []
 
     async def stream(self, context: ConversationContext, on_delta: DeltaCallback) -> ConversationReply:
         """Hands the canned reply over in small pieces, like a token stream."""
@@ -112,6 +119,7 @@ class FakeConversationModel(_FailureInjection):
 
     async def generate(self, context: ConversationContext) -> ConversationReply:
         self._enter()
+        self.inputs.append(context)
         model_id = model_for_style(
             self.style_models, self.model_id, context.speaking_style, provider=PROVIDER
         )
@@ -340,3 +348,72 @@ __all__ = [
     "FakeSpeechSynthesizer",
     "InMemoryAudioStore",
 ]
+
+
+FAKE_SCENE_PROMPT_VERSION = "fake-scene-manager-0"
+FAKE_OBJECTIVES_PROMPT_VERSION = "fake-objectives-0"
+_GOODBYES = ("ごちそうさま", "さようなら", "また来ます", "失礼します", "今日はここまで")
+
+
+class FakeSceneManager(_FailureInjection):
+    """Deterministic scene manager for tests and demos without a model (ADR 009). Fixed rules on
+    the latest learner turn: menu item names are orders of one, お会計 moves to paying, a few
+    goodbye phrases end the conversation. ``scripted`` replaces the rules with fixed calls.
+    Not a language judgement."""
+
+    role = "scene_manager"
+
+    def __init__(self, model_id: str, *, scripted: list[ToolCall] | None = None, **kw: Any) -> None:
+        super().__init__(**kw)
+        self.model_id = model_id
+        self.scripted = scripted
+        self.inputs: list[SceneManagerInput] = []
+        self.objective_inputs: list[ObjectivesInput] = []
+
+    async def generate_objectives(self, context: ObjectivesInput) -> ObjectivesOutput:
+        """The scenario's first three template objectives (ADR 011); fixtures, not generated."""
+        self._enter()
+        self.objective_inputs.append(context)
+        pool = TEMPLATES.get(context.scenario) or TEMPLATES["free_conversation"]
+        return ObjectivesOutput(
+            texts=tuple(p[1 if context.language == "ja" else 0] for p in pool[:3]),
+            provider=PROVIDER,
+            model_id=self.model_id,
+            prompt_version=FAKE_OBJECTIVES_PROMPT_VERSION,
+        )
+
+    async def manage(self, context: SceneManagerInput) -> SceneManagerOutput:
+        self._enter()
+        self.inputs.append(context)
+        calls = list(self.scripted) if self.scripted is not None else self._rules(context)
+        return SceneManagerOutput(
+            calls=tuple(calls or [ToolCall("continue_conversation", {})]),
+            provider=PROVIDER,
+            model_id=self.model_id,
+            prompt_version=FAKE_SCENE_PROMPT_VERSION,
+        )
+
+    @staticmethod
+    def _rules(context: SceneManagerInput) -> list[ToolCall]:
+        said = next((t.text for t in reversed(context.turns) if t.speaker == "learner"), "")
+        calls: list[ToolCall] = []
+        scene = context.state.restaurant
+        if scene is not None:
+            calls += [
+                ToolCall("add_to_order", {"item_id": i.id, "quantity": 1})
+                for i in scene.menu
+                if i.name in said
+            ]
+            if calls and scene.stage == "seated":
+                calls.append(ToolCall("set_stage", {"stage": "ordering"}))
+            if "お会計" in said:
+                calls.append(ToolCall("set_stage", {"stage": "paying"}))
+        if any(g in said for g in _GOODBYES):
+            calls.append(ToolCall("end_conversation", {"reason": "goodbye"}))
+        met = context.state.met_ids()
+        calls += [  # a fixture rule: the learner says "objective N" (目標N) to complete it
+            ToolCall("complete_objective", {"objective_id": o.id})
+            for n, o in enumerate(context.objectives, start=1)
+            if o.id not in met and f"目標{n}" in said
+        ]
+        return calls
