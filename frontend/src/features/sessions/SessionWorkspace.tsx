@@ -23,6 +23,7 @@ import { titleExpected, useTitleRefresh } from "./useTitleRefresh";
 import { useSessionAnalyses, useSessionSummary } from "@/features/workspace/useSessionInsights";
 import { useScenarios } from "./useScenarios";
 import { ObjectivesCard } from "@/features/scene/ObjectivesCard";
+import { confirmDelete, deleteSession } from "./deleteSession";
 import { SceneCard } from "@/features/scene/SceneCard";
 import { useScene } from "@/features/scene/useScene";
 
@@ -115,6 +116,7 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
         <SceneCard scene={scene} />
       </>
     ),
+    narrations: scene?.narrations,
     wrapUp:
       wrapUpOpen && wrap
         ? {
@@ -171,21 +173,13 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
 
   /** FR-100: deletion removes the session everywhere at once; it cannot be undone. */
   async function remove() {
-    if (
-      !window.confirm(
-        "Delete this session? Its recordings, transcripts, replies and feedback will be removed. This cannot be undone.",
-      )
-    ) {
-      return;
-    }
+    if (!confirmDelete()) return;
     setBusy(true);
     setActionError(null);
-    const { error, response } = await api.DELETE("/api/v1/sessions/{session_id}", {
-      params: { path: { session_id: sessionId } },
-    });
+    const failed = await deleteSession(sessionId);
     setBusy(false);
-    if (response.ok) setDeleted(true);
-    else setActionError(errorMessage(error, "Could not delete the session."));
+    if (failed) setActionError(failed);
+    else setDeleted(true);
   }
 
   if (deleted) {

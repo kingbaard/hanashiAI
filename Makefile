@@ -1,5 +1,5 @@
 # Developer entrypoints. Each target is what CI runs (see .github/workflows/ci.yml).
-.PHONY: help setup check backend-check frontend-check format dev-up dev-down dev-logs openapi api-types whisper voicevox speech-bench analysis-model local-model
+.PHONY: help setup check backend-check frontend-check format dev-up dev-down dev-logs openapi api-types whisper voicevox speech-bench analysis-model local-model llama-server
 
 COMPOSE_DEV = docker compose -f compose.yaml -f compose.dev.yaml
 
@@ -36,6 +36,9 @@ voicevox:         ## local VOICEVOX Engine on 127.0.0.1:50021 (download: docs/DE
 
 local-model:      ## create gemma4-12b-ctx8k, the local model for every LLM role (ADR 010; needs gemma4:12b pulled)
 	ollama create gemma4-12b-ctx8k -f tools/ollama/gemma4.Modelfile
+
+llama-server:     ## Gemma 4 with the beginner adapter on 127.0.0.1:8095 (ADR 013; needs gemma4:12b pulled)
+	tools/llama-server/serve.sh
 
 analysis-model:   ## previous analysis model qwen3.5-9b-ctx8k (M9; needs qwen3.5:9b pulled)
 	ollama create qwen3.5-9b-ctx8k -f tools/ollama/analysis.Modelfile

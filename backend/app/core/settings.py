@@ -11,11 +11,13 @@ from dataclasses import dataclass
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Literal, get_args
+from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.domain.catalog import SkillLevel
 from app.domain.styles import STANDARD, STYLES_BY_ID
 
 AppEnv = Literal["development", "test", "production"]
@@ -26,6 +28,14 @@ OPENAI_COMPATIBLE_PROVIDER = "openai_compatible"
 VOICEVOX_PROVIDER = "voicevox"
 # Local servers (Ollama, the Whisper server, VOICEVOX) are usually keyless (ADR 003, ADR 004).
 KEYLESS_PROVIDERS = frozenset({OPENAI_COMPATIBLE_PROVIDER, VOICEVOX_PROVIDER})
+
+
+def server_of(url: str | None) -> tuple[str, int | None]:
+    """Host and port of a server URL, to tell whether two roles use the same server."""
+    parts = urlsplit(url or "")
+    host = parts.hostname or ""
+    default = {"http": 80, "https": 443}.get(parts.scheme)
+    return ("127.0.0.1" if host == "localhost" else host, parts.port or default)
 
 
 @dataclass(frozen=True)
@@ -77,6 +87,16 @@ class Settings(BaseSettings):
     # serves the adapter under, as JSON, e.g. {"kansai": "qwen2.5-kansai"}. Styles not listed
     # are shown to learners as unavailable.
     conversation_style_models: dict[str, str] = Field(default_factory=dict)
+    # llama-server with LoRA adapters (ADR 013), e.g. http://127.0.0.1:8095/v1. Every LLM role
+    # whose base URL is this server states each adapter's strength on every request; there,
+    # CONVERSATION_STYLE_MODELS values are adapter names. Unset = no llama-server.
+    llama_server_base_url: str | None = None
+    # Skill level -> adapter (its file name without .gguf) for the partner's replies in standard
+    # Japanese, e.g. {"beginner": "level-beginner-v3"}. Levels not listed use the plain model.
+    conversation_level_adapters: dict[str, str] = Field(default_factory=dict)
+    # With a speaking style: also keep the level's adapter on, both at full strength. Off = the
+    # style replaces it.
+    conversation_blend_adapters: bool = False
     analysis_provider: str = FAKE_PROVIDER
     analysis_model: str = "fake-analysis-v1"
     analysis_api_key: SecretStr | None = None
@@ -104,6 +124,8 @@ class Settings(BaseSettings):
     scene_manager_timeout_seconds: float = Field(default=20.0, gt=0)
     scene_manager_temperature: float = Field(default=0.0, ge=0, le=2)
     scene_manager_reasoning_effort: str | None = None
+    # Narration (ADR 014): at least this many AI replies between narrated lines; 0 = never.
+    scene_narration_min_replies: int = Field(default=3, ge=0, le=50)
     # Recent turns the manager sees (the latest exchange is always included).
     scene_manager_history_turns: int = Field(default=8, ge=2, le=40)
     tts_provider: str = FAKE_PROVIDER
@@ -170,6 +192,11 @@ class Settings(BaseSettings):
             api_key=getattr(self, f"{role}_api_key"),
         )
 
+    def on_llama_server(self, base_url: str | None) -> bool:
+        return bool(self.llama_server_base_url) and server_of(base_url) == server_of(
+            self.llama_server_base_url
+        )
+
     @model_validator(mode="after")
     def _validate(self) -> Settings:
         if not self.database_url.startswith("postgresql+psycopg://"):
@@ -190,6 +217,21 @@ class Settings(BaseSettings):
             )
         if any(not m.strip() for m in self.conversation_style_models.values()):
             raise ValueError("CONVERSATION_STYLE_MODELS model names must not be empty")
+        if self.conversation_level_adapters:
+            unknown = set(self.conversation_level_adapters) - set(get_args(SkillLevel))
+            if unknown:
+                raise ValueError(
+                    f"CONVERSATION_LEVEL_ADAPTERS has unknown levels {sorted(unknown)}; "
+                    f"known: {sorted(get_args(SkillLevel))}"
+                )
+            if any(not a.strip() for a in self.conversation_level_adapters.values()):
+                raise ValueError("CONVERSATION_LEVEL_ADAPTERS adapter names must not be empty")
+            if self.conversation_provider != OPENAI_COMPATIBLE_PROVIDER or not self.on_llama_server(
+                self.conversation_base_url
+            ):
+                raise ValueError(
+                    "CONVERSATION_LEVEL_ADAPTERS needs CONVERSATION_BASE_URL on LLAMA_SERVER_BASE_URL"
+                )
         if self.asr_provider == OPENAI_COMPATIBLE_PROVIDER and not self.asr_base_url:
             raise ValueError("ASR_BASE_URL is required for ASR_PROVIDER=openai_compatible")
         if self.tts_provider == VOICEVOX_PROVIDER:

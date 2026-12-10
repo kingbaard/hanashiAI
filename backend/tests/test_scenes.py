@@ -8,6 +8,7 @@ judges exchanges is an evaluation question, not tested here.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import uuid
 from typing import Any
@@ -17,6 +18,8 @@ import pytest
 from sqlalchemy import select
 
 from app.db.models import SceneStateRow
+from app.domain.catalog import SCENARIOS_BY_ID
+from app.domain.happenings import IDEAS, next_idea
 from app.domain.scenes import (
     MAX_CALLS,
     SHOPS_BY_ID,
@@ -26,12 +29,19 @@ from app.domain.scenes import (
     new_scene,
     tool_schemas,
 )
+from app.prompts import analysis as analysis_prompt
 from app.prompts import conversation as partner_prompt
 from app.prompts import scene_manager as manager_prompt
-from app.providers.errors import ProviderErrorCode
-from app.providers.fake import FakeConversationModel, FakeSceneManager
+from app.providers.errors import ProviderError, ProviderErrorCode
+from app.providers.fake import FakeAnalysisModel, FakeConversationModel, FakeSceneManager
 from app.providers.openai_compatible import OpenAICompatibleSceneManager
-from app.providers.types import ConversationContext, ConversationTurn, SceneManagerInput
+from app.providers.types import (
+    ConversationContext,
+    ConversationTurn,
+    ReplyAnalysisInput,
+    SceneManagerInput,
+    SceneManagerOutput,
+)
 from tests.conftest import drain
 from tests.test_analysis import _say, _session, with_providers
 
@@ -425,3 +435,164 @@ async def test_ended_and_deleted_sessions_are_not_managed(api: httpx.AsyncClient
     assert (await api.delete(f"/api/v1/sessions/{other}")).status_code == 204
     await drain(ctx, "scene")
     assert manager.inputs == []
+
+
+# ------------------------------------------------------------------ narration (ADR 014)
+
+RAIN = ToolCall("narrate", {"text": "外で雨が降り始める。"})
+
+
+def _narrate(text: str, state: SceneState | None = None, **kw: Any) -> tuple[SceneState, str]:
+    call = ToolCall("narrate", {"text": text})
+    new, [applied] = apply_calls(
+        state or SceneState(), (call,), reply_turn_id=REPLY, **{"narration": "event", **kw}
+    )
+    return new, "ok" if applied.ok else applied.note
+
+
+def test_narration_is_one_short_japanese_line_that_leaves_the_learner_alone() -> None:
+    state, note = _narrate("外で雨が降り始める。")
+    assert note == "ok"
+    [line] = state.narrations
+    assert (line.kind, line.text, line.after_turn_id) == ("event", "外で雨が降り始める。", REPLY)
+    assert _narrate("別のお客さんが店に入ってくる。")[1] == "ok"
+    for text in ("あなたは笑う。", "お客さんが水を飲む。"):
+        assert _narrate(text)[1] == "narrates the learner"
+    for text in ("It starts to rain.", "店員が「はい」と言う。", "（電話が鳴る）", ""):
+        assert _narrate(text)[1] == "not a plain Japanese sentence"
+    for text in ("雨が降る。風も吹く。", "猫が歩く" + "く" * 60):
+        assert _narrate(text)[1] == "longer than one short sentence"
+
+
+def test_narration_needs_permission_and_never_repeats() -> None:
+    assert _narrate("雨が降り始める。", narration=None)[1] == "not now"
+    state, _ = _narrate("雨が降り始める。")
+    assert _narrate("電話が鳴る。", state)[1] == "not now"  # one per reply
+    again = ToolCall("narrate", {"text": "雨が降り始める。"})
+    _, [applied] = apply_calls(state, (again,), reply_turn_id="reply-2", narration="event")
+    assert applied.note == "already narrated"
+
+
+def test_narration_is_a_request_of_its_own() -> None:
+    assert "narrate" not in {t["function"]["name"] for t in tool_schemas(SceneState())}
+    base = SceneManagerInput(
+        session_id="s",
+        scenario="free_conversation",
+        target_register="casual",
+        state=SceneState(),
+        tools=(),
+        turns=(),
+        partner="美咲, a student",
+    )
+    off = manager_prompt.build_messages(base)
+    on = manager_prompt.build_messages(base.model_copy(update={"narration": True}))
+    assert "narrat" not in off[0]["content"] and "美咲" not in off[1]["content"]
+    assert "Never narrate the learner" in on[0]["content"] and "美咲" in on[1]["content"]
+
+
+@pytest.mark.db
+async def test_something_happens_now_and_then_and_the_partner_notices(
+    api: httpx.AsyncClient, job_ctx: Any
+) -> None:
+    partner = FakeConversationModel("fake-conversation")
+    manager = FakeSceneManager("fake", narration=RAIN)
+    analyzer = FakeAnalysisModel("fake-analysis")
+    ctx = with_providers(job_ctx, conversation=partner, scene_manager=manager, analysis=analyzer)
+    sid = await _session(api)
+    replies = [await _exchange(api, ctx, sid, f"こんにちは{n}。") for n in range(3)]
+    # The server asks for it only after the third reply.
+    assert (len(manager.inputs), len(manager.narration_inputs)) == (3, 1)
+    first = next_idea("free_conversation", uuid.UUID(sid), 0)
+    assert manager.narration_inputs[0].idea == first.text
+    assert (await _scene_api(api, sid))["narrations"] == [
+        {"kind": first.kind, "text": "外で雨が降り始める。", "after_turn_id": replies[2]}
+    ]
+    manager.narration = ToolCall("narrate", {"text": "美咲が窓を閉める。"})
+    later = [await _exchange(api, ctx, sid, f"雨ですね{n}。") for n in range(3)]
+    assert partner.inputs[3].history[-1].narration == "外で雨が降り始める。"
+    await drain(ctx, "analysis")
+    assert [a.nearby_turns[-1].narration for a in analyzer.inputs if a.nearby_turns][2] == (
+        "外で雨が降り始める。"
+    )
+    narrated = (await _scene_api(api, sid))["narrations"]
+    assert [n["after_turn_id"] for n in narrated] == [replies[2], later[2]]
+
+
+@pytest.mark.db
+async def test_a_narration_that_comes_too_late_is_dropped(api: httpx.AsyncClient, job_ctx: Any) -> None:
+    """The learner spoke while the manager was working: the line would appear out of order."""
+    manager = FakeSceneManager("fake", narration=RAIN)
+    settings = job_ctx.settings.model_copy(update={"scene_narration_min_replies": 1})
+    ctx = dataclasses.replace(with_providers(job_ctx, scene_manager=manager), settings=settings)
+    sid = await _session(api)
+    await _say(api, sid, "こんにちは。")
+    await drain(ctx, "voice")
+    await _say(api, sid, "今日は暑いですね。")  # before the manager ran for the first reply
+    await drain(ctx, "scene")
+    assert manager.narration_inputs
+    scene = await _scene_api(api, sid)
+    assert scene["version"] == 1 and scene["narrations"] == []
+
+
+def test_partner_prompt_carries_the_narration_as_a_note() -> None:
+    context = ConversationContext(
+        scenario="free_conversation",
+        target_register="casual",
+        skill_level="beginner",
+        history=(ConversationTurn(speaker="assistant", text="元気？", narration="電話が鳴る。"),),
+        learner_text="うん。",
+        learner_text_source="confirmed",
+    )
+    note = partner_prompt.build_messages(context)[-2]
+    assert note["role"] == "system" and "電話が鳴る。" in note["content"]
+
+
+def test_analysis_prompt_mentions_narration_only_after_one() -> None:
+    plain = ConversationTurn(speaker="assistant", text="元気？")
+    data = ReplyAnalysisInput(
+        turn_id="t",
+        revision_no=1,
+        text="電話だ。",
+        scenario="free_conversation",
+        target_register="casual",
+        nearby_turns=(plain,),
+    )
+    assert "just_happened" not in str(analysis_prompt.build_messages(data))
+    narrated = plain.model_copy(update={"narration": "電話が鳴る。"})
+    system, user = analysis_prompt.build_messages(data.model_copy(update={"nearby_turns": (narrated,)}))
+    assert "just_happened" in system["content"] and "電話が鳴る。" in user["content"]
+
+
+@pytest.mark.db
+async def test_a_failed_narration_keeps_the_record(api: httpx.AsyncClient, job_ctx: Any) -> None:
+    class Flaky(FakeSceneManager):
+        async def manage(self, context: SceneManagerInput) -> SceneManagerOutput:
+            if context.narration:
+                raise ProviderError(ProviderErrorCode.TIMEOUT, role=self.role, provider="fake", message="x")
+            return await super().manage(context)
+
+    settings = job_ctx.settings.model_copy(update={"scene_narration_min_replies": 1})
+    ctx = dataclasses.replace(with_providers(job_ctx, scene_manager=Flaky("fake")), settings=settings)
+    sid = await _session(api, "restaurant")
+    dish = (await _scene_api(api, sid))["restaurant"]["menu"][0]
+    await _exchange(api, ctx, sid, f"{dish['name']}をください。")
+    scene = await _scene_api(api, sid)
+    assert len(scene["restaurant"]["order"]) == 1 and scene["narrations"] == []
+
+
+@pytest.mark.db
+async def test_nothing_happens_once_the_partner_wraps_up(api: httpx.AsyncClient, job_ctx: Any) -> None:
+    manager = FakeSceneManager("fake", narration=RAIN)
+    settings = job_ctx.settings.model_copy(update={"scene_narration_min_replies": 1})
+    ctx = dataclasses.replace(with_providers(job_ctx, scene_manager=manager), settings=settings)
+    sid = await _session(api)
+    await _exchange(api, ctx, sid, "今日はここまでにします。さようなら。")
+    assert (await _scene_api(api, sid))["wrap_up"] and not manager.narration_inputs
+
+
+def test_every_scenario_deals_its_own_ideas_without_repeats() -> None:
+    assert set(IDEAS) == set(SCENARIOS_BY_ID)
+    for scenario, ideas in IDEAS.items():
+        dealt = [next_idea(scenario, SID, n) for n in range(len(ideas))]
+        assert sorted(i.text for i in dealt) == sorted(i.text for i in ideas)
+        assert len({i.text for i in ideas}) == len(ideas)

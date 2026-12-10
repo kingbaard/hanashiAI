@@ -45,6 +45,7 @@ async def test_styles_without_an_adapter_are_listed_as_unavailable(api: httpx.As
     assert [(s["id"], s["available"], s["unavailable_reason"]) for s in items] == [
         ("standard", True, None),
         ("kansai", False, "adapter_not_configured"),
+        ("tsugaru", False, "adapter_not_configured"),
         ("business", False, "adapter_not_configured"),
         ("close_friend", False, "adapter_not_configured"),
     ]

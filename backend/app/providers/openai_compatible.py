@@ -25,10 +25,11 @@ from app.prompts import scene_manager as scene_prompt
 from app.prompts import session_summary as summary_prompt
 from app.prompts import session_title as title_prompt
 from app.prompts.conversation import PROMPT_VERSION, build_messages
+from app.providers.chat_client import ChatClient, adapter_model_id
 from app.providers.errors import ProviderError, ProviderErrorCode
 from app.providers.http import json_body, make_client, send, status_error
 from app.providers.protocols import DeltaCallback
-from app.providers.style_models import model_for_style
+from app.providers.style_models import select_model
 from app.providers.types import (
     REPLY_ANALYSIS_SCHEMA_VERSION,
     SESSION_SUMMARY_SCHEMA_VERSION,
@@ -74,19 +75,31 @@ class OpenAICompatibleConversationModel:
         max_tokens: int,
         temperature: float,
         style_models: dict[str, str] | None = None,
+        level_adapters: dict[str, str] | None = None,
+        blend_adapters: bool = False,
         reasoning_effort: str | None = None,
+        llama_server: bool = False,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self.model_id = model_id
         self._style_models = dict(style_models or {})
+        self._level_adapters = dict(level_adapters or {})
+        self._blend_adapters = blend_adapters
+        self._llama_server = llama_server
         # Sent as ``reasoning_effort`` when set ("none" keeps a thinking model from deliberating
         # before a live reply; ADR 010); omitted otherwise.
         self._extra = {"reasoning_effort": reasoning_effort} if reasoning_effort else {}
         self._timeout_seconds = timeout_seconds
         self._max_tokens = max_tokens
         self._temperature = temperature
-        self._client = make_client(
-            base_url, timeout_seconds=timeout_seconds, api_key=api_key, transport=transport
+        self._client = ChatClient(
+            role=self.role,
+            provider=PROVIDER,
+            base_url=base_url,
+            api_key=api_key,
+            timeout_seconds=timeout_seconds,
+            llama_server=llama_server,
+            transport=transport,
         )
 
     def _error(self, code: ProviderErrorCode, message: str) -> ProviderError:
@@ -95,10 +108,21 @@ class OpenAICompatibleConversationModel:
     async def aclose(self) -> None:
         await self._client.aclose()
 
-    async def generate(self, context: ConversationContext) -> ConversationReply:
-        requested = model_for_style(
-            self._style_models, self.model_id, context.speaking_style, provider=PROVIDER
+    def _select(self, context: ConversationContext) -> tuple[str, tuple[str, ...]]:
+        """The model name to ask for and the LoRA adapters to switch on."""
+        return select_model(
+            self.model_id,
+            style=context.speaking_style,
+            level=context.skill_level,
+            style_models=self._style_models,
+            level_adapters=self._level_adapters,
+            blend=self._blend_adapters,
+            llama_server=self._llama_server,
+            provider=PROVIDER,
         )
+
+    async def generate(self, context: ConversationContext) -> ConversationReply:
+        requested, adapters = self._select(context)
         body = {
             "model": requested,
             "messages": build_messages(context),
@@ -107,9 +131,7 @@ class OpenAICompatibleConversationModel:
             "stream": False,
             **self._extra,
         }
-        response = await send(
-            self._client.post("chat/completions", json=body), role=self.role, provider=PROVIDER
-        )
+        response = await self._client.post(body, adapters=adapters)
         data = json_body(response, role=self.role, provider=PROVIDER)
         try:
             content = data["choices"][0]["message"]["content"]
@@ -125,7 +147,7 @@ class OpenAICompatibleConversationModel:
         return ConversationReply(
             text=text,
             provider=PROVIDER,
-            model_id=str(data.get("model") or requested),
+            model_id=adapter_model_id(str(data.get("model") or requested), adapters),
             prompt_version=PROMPT_VERSION,
             provider_request_id=response.headers.get("x-request-id") or data.get("id"),
             usage=ProviderUsage(
@@ -140,9 +162,7 @@ class OpenAICompatibleConversationModel:
     async def stream(self, context: ConversationContext, on_delta: DeltaCallback) -> ConversationReply:
         """Server-sent Chat Completions stream (``stream: true``). The whole call is bounded by
         the conversation timeout, not just each read."""
-        requested = model_for_style(
-            self._style_models, self.model_id, context.speaking_style, provider=PROVIDER
-        )
+        requested, adapters = self._select(context)
         body = {
             "model": requested,
             "messages": build_messages(context),
@@ -164,7 +184,7 @@ class OpenAICompatibleConversationModel:
 
         try:
             async with asyncio.timeout(self._timeout_seconds):
-                async with self._client.stream("POST", "chat/completions", json=body) as response:
+                async with await self._client.stream(body, adapters=adapters) as response:
                     code = status_error(response.status_code)
                     if code is not None:
                         raise self._error(code, f"HTTP {response.status_code}")
@@ -202,7 +222,7 @@ class OpenAICompatibleConversationModel:
         return ConversationReply(
             text=text,
             provider=PROVIDER,
-            model_id=model,
+            model_id=adapter_model_id(model, adapters),
             prompt_version=PROMPT_VERSION,
             provider_request_id=request_id,
             usage=ProviderUsage(
@@ -306,6 +326,7 @@ class OpenAICompatibleAnalysisModel:
         reasoning_effort: str | None = None,
         title_reasoning_effort: str | None = None,
         summary_reasoning_effort: str | None = None,
+        llama_server: bool = False,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self.model_id = model_id
@@ -317,8 +338,14 @@ class OpenAICompatibleAnalysisModel:
         self._reasoning_effort = reasoning_effort
         self._title_reasoning_effort = title_reasoning_effort or reasoning_effort
         self._summary_reasoning_effort = summary_reasoning_effort or reasoning_effort
-        self._client = make_client(
-            base_url, timeout_seconds=timeout_seconds, api_key=api_key, transport=transport
+        self._client = ChatClient(
+            role=self.role,
+            provider=PROVIDER,
+            base_url=base_url,
+            api_key=api_key,
+            timeout_seconds=timeout_seconds,
+            llama_server=llama_server,
+            transport=transport,
         )
 
     def _error(self, code: ProviderErrorCode, message: str) -> ProviderError:
@@ -347,9 +374,7 @@ class OpenAICompatibleAnalysisModel:
             "response_format": response_format,
             **({"reasoning_effort": reasoning_effort} if reasoning_effort else {}),
         }
-        response = await send(
-            self._client.post("chat/completions", json=body), role=self.role, provider=PROVIDER
-        )
+        response = await self._client.post(body)
         data = json_body(response, role=self.role, provider=PROVIDER)
         try:
             content = data["choices"][0]["message"]["content"]
@@ -444,6 +469,7 @@ class OpenAICompatibleAnalysisModel:
                                 dataset_version=context.dictionary_version or "unknown",
                             )
                             for r in i.dictionary_refs
+                            if r.sense_index >= 1 and len(r.entry_id) <= 40
                         ),
                     )
                     for n, i in enumerate(a.items, start=1)
@@ -549,13 +575,20 @@ class OpenAICompatibleSceneManager:
         timeout_seconds: float,
         temperature: float = 0.0,
         reasoning_effort: str | None = None,
+        llama_server: bool = False,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self.model_id = model_id
         self._temperature = temperature
         self._reasoning_effort = reasoning_effort
-        self._client = make_client(
-            base_url, timeout_seconds=timeout_seconds, api_key=api_key, transport=transport
+        self._client = ChatClient(
+            role=self.role,
+            provider=PROVIDER,
+            base_url=base_url,
+            api_key=api_key,
+            timeout_seconds=timeout_seconds,
+            llama_server=llama_server,
+            transport=transport,
         )
 
     def _error(self, code: ProviderErrorCode, message: str) -> ProviderError:
@@ -569,14 +602,12 @@ class OpenAICompatibleSceneManager:
             "model": self.model_id,
             "messages": scene_prompt.build_messages(context),
             "tools": list(context.tools),
-            "temperature": self._temperature,
+            "temperature": scene_prompt.NARRATION_TEMPERATURE if context.narration else self._temperature,
             "max_tokens": 400,
             "stream": False,
             **({"reasoning_effort": self._reasoning_effort} if self._reasoning_effort else {}),
         }
-        response = await send(
-            self._client.post("chat/completions", json=body), role=self.role, provider=PROVIDER
-        )
+        response = await self._client.post(body)
         data = json_body(response, role=self.role, provider=PROVIDER)
         try:
             message = data["choices"][0]["message"]
@@ -604,7 +635,9 @@ class OpenAICompatibleSceneManager:
             calls=tuple(calls),
             provider=PROVIDER,
             model_id=str(data.get("model") or self.model_id),
-            prompt_version=scene_prompt.PROMPT_VERSION,
+            prompt_version=scene_prompt.NARRATION_PROMPT_VERSION
+            if context.narration
+            else scene_prompt.PROMPT_VERSION,
             usage=ProviderUsage(
                 input_units=usage.get("prompt_tokens"),
                 output_units=usage.get("completion_tokens"),
@@ -633,9 +666,7 @@ class OpenAICompatibleSceneManager:
             },
             **({"reasoning_effort": self._reasoning_effort} if self._reasoning_effort else {}),
         }
-        response = await send(
-            self._client.post("chat/completions", json=body), role=self.role, provider=PROVIDER
-        )
+        response = await self._client.post(body)
         data = json_body(response, role=self.role, provider=PROVIDER)
         try:
             content = data["choices"][0]["message"]["content"]

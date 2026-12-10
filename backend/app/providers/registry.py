@@ -114,6 +114,9 @@ def _openai_compatible_conversation(settings: Settings) -> ConversationModel:
         temperature=settings.conversation_temperature,
         style_models=settings.conversation_style_models,
         reasoning_effort=settings.conversation_reasoning_effort,
+        level_adapters=settings.conversation_level_adapters,
+        blend_adapters=settings.conversation_blend_adapters,
+        llama_server=settings.on_llama_server(settings.conversation_base_url),
     )
 
 
@@ -136,6 +139,7 @@ def _openai_compatible_analysis(settings: Settings) -> AnalysisModel:
         reasoning_effort=settings.analysis_reasoning_effort,
         title_reasoning_effort=settings.analysis_title_reasoning_effort,
         summary_reasoning_effort=settings.analysis_summary_reasoning_effort,
+        llama_server=settings.on_llama_server(settings.analysis_base_url),
     )
 
 
@@ -159,6 +163,7 @@ def _openai_compatible_scene_manager(settings: Settings) -> SceneManager:
         timeout_seconds=settings.scene_manager_timeout_seconds,
         temperature=settings.scene_manager_temperature,
         reasoning_effort=settings.scene_manager_reasoning_effort,
+        llama_server=settings.on_llama_server(settings.scene_manager_base_url),
     )
 
 

@@ -748,6 +748,10 @@ async def build_context(
             .limit(history_turns)
         )
     ).all()
+    from app.services.scenes import latest_state
+
+    scene = await latest_state(db, session.id)
+    narrated = {n.after_turn_id: n.text for n in scene.narrations} if scene else {}
     history = []
     for t in reversed(rows):
         if t.speaker == "learner":
@@ -758,7 +762,12 @@ async def build_context(
             text = t.ai_text
         if text:
             history.append(
-                ConversationTurn(speaker=t.speaker, text=text, interrupted=t.ai_interrupted_at is not None)
+                ConversationTurn(
+                    speaker=t.speaker,
+                    text=text,
+                    interrupted=t.ai_interrupted_at is not None,
+                    narration=narrated.get(str(t.id)),
+                )
             )
     revision = await db.scalar(
         select(TranscriptRevision).where(
@@ -770,7 +779,6 @@ async def build_context(
         raise NotFound("learner turn has no transcript")
     confirmed = is_confirmed(revision)
     from app.domain.personas import persona_for
-    from app.services.scenes import latest_state
 
     return ConversationContext(
         scenario=session.scenario,
@@ -780,6 +788,6 @@ async def build_context(
         learner_text=revision.text,
         learner_text_source="confirmed" if confirmed else "asr",
         speaking_style=session.speaking_style,
-        scene=await latest_state(db, session.id),
+        scene=scene,
         persona=persona_for(session.scenario, session.id),
     )

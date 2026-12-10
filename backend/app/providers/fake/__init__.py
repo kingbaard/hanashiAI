@@ -359,14 +359,24 @@ class FakeSceneManager(_FailureInjection):
     """Deterministic scene manager for tests and demos without a model (ADR 009). Fixed rules on
     the latest learner turn: menu item names are orders of one, お会計 moves to paying, a few
     goodbye phrases end the conversation. ``scripted`` replaces the rules with fixed calls.
-    Not a language judgement."""
+    ``narration`` is the line it
+    narrates when asked (default: nothing happens). Not a language judgement."""
 
     role = "scene_manager"
 
-    def __init__(self, model_id: str, *, scripted: list[ToolCall] | None = None, **kw: Any) -> None:
+    def __init__(
+        self,
+        model_id: str,
+        *,
+        scripted: list[ToolCall] | None = None,
+        narration: ToolCall | None = None,
+        **kw: Any,
+    ) -> None:
         super().__init__(**kw)
         self.model_id = model_id
         self.scripted = scripted
+        self.narration = narration
+        self.narration_inputs: list[SceneManagerInput] = []
         self.inputs: list[SceneManagerInput] = []
         self.objective_inputs: list[ObjectivesInput] = []
 
@@ -384,8 +394,12 @@ class FakeSceneManager(_FailureInjection):
 
     async def manage(self, context: SceneManagerInput) -> SceneManagerOutput:
         self._enter()
-        self.inputs.append(context)
-        calls = list(self.scripted) if self.scripted is not None else self._rules(context)
+        if context.narration:
+            self.narration_inputs.append(context)
+            calls = [self.narration or ToolCall("nothing_happens", {})]
+        else:
+            self.inputs.append(context)
+            calls = list(self.scripted) if self.scripted is not None else self._rules(context)
         return SceneManagerOutput(
             calls=tuple(calls or [ToolCall("continue_conversation", {})]),
             provider=PROVIDER,

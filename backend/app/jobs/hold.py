@@ -11,9 +11,7 @@ result when re-run, may be listed: they can be stopped at any point.
 
 from __future__ import annotations
 
-from urllib.parse import urlsplit
-
-from app.core.settings import OPENAI_COMPATIBLE_PROVIDER, Settings
+from app.core.settings import OPENAI_COMPATIBLE_PROVIDER, Settings, server_of
 from app.jobs.queue import NO_HOLD, Hold
 from app.services.scenes import KIND_GENERATE_OBJECTIVES
 from app.services.session_summary import KIND_SUMMARIZE_SESSION
@@ -27,27 +25,20 @@ ANALYSIS_KINDS = (KIND_ANALYZE_REPLY, KIND_SUMMARIZE_SESSION, KIND_TITLE_SESSION
 SCENE_KINDS = (KIND_GENERATE_OBJECTIVES,)
 
 
-def _server(url: str | None) -> tuple[str, int | None]:
-    parts = urlsplit(url or "")
-    host = parts.hostname or ""
-    default = {"http": 80, "https": 443}.get(parts.scheme)
-    return ("127.0.0.1" if host == "localhost" else host, parts.port or default)
-
-
 def reply_hold(settings: Settings) -> Hold:
     """The hold to claim background jobs with, from which roles share the conversation server."""
     if settings.conversation_provider != OPENAI_COMPATIBLE_PROVIDER or not settings.worker_reply_hold_seconds:
         return NO_HOLD
-    server = _server(settings.conversation_base_url)
+    server = server_of(settings.conversation_base_url)
     kinds: tuple[str, ...] = ()
     if (
         settings.analysis_provider == OPENAI_COMPATIBLE_PROVIDER
-        and _server(settings.analysis_base_url) == server
+        and server_of(settings.analysis_base_url) == server
     ):
         kinds += ANALYSIS_KINDS
     if (
         settings.scene_manager_provider == OPENAI_COMPATIBLE_PROVIDER
-        and _server(settings.scene_manager_base_url) == server
+        and server_of(settings.scene_manager_base_url) == server
     ):
         kinds += SCENE_KINDS
     return Hold(kinds=kinds, while_kinds=REPLY_KINDS, max_seconds=settings.worker_reply_hold_seconds)

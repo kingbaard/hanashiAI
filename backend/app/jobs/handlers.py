@@ -43,12 +43,15 @@ from app.db.models import (
     TranscriptRevision,
     Turn,
 )
+from app.domain.happenings import Idea, next_idea
 from app.domain.objectives import Objective, clean_objectives, template_objectives
-from app.domain.scenes import SceneState, apply_calls, tool_schemas
+from app.domain.personas import persona_for
+from app.domain.scenes import SceneState, apply_calls, narration_tools, tool_schemas
 from app.jobs.queue import ClaimedJob, enqueue
 from app.providers.errors import ProviderError, ProviderErrorCode
 from app.providers.protocols import AudioStore
 from app.providers.registry import ProviderSet
+from app.providers.style_models import planned_model_id
 from app.providers.types import (
     ConversationContext,
     ConversationReply,
@@ -57,6 +60,7 @@ from app.providers.types import (
     ReplyAnalysisInput,
     ReplyAnalysisOutput,
     SceneManagerInput,
+    SceneManagerOutput,
     SessionTitleInput,
     SynthesizedAudio,
 )
@@ -438,7 +442,9 @@ class ConversationReplyHandler:
                 status="processing",
                 in_reply_to_turn_id=learner_id,
                 ai_provider=cfg.provider,
-                ai_model_id=cfg.model_id,
+                ai_model_id=planned_model_id(
+                    ctx.settings, style=session.speaking_style, level=session.skill_level
+                ),
                 ai_audio_status="pending",
             )
             db.add(assistant)
@@ -1118,6 +1124,10 @@ class ManageSceneHandler:
             if not turns or turns[-1].speaker != "assistant":
                 return  # nothing heard of this reply
             objectives = await scenes.objectives(db, session_id)
+            narration = await scenes.narration_due(
+                db, session_id, state, gap=ctx.settings.scene_narration_min_replies
+            )
+            persona = persona_for(session.scenario, session_id)
             context = SceneManagerInput(
                 session_id=str(session_id),
                 scenario=session.scenario,
@@ -1126,6 +1136,8 @@ class ManageSceneHandler:
                 tools=tuple(tool_schemas(state, objectives)),
                 turns=tuple(turns),
                 objectives=objectives,
+                skill_level=session.skill_level,
+                partner=f"{persona.name}, {persona.who}" if persona else None,
             )
 
         output, _ = await _timed(
@@ -1140,6 +1152,12 @@ class ManageSceneHandler:
         new_state, applied = apply_calls(
             state, output.calls, reply_turn_id=str(reply_id), objectives=objectives
         )
+        idea = next_idea(context.scenario, session_id, len(new_state.narrations))
+        happened = (
+            await self._narrate(ctx, context, new_state, reply_id, idea)
+            if narration and new_state.wrap_up is None
+            else None
+        )
 
         async with ctx.sessionmaker() as db:
             session = await db.get(ConversationSession, session_id, with_for_update=True)
@@ -1150,6 +1168,18 @@ class ManageSceneHandler:
             if await self._superseded(db, session_id, reply):
                 await db.commit()
                 return
+            # Once the learner has said something else, a line would appear out of order.
+            spoken_since = await db.scalar(
+                select(Turn.id).where(Turn.session_id == session_id, Turn.sequence_no > reply.sequence_no)
+            )
+            if happened is not None:
+                new_state, narrated = apply_calls(
+                    new_state,
+                    happened.calls,
+                    reply_turn_id=str(reply_id),
+                    narration=idea.kind if spoken_since is None else None,
+                )
+                applied += narrated
             current = await scenes.latest(db, session_id)
             db.add(
                 SceneStateRow(
@@ -1160,7 +1190,8 @@ class ManageSceneHandler:
                     calls=[a.as_json() for a in applied],
                     provider=output.provider,
                     model_id=output.model_id,
-                    prompt_version=output.prompt_version,
+                    prompt_version=output.prompt_version
+                    + (f"+{happened.prompt_version}" if happened else ""),
                 )
             )
             await db.commit()
@@ -1168,6 +1199,36 @@ class ManageSceneHandler:
             "scene updated",
             extra={"job_id": str(job.id), "calls": len(applied), "rejected": sum(not a.ok for a in applied)},
         )
+
+    @staticmethod
+    async def _narrate(
+        ctx: JobContext, context: SceneManagerInput, state: SceneState, reply_id: uuid.UUID, idea: Idea
+    ) -> SceneManagerOutput | None:
+        """Asks for something to happen (ADR 014). A failure only means nothing happens: the
+        record of this exchange is kept."""
+        cfg = ctx.providers.scene_manager_config
+        request = context.model_copy(
+            update={
+                "state": state,
+                "tools": tuple(narration_tools()),
+                "narration": True,
+                "idea": idea.text,
+            }
+        )
+        try:
+            output, _ = await _timed(
+                ctx,
+                ctx.providers.scene_manager.manage(request),
+                stage="scene_narration",
+                provider=cfg.provider,
+                model_id=cfg.model_id,
+                session_id=uuid.UUID(context.session_id),
+                turn_id=reply_id,
+            )
+        except ProviderError as exc:
+            log.warning("narration failed", extra={"turn_id": str(reply_id), "error_code": exc.code.value})
+            return None
+        return output
 
     @staticmethod
     async def _superseded(db: AsyncSession, session_id: uuid.UUID, reply: Turn) -> bool:

@@ -51,5 +51,6 @@ export type Occurrence = components["schemas"]["Occurrence"];
 export type SessionSummary = components["schemas"]["SessionSummary"];
 export type SpeakingStyle = components["schemas"]["SpeakingStyleOut"];
 export type SpeakingStyleId = SpeakingStyle["id"];
+export type Narration = components["schemas"]["NarrationOut"];
 export type SessionScene = components["schemas"]["SessionScene"];
 export type SessionObjectives = components["schemas"]["SessionObjectives"];

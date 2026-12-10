@@ -1318,6 +1318,7 @@ components:
           enum:
           - standard
           - kansai
+          - tsugaru
           - business
           - close_friend
           title: Speaking Style
@@ -1359,6 +1360,7 @@ components:
           enum:
           - standard
           - kansai
+          - tsugaru
           - business
           - close_friend
           title: Speaking Style
@@ -3010,6 +3012,7 @@ components:
           enum:
           - standard
           - kansai
+          - tsugaru
           - business
           - close_friend
           title: Id
@@ -3185,6 +3188,31 @@ components:
       - price
       - category
       title: MenuItemOut
+    NarrationOut:
+      properties:
+        kind:
+          type: string
+          enum:
+          - character
+          - event
+          title: Kind
+          description: 'character: what the partner''s character did; event: something from outside.'
+        text:
+          type: string
+          title: Text
+          description: One Japanese sentence. Shown, not spoken.
+        after_turn_id:
+          type: string
+          format: uuid
+          title: After Turn Id
+          description: The AI reply it followed.
+      type: object
+      required:
+      - kind
+      - text
+      - after_turn_id
+      title: NarrationOut
+      description: Something the scene manager made happen (ADR 014).
     OrderLineOut:
       properties:
         item_id:
@@ -3301,6 +3329,12 @@ components:
           anyOf:
           - $ref: '#/components/schemas/WrapUpOut'
           - type: 'null'
+        narrations:
+          items:
+            $ref: '#/components/schemas/NarrationOut'
+          type: array
+          title: Narrations
+          description: In order; at most one per AI reply.
         manager:
           anyOf:
           - $ref: '#/components/schemas/SceneManagerInfo'
@@ -3323,6 +3357,7 @@ components:
       - source_turn_id
       - restaurant
       - wrap_up
+      - narrations
       - manager
       - updated_at
       title: SessionScene

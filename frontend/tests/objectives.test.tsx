@@ -20,6 +20,7 @@ function scene(objectives: unknown) {
     source_turn_id: "a1",
     restaurant: null,
     wrap_up: null,
+    narrations: [],
     manager: null,
     updated_at: "2026-12-08T12:00:00Z",
     objectives,

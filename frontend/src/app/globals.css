@@ -179,6 +179,11 @@ button.danger {
   color: #a12c2c;
 }
 
+button.small {
+  padding: 3px 10px;
+  font-size: 0.85rem;
+}
+
 button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
@@ -203,6 +208,13 @@ button:disabled {
   gap: 12px;
   padding: 10px 0;
   border-bottom: 1px solid var(--border);
+}
+
+.session-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
 .session-list a {
@@ -320,6 +332,16 @@ button:disabled {
 .turn-assistant {
   align-self: flex-start;
   background: var(--panel);
+}
+
+/* Something that happened in the scene (ADR 014): neither speaker said it. */
+.narration {
+  align-self: center;
+  max-width: 85%;
+  padding: 2px 12px;
+  color: var(--muted);
+  font-style: italic;
+  text-align: center;
 }
 
 .turn-speaker {

@@ -818,7 +818,7 @@ export interface components {
        * @default standard
        * @enum {string}
        */
-      speaking_style: "standard" | "kansai" | "business" | "close_friend";
+      speaking_style: "standard" | "kansai" | "tsugaru" | "business" | "close_friend";
       /**
        * Objectives
        * @default false
@@ -848,7 +848,7 @@ export interface components {
        * Speaking Style
        * @enum {string}
        */
-      speaking_style: "standard" | "kansai" | "business" | "close_friend";
+      speaking_style: "standard" | "kansai" | "tsugaru" | "business" | "close_friend";
       title: components["schemas"]["SessionTitle"] | null;
       /**
        * Status
@@ -1746,7 +1746,7 @@ export interface components {
        * Id
        * @enum {string}
        */
-      id: "standard" | "kansai" | "business" | "close_friend";
+      id: "standard" | "kansai" | "tsugaru" | "business" | "close_friend";
       /** Title */
       title: string;
       /** Title Ja */
@@ -1839,6 +1839,29 @@ export interface components {
        */
       category: "main" | "side" | "drink" | "dessert";
     };
+    /**
+     * NarrationOut
+     * @description Something the scene manager made happen (ADR 014).
+     */
+    NarrationOut: {
+      /**
+       * Kind
+       * @description character: what the partner's character did; event: something from outside.
+       * @enum {string}
+       */
+      kind: "character" | "event";
+      /**
+       * Text
+       * @description One Japanese sentence. Shown, not spoken.
+       */
+      text: string;
+      /**
+       * After Turn Id
+       * Format: uuid
+       * @description The AI reply it followed.
+       */
+      after_turn_id: string;
+    };
     /** OrderLineOut */
     OrderLineOut: {
       /** Item Id */
@@ -1907,6 +1930,11 @@ export interface components {
       source_turn_id: string | null;
       restaurant: components["schemas"]["RestaurantSceneOut"] | null;
       wrap_up: components["schemas"]["WrapUpOut"] | null;
+      /**
+       * Narrations
+       * @description In order; at most one per AI reply.
+       */
+      narrations: components["schemas"]["NarrationOut"][];
       manager: components["schemas"]["SceneManagerInfo"] | null;
       /** Updated At */
       updated_at: string | null;

@@ -56,7 +56,8 @@ class AnalysisModel(Protocol):
 @runtime_checkable
 class SceneManager(Protocol):
     """Keeps a role-play's scene (ADR 009): reads the latest exchange and answers only with
-    tool calls, which the server checks and applies. Never speaks to the learner."""
+    tool calls, which the server checks and applies. Never speaks to the learner. With
+    ``context.narration`` the request is for one narrated line instead (ADR 014)."""
 
     async def manage(self, context: SceneManagerInput) -> SceneManagerOutput: ...
 

@@ -222,10 +222,18 @@ def test_prompt_guards_against_false_flags() -> None:
     """Prompt 4: no item when the learner's wording is already normal speech."""
     system = " ".join(prompt.build_messages(CTX)[0]["content"].split())
     assert "would a native speaker in this scene really say the learner's sentence as it is?" in system
-    assert "speech transcript" in system  # punctuation and kanji/kana are never issues
+    assert "kanji versus kana" in system
     assert "does not decide what the learner may talk about" in system
     assert 'kind "code_switch"' in system
     assert "{language}" not in system
+
+
+def test_prompt_treats_missing_punctuation_as_speech_recognition() -> None:
+    """Prompt 5: the rule comes before the categories, so it covers all of them."""
+    system = " ".join(prompt.build_messages(CTX)[0]["content"].split())
+    rule = "never an issue in any category"
+    assert rule in system and system.index(rule) < system.index("- grammar:")
+    assert "Still report real errors inside each sentence" in system
 
 
 def test_prompt_examples_are_not_evaluation_cases() -> None:
@@ -255,3 +263,21 @@ def test_analysis_provider_is_configured_independently(tmp_path: Any) -> None:
     assert isinstance(providers.analysis, OpenAICompatibleAnalysisModel)
     assert providers.analysis.model_id == "big-model"
     assert providers.conversation_config.model_id != "big-model"  # FR-110
+
+
+async def test_an_impossible_dictionary_reference_is_dropped_without_a_repair() -> None:
+    """Seen with Gemma 4: sense 0 of an entry never looked up. Redoing the whole answer for it
+    doubled the analysis time."""
+    answer = json.loads(json.dumps(GOOD))
+    refs = answer["loanword_usage"]["items"][0]["dictionary_refs"]
+    refs += [{"entry_id": "アプリ", "sense_index": 0}, {"entry_id": "x" * 41, "sense_index": 1}]
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return _reply(json.dumps(answer, ensure_ascii=False))
+
+    out = await _model(handler).analyze_reply(CTX)
+    assert calls == 1
+    assert [r.entry_id for r in out.loanword_usage.items[0].dictionary_refs] == ["fixture:apuri"]

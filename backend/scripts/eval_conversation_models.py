@@ -404,6 +404,8 @@ async def main(args: argparse.Namespace) -> None:
                 timeout_seconds=args.timeout_seconds,
                 max_tokens=args.max_tokens,
                 temperature=args.temperature,
+                level_adapters=args.level_adapters,
+                llama_server=args.llama_server,
                 transport=ExtraBodyTransport(args.extra_body),
             )
             try:
@@ -438,6 +440,13 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("-m", "--model", action="append", required=True, help="model id; repeat to compare")
     p.add_argument("--base-url", default=os.environ.get("CONVERSATION_BASE_URL", "http://127.0.0.1:11434/v1"))
     p.add_argument("--api-key", default=os.environ.get("CONVERSATION_API_KEY") or None)
+    p.add_argument("--llama-server", action="store_true", help="state adapter strengths (ADR 013)")
+    p.add_argument(
+        "--level-adapters",
+        type=json.loads,
+        default={},
+        help='with --llama-server, as CONVERSATION_LEVEL_ADAPTERS: \'{"beginner": "level-beginner-v3"}\'',
+    )
     p.add_argument("--runs", type=int, default=3, help="runs per case (default 3)")
     p.add_argument("--case", action="append", help=f"only these cases: {', '.join(CASES)}")
     p.add_argument("--temperature", type=float, default=0.7)

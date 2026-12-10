@@ -64,6 +64,8 @@ class ConversationTurn(_Frozen):
     text: str
     # Assistant: the learner spoke over this reply; ``text`` is only the part they heard.
     interrupted: bool = False
+    # Assistant: what the scene manager narrated right after this reply (ADR 014).
+    narration: str | None = None
 
 
 class ConversationContext(_Frozen):
@@ -352,6 +354,10 @@ class SceneManagerInput(_Frozen):
     tools: tuple[dict[str, object], ...]
     turns: tuple[ConversationTurn, ...]
     objectives: tuple[Objective, ...] = ()  # ADR 011; met ones are in ``state.objectives_met``
+    skill_level: str = "beginner"
+    partner: str | None = None  # who the partner plays, for narrating what they do (ADR 014)
+    narration: bool = False  # asks for something to happen instead of for a record (ADR 014)
+    idea: str | None = None  # with ``narration``: what happens, for the manager to fit and phrase
 
 
 class SceneManagerOutput(_Frozen):

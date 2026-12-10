@@ -13,7 +13,7 @@ from app.domain.scenes import SceneState
 from app.domain.styles import STYLES_BY_ID
 from app.providers.types import ConversationContext
 
-PROMPT_VERSION = "conversation-7+personas-1"
+PROMPT_VERSION = "conversation-8+personas-1"  # 8: scene notes (ADR 014)
 # 5: speaking style line (ADR 007); 6: scene facts (ADR 009); 7: persona and examples (ADR 012).
 # The suffix is app.domain.personas.PERSONAS_VERSION: the persona pools are part of the prompt.
 
@@ -214,6 +214,13 @@ def system_prompt(context: ConversationContext, *, examples: bool = True) -> str
     )
 
 
+def narration_note(text: str) -> str:
+    return (
+        f"Scene note (both of you notice this; nobody says it): {text} Take it into account if it"
+        " fits; do not repeat or describe it."
+    )
+
+
 def build_messages(context: ConversationContext, *, examples: bool = True) -> list[dict[str, str]]:
     messages = [{"role": "system", "content": system_prompt(context, examples=examples)}]
     for turn in context.history:
@@ -221,5 +228,7 @@ def build_messages(context: ConversationContext, *, examples: bool = True) -> li
         if turn.interrupted:
             # A separate note rather than a marker in the reply text, which models imitate.
             messages.append({"role": "system", "content": INTERRUPTED_NOTE})
+        if turn.narration:
+            messages.append({"role": "system", "content": narration_note(turn.narration)})
     messages.append({"role": "user", "content": context.learner_text})
     return messages

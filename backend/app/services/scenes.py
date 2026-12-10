@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ConversationSession, SceneStateRow, SessionObjectivesRow, User
@@ -22,6 +22,7 @@ from app.providers.fake import PROVIDER as FAKE_PROVIDER
 from app.providers.types import ConversationTurn
 from app.schemas.scenes import (
     MenuItemOut,
+    NarrationOut,
     ObjectiveOut,
     OrderLineOut,
     RestaurantSceneOut,
@@ -91,6 +92,28 @@ async def enqueue_manage(
         payload={"session_id": str(session_id), "turn_id": str(reply_id)},
         max_attempts=max_attempts,
     )
+
+
+async def narration_due(db: AsyncSession, session_id: uuid.UUID, state: SceneState, *, gap: int) -> bool:
+    """Whether something may happen after the latest reply: ``gap`` AI replies since the session
+    started or since the last narrated line. Counting here, not in the model, keeps it occasional."""
+    if gap <= 0:
+        return False
+    after = -1
+    if state.narrations:
+        last = await db.get(TurnRow, uuid.UUID(state.narrations[-1].after_turn_id))
+        after = last.sequence_no if last else -1
+    replies = await db.scalar(
+        select(func.count())
+        .select_from(TurnRow)
+        .where(
+            TurnRow.session_id == session_id,
+            TurnRow.speaker == "assistant",
+            TurnRow.status == "completed",
+            TurnRow.sequence_no > after,
+        )
+    )
+    return (replies or 0) >= gap
 
 
 async def load_turns(
@@ -192,6 +215,7 @@ async def session_scene(db: AsyncSession, owner: User, session_id: uuid.UUID) ->
             source_turn_id=None,
             restaurant=None,
             wrap_up=None,
+            narrations=[],
             manager=None,
             updated_at=None,
             objectives=await objectives_out(db, session.id, None),
@@ -205,6 +229,10 @@ async def session_scene(db: AsyncSession, owner: User, session_id: uuid.UUID) ->
         wrap_up=WrapUpOut(reason=state.wrap_up.reason, after_turn_id=uuid.UUID(state.wrap_up.after_turn_id))
         if state.wrap_up
         else None,
+        narrations=[
+            NarrationOut(kind=n.kind, text=n.text, after_turn_id=uuid.UUID(n.after_turn_id))
+            for n in state.narrations
+        ],
         manager=_info(row.provider, row.model_id, row.prompt_version),
         updated_at=row.created_at,
         objectives=await objectives_out(db, session.id, state),

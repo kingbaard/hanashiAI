@@ -10,6 +10,7 @@ export const REGISTER_LABELS: Record<Register, string> = {
 export const STYLE_LABELS: Record<SpeakingStyleId, string> = {
   standard: "Standard Japanese (標準語)",
   kansai: "Kansai-ben (関西弁)",
+  tsugaru: "Tsugaru-ben (津軽弁)",
   business: "Business (ビジネス)",
   close_friend: "Close friend (親しい友達)",
 };

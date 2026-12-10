@@ -12,7 +12,7 @@ forms (あかん, ほんま, ～へん) as errors against standard Japanese.
 
 ## Decision
 
-1. **A fixed style catalog** in `backend/app/domain/styles.py`: `standard`, `kansai`,
+1. **A fixed style catalog** in `backend/app/domain/styles.py`: `standard`, `kansai`, `tsugaru` (added 2026-12-10),
    `business`, `close_friend`, each with titles, a description, the registers it can be spoken
    in, a one-line partner instruction and an analyzer note. IDs are stored on sessions and are
    never renamed. Product content, not configuration.

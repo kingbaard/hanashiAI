@@ -211,6 +211,7 @@ async def main() -> None:
     parser.add_argument("--timeout", type=float, default=120)
     parser.add_argument("--max-tokens", type=int, default=2000)
     parser.add_argument("--reasoning-effort", help='sent as reasoning_effort, e.g. "none"')
+    parser.add_argument("--llama-server", action="store_true", help="state adapter strengths (ADR 013)")
     parser.add_argument("--jmdict", type=Path, help="JMdict SQLite (default: fake dictionary)")
     parser.add_argument("--cases", type=Path, default=CASES, help="case file")
     parser.add_argument("--system-file", type=Path, help="try this policy prompt instead of the app's")
@@ -234,6 +235,7 @@ async def main() -> None:
             temperature=0.0,
             response_format=args.response_format,
             reasoning_effort=args.reasoning_effort,
+            llama_server=args.llama_server,
         )
         label = args.model + (f" (reasoning_effort={args.reasoning_effort})" if args.reasoning_effort else "")
     dictionary: DictionaryProvider = (

@@ -11,12 +11,14 @@ must not be renamed; add new ones instead.
 from __future__ import annotations
 
 import random
+import re
 import uuid
 from dataclasses import dataclass
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.domain.happenings import NarrationKind
 from app.domain.objectives import Objective, ObjectiveMet
 
 Stage = Literal["seated", "ordering", "eating", "paying", "leaving"]
@@ -24,6 +26,7 @@ STAGES: tuple[Stage, ...] = ("seated", "ordering", "eating", "paying", "leaving"
 WrapUpReason = Literal["goodbye", "task_complete", "learner_requested"]
 WRAP_UP_REASONS: tuple[WrapUpReason, ...] = ("goodbye", "task_complete", "learner_requested")
 MAX_QUANTITY = 10
+MAX_NARRATION_CHARS = 60
 MAX_CALLS = 8  # per manager run; more is treated as a malfunction
 
 
@@ -166,9 +169,19 @@ class WrapUp(_Model):
     after_turn_id: str
 
 
+class Narration(_Model):
+    """One line about something that happened after an AI reply: what the partner's character did,
+    or an outside event. Shown to the learner as text and told to the partner."""
+
+    kind: NarrationKind
+    text: str
+    after_turn_id: str
+
+
 class SceneState(_Model):
     restaurant: RestaurantScene | None = None
     wrap_up: WrapUp | None = None
+    narrations: tuple[Narration, ...] = ()
     # Objectives reached so far (ADR 011); the objectives themselves are stored per session.
     objectives_met: tuple[ObjectiveMet, ...] = ()
 
@@ -238,6 +251,41 @@ def _fn(name: str, description: str, properties: dict[str, Any], required: list[
     }
 
 
+# The learner is never narrated: what they do, say or feel is theirs to decide.
+_LEARNER_WORDS = re.compile("あなた|学習者|ユーザー|客")
+_OTHER_CUSTOMERS = re.compile("(別の|他の|ほかの|隣の|となりの|新しい|次の)お?客")
+_SPEECH_OR_FOREIGN = re.compile('[「」『』"*()（）A-Za-zＡ-Ｚａ-ｚ\\n]')
+_JAPANESE = re.compile("[ぁ-んァ-ヶ一-龯]")
+
+
+def narration_problem(state: SceneState, text: str) -> str | None:
+    """Why a proposed narration is not shown, or None. The model proposes; this decides."""
+    if not _JAPANESE.search(text) or _SPEECH_OR_FOREIGN.search(text):
+        return "not a plain Japanese sentence"
+    if len(text) > MAX_NARRATION_CHARS or len(re.findall("[。！？]", text)) > 1:
+        return "longer than one short sentence"
+    if _LEARNER_WORDS.search(_OTHER_CUSTOMERS.sub("", text)):
+        return "narrates the learner"
+    if any(n.text == text for n in state.narrations):
+        return "already narrated"
+    return None
+
+
+def narration_tools() -> list[dict[str, Any]]:
+    """The tools of the separate narration request (ADR 014)."""
+    return [
+        _fn(
+            "narrate",
+            "Show one short line about something that happens now.",
+            {
+                "text": {"type": "string", "description": "One short Japanese sentence."},
+            },
+            ["text"],
+        ),
+        _fn("nothing_happens", "An event would be out of place at this moment.", {}, []),
+    ]
+
+
 def tool_schemas(state: SceneState, objectives: tuple[Objective, ...] = ()) -> list[dict[str, Any]]:
     """The tools offered to the manager for this scene (OpenAI function-tool format)."""
     tools = [
@@ -301,7 +349,11 @@ def _quantity(value: Any) -> int | None:
 
 
 def _apply_one(
-    state: SceneState, call: ToolCall, reply_turn_id: str, objectives: tuple[Objective, ...]
+    state: SceneState,
+    call: ToolCall,
+    reply_turn_id: str,
+    objectives: tuple[Objective, ...],
+    narration: NarrationKind | None,
 ) -> tuple[SceneState, AppliedCall]:
     args = call.arguments
 
@@ -311,7 +363,7 @@ def _apply_one(
     def accepted(new: SceneState, note: str = "") -> tuple[SceneState, AppliedCall]:
         return new, AppliedCall(call.name, args, ok=True, note=note)
 
-    if call.name == "continue_conversation":
+    if call.name in ("continue_conversation", "nothing_happens"):
         return accepted(state)
     if call.name == "end_conversation":
         reason = args.get("reason")
@@ -320,6 +372,15 @@ def _apply_one(
         return accepted(
             state.model_copy(update={"wrap_up": WrapUp(reason=reason, after_turn_id=reply_turn_id)})
         )
+    if call.name == "narrate":
+        text = str(args.get("text") or "").strip()
+        if narration is None or any(n.after_turn_id == reply_turn_id for n in state.narrations):
+            return rejected("not now")
+        problem = narration_problem(state, text)
+        if problem:
+            return rejected(problem)
+        line = Narration(kind=narration, text=text, after_turn_id=reply_turn_id)
+        return accepted(state.model_copy(update={"narrations": (*state.narrations, line)}))
     if call.name == "complete_objective":
         objective_id = str(args.get("objective_id", ""))
         if objective_id not in {o.id for o in objectives}:
@@ -365,6 +426,7 @@ def apply_calls(
     *,
     reply_turn_id: str,
     objectives: tuple[Objective, ...] = (),
+    narration: NarrationKind | None = None,
 ) -> tuple[SceneState, list[AppliedCall]]:
     """Apply the manager's calls for one exchange, checking each against the scene. Invalid calls
     are rejected and recorded, never applied. A wrap-up offer belongs to the reply it followed,
@@ -375,6 +437,6 @@ def apply_calls(
         if n >= MAX_CALLS:
             applied.append(AppliedCall(call.name, call.arguments, ok=False, note="too many calls"))
             continue
-        current, result = _apply_one(current, call, reply_turn_id, objectives)
+        current, result = _apply_one(current, call, reply_turn_id, objectives, narration)
         applied.append(result)
     return current, applied

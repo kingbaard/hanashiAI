@@ -40,6 +40,7 @@ function scene(o: Record<string, unknown> = {}) {
     source_turn_id: "a1",
     restaurant: RESTAURANT,
     wrap_up: null,
+    narrations: [],
     manager: {
       provider: "openai_compatible",
       model_id: "qwen2.5:7b-instruct",
@@ -78,6 +79,20 @@ describe("scene card", () => {
     expect(within(order).getByText("1,650円")).toBeInTheDocument();
     expect(screen.getByText(/Paying/)).toBeInTheDocument();
     expect(screen.getByText(/Kept by qwen2.5:7b-instruct/)).toBeInTheDocument();
+  });
+
+  it("shows a narrated line after the reply it followed", async () => {
+    const line = { kind: "event", text: "外で雨が降り始める。", after_turn_id: "a1" };
+    setup(scene({ narrations: [line] }), [
+      ...TURNS,
+      turn({ id: "l2", sequence_no: 3, status: "completed" }),
+    ]);
+    render(<SessionWorkspace sessionId={ID} />);
+    const list = await screen.findByRole("list", { name: "Conversation turns" });
+    const shown = await within(list).findByText(line.text);
+    const items = within(list).getAllByRole("listitem");
+    expect(items.indexOf(shown)).toBe(2); // learner, reply, narration, learner
+    expect(items).toHaveLength(4);
   });
 
   it("is absent for scenarios without a scene", async () => {

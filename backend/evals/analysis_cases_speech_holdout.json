@@ -1,0 +1,218 @@
+{
+ "_comment": "Analysis eval, unpunctuated speech transcripts with several sentences (10 Dec 2026). Written by an AI assistant, NOT native-reviewed. Do NOT tune on this set.",
+ "review_status": "draft",
+ "cases": [
+  {
+   "id": "ok-00",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "いいね行こうよ駅で待ってる",
+   "no_flag": [
+    "いいね行こうよ駅で待ってる"
+   ]
+  },
+  {
+   "id": "ok-01",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "ごめん今忙しい後で電話するね",
+   "no_flag": [
+    "ごめん今忙しい後で電話するね"
+   ]
+  },
+  {
+   "id": "ok-02",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "ピアノを習っています毎日練習します",
+   "no_flag": [
+    "ピアノを習っています毎日練習します"
+   ]
+  },
+  {
+   "id": "ok-03",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "ううん違うよそれは弟の",
+   "no_flag": [
+    "ううん違うよそれは弟の"
+   ]
+  },
+  {
+   "id": "ok-04",
+   "scenario": "restaurant",
+   "register": "polite",
+   "text": "おいしかったですごちそうさまでした",
+   "no_flag": [
+    "おいしかったですごちそうさまでした"
+   ]
+  },
+  {
+   "id": "ok-05",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "天気がいいですね散歩に行きませんか",
+   "no_flag": [
+    "天気がいいですね散歩に行きませんか"
+   ]
+  },
+  {
+   "id": "ok-06",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "まだ決めてないおすすめある",
+   "no_flag": [
+    "まだ決めてないおすすめある"
+   ]
+  },
+  {
+   "id": "ok-07",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "そうです大学生です経済を勉強しています",
+   "no_flag": [
+    "そうです大学生です経済を勉強しています"
+   ]
+  },
+  {
+   "id": "ok-08",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "旅行が好きなんだ来月は京都に行くよ",
+   "no_flag": [
+    "旅行が好きなんだ来月は京都に行くよ"
+   ]
+  },
+  {
+   "id": "ok-09",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "分かりましたじゃあ明日また来ます",
+   "no_flag": [
+    "分かりましたじゃあ明日また来ます"
+   ]
+  },
+  {
+   "id": "err-00",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "疲れた昨日はたくさん働いたから眠いだよ",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "眠いだ",
+     "suggestions": [
+      "眠いよ",
+      "眠いんだ"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-01",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "好きです毎朝コーヒーが飲みます",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "コーヒーが",
+     "suggestions": [
+      "コーヒーを"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-02",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "ごめんね宿題をまだ終わらない",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "宿題を",
+     "suggestions": [
+      "宿題が"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-03",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "先週引っ越しました新しい部屋はきれいなです",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "きれいな",
+     "suggestions": [
+      "きれいです"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-04",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "そうだよ妹は東京で住んでいる",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "東京で",
+     "suggestions": [
+      "東京に"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-05",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "行きましたとても楽しいでした",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "楽しいでした",
+     "suggestions": [
+      "楽しかった"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-06",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "いいよ一緒に映画を見る行こう",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "見る行",
+     "suggestions": [
+      "見に"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-07",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "電車に乗りました友達は会いました",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "友達は",
+     "suggestions": [
+      "友達に",
+      "友達と"
+     ]
+    }
+   ]
+  }
+ ]
+}

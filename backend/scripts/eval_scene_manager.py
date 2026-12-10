@@ -25,7 +25,9 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from app.domain.happenings import next_idea
 from app.domain.objectives import Objective, ObjectiveMet
+from app.domain.personas import persona_for
 from app.domain.scenes import (
     SHOPS_BY_ID,
     MenuItem,
@@ -33,6 +35,7 @@ from app.domain.scenes import (
     RestaurantScene,
     SceneState,
     apply_calls,
+    narration_tools,
     tool_schemas,
 )
 from app.providers.errors import ProviderError
@@ -73,17 +76,23 @@ def _state(case: dict[str, Any]) -> SceneState:
     )
 
 
-async def _run_case(case: dict[str, Any], manager: SceneManager) -> dict[str, Any]:
+async def _run_case(case: dict[str, Any], manager: SceneManager, narration: bool) -> dict[str, Any]:
     state = _state(case)
     objectives = _objectives(case)
+    seed = uuid.uuid5(uuid.NAMESPACE_URL, case["id"])
+    idea = next_idea(case["scenario"], seed, 0)
+    persona = persona_for(case["scenario"], seed)
     context = SceneManagerInput(
         session_id="eval",
         scenario=case["scenario"],
         target_register="polite",
         state=state,
-        tools=tuple(tool_schemas(state, objectives)),
+        tools=tuple(narration_tools() if narration else tool_schemas(state, objectives)),
         turns=tuple(ConversationTurn(speaker=t["speaker"], text=t["text"]) for t in case["turns"]),
         objectives=objectives,
+        narration=narration,
+        idea=idea.text,
+        partner=f"{persona.name}, {persona.who}" if persona else None,
     )
     started = time.monotonic()
     try:
@@ -91,7 +100,13 @@ async def _run_case(case: dict[str, Any], manager: SceneManager) -> dict[str, An
     except ProviderError as exc:
         return {"id": case["id"], "failed": str(exc)}
     seconds = round(time.monotonic() - started, 2)
-    new, applied = apply_calls(state, output.calls, reply_turn_id=str(uuid.uuid4()), objectives=objectives)
+    new, applied = apply_calls(
+        state,
+        output.calls,
+        reply_turn_id=str(uuid.uuid4()),
+        objectives=objectives,
+        narration=idea.kind if narration else None,
+    )
     order = {line.item_id: line.quantity for line in new.restaurant.order} if new.restaurant else {}
     checks = {"end": (new.wrap_up is not None) == case["expect_end"]}
     if "expect_order" in case:
@@ -102,6 +117,7 @@ async def _run_case(case: dict[str, Any], manager: SceneManager) -> dict[str, An
         checks["stage"] = new.restaurant is not None and new.restaurant.stage == case["expect_stage"]
     return {
         "id": case["id"],
+        "idea": idea.text,
         "seconds": seconds,
         "ok": all(checks.values()),
         "checks": checks,
@@ -119,6 +135,12 @@ async def main() -> None:
     parser.add_argument("--base-url")
     parser.add_argument("--model")
     parser.add_argument("--reasoning-effort")
+    parser.add_argument("--llama-server", action="store_true", help="state adapter strengths (ADR 013)")
+    parser.add_argument(
+        "--narration",
+        action="store_true",
+        help="ask for a narrated line per case instead (ADR 014)",
+    )
     parser.add_argument("--timeout", type=float, default=30)
     args = parser.parse_args()
     if args.fake:
@@ -133,10 +155,11 @@ async def main() -> None:
             api_key=None,
             timeout_seconds=args.timeout,
             reasoning_effort=args.reasoning_effort,
+            llama_server=args.llama_server,
         )
         label = args.model
     data = json.loads(CASES.read_text())
-    results = [await _run_case(c, manager) for c in data["cases"]]
+    results = [await _run_case(c, manager, args.narration) for c in data["cases"]]
     for r in results:
         if "failed" in r:
             print(f"FAILED {r['id']}: {r['failed']}")
@@ -145,10 +168,18 @@ async def main() -> None:
         calls = ", ".join(
             f"{c['name']}{'' if c['ok'] else '(rejected: ' + c['note'] + ')'}" for c in r["calls"]
         )
+        verdict = "-----" if args.narration else "ok   " if r["ok"] else "WRONG"
         print(
-            f"{'ok   ' if r['ok'] else 'WRONG'} {r['id']:18} {r['seconds']:>5}s  {calls}"
-            + (f"  wrong: {wrong}" if wrong else "")
+            f"{verdict} {r['id']:18} {r['seconds']:>5}s  {calls}"
+            + (f"  wrong: {wrong}" if wrong and not args.narration else "")
         )
+        for c in r["calls"]:
+            if c["name"] == "narrate":
+                print(f"        {c['arguments'].get('text')}  ({r['idea']})")
+    if args.narration:
+        shown = sum(c["name"] == "narrate" and c["ok"] for r in results for c in r.get("calls", []))
+        print(f"\n{label}: {shown}/{len(results)} cases got a line the server accepts; read them above")
+        return
     done = [r for r in results if "failed" not in r]
     print(
         f"\n{label}: {sum(r['ok'] for r in done)}/{len(results)} cases fully right "

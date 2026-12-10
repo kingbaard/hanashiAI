@@ -8,6 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.domain.happenings import NarrationKind
 from app.domain.scenes import Stage, WrapUpReason
 
 
@@ -42,6 +43,16 @@ class WrapUpOut(BaseModel):
         description="The AI reply after which the partner wrapped up. Offer to end the session only "
         "while this is still the last turn."
     )
+
+
+class NarrationOut(BaseModel):
+    """Something the scene manager made happen (ADR 014)."""
+
+    kind: NarrationKind = Field(
+        description="character: what the partner's character did; event: something from outside."
+    )
+    text: str = Field(description="One Japanese sentence. Shown, not spoken.")
+    after_turn_id: uuid.UUID = Field(description="The AI reply it followed.")
 
 
 class SceneManagerInfo(BaseModel):
@@ -84,6 +95,7 @@ class SessionScene(BaseModel):
     )
     restaurant: RestaurantSceneOut | None
     wrap_up: WrapUpOut | None
+    narrations: list[NarrationOut] = Field(description="In order; at most one per AI reply.")
     manager: SceneManagerInfo | None
     updated_at: datetime | None
     objectives: SessionObjectives | None = Field(

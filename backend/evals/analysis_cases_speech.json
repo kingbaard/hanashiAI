@@ -1,0 +1,283 @@
+{
+ "_comment": "Analysis eval, unpunctuated speech transcripts with several sentences (10 Dec 2026). Written by an AI assistant, NOT native-reviewed. Prompt tuning allowed.",
+ "review_status": "draft",
+ "cases": [
+  {
+   "id": "ok-00",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "俺も海に行きたい一緒に行かない",
+   "no_flag": [
+    "俺も海に行きたい一緒に行かない"
+   ]
+  },
+  {
+   "id": "ok-01",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "そうなんだ知らなかった教えてくれてありがとう",
+   "no_flag": [
+    "そうなんだ知らなかった教えてくれてありがとう"
+   ]
+  },
+  {
+   "id": "ok-02",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "映画は好きだよ昨日も見た",
+   "no_flag": [
+    "映画は好きだよ昨日も見た"
+   ]
+  },
+  {
+   "id": "ok-03",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "はい大丈夫です何時に会いますか",
+   "no_flag": [
+    "はい大丈夫です何時に会いますか"
+   ]
+  },
+  {
+   "id": "ok-04",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "すみません遅れました電車が止まっていました",
+   "no_flag": [
+    "すみません遅れました電車が止まっていました"
+   ]
+  },
+  {
+   "id": "ok-05",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "ラーメンが好きです特に味噌ラーメンが好きです",
+   "no_flag": [
+    "ラーメンが好きです特に味噌ラーメンが好きです"
+   ]
+  },
+  {
+   "id": "ok-06",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "うん行く行く何時にする",
+   "no_flag": [
+    "うん行く行く何時にする"
+   ]
+  },
+  {
+   "id": "ok-07",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "今日は疲れたもう寝るね",
+   "no_flag": [
+    "今日は疲れたもう寝るね"
+   ]
+  },
+  {
+   "id": "ok-08",
+   "scenario": "restaurant",
+   "register": "polite",
+   "text": "二人です予約はしていません",
+   "no_flag": [
+    "二人です予約はしていません"
+   ]
+  },
+  {
+   "id": "ok-09",
+   "scenario": "restaurant",
+   "register": "polite",
+   "text": "そうですねカレーをお願いしますあと水もください",
+   "no_flag": [
+    "そうですねカレーをお願いしますあと水もください"
+   ]
+  },
+  {
+   "id": "ok-10",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "えっと昨日は家にいましたゲームをしました",
+   "no_flag": [
+    "えっと昨日は家にいましたゲームをしました"
+   ]
+  },
+  {
+   "id": "ok-11",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "本当いいなあ私も行きたい",
+   "no_flag": [
+    "本当いいなあ私も行きたい"
+   ]
+  },
+  {
+   "id": "ok-12",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "仕事が終わりました今から帰ります",
+   "no_flag": [
+    "仕事が終わりました今から帰ります"
+   ]
+  },
+  {
+   "id": "ok-13",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "犬が好き猫も好き",
+   "no_flag": [
+    "犬が好き猫も好き"
+   ]
+  },
+  {
+   "id": "err-00",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "分かった教えてくれたありがとうね",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "教えてくれた",
+     "suggestions": [
+      "教えてくれて"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-01",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "昨日は寒いでした家にいました",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "寒いでした",
+     "suggestions": [
+      "寒かった"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-02",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "公園に行ったでも友達を会えなかった",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "友達を",
+     "suggestions": [
+      "友達に"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-03",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "日本に住みたいです日本語を話すたいです",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "話すたい",
+     "suggestions": [
+      "話したい"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-04",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "もう食べたとてもおいしいだった",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "おいしいだった",
+     "suggestions": [
+      "おいしかった"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-05",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "元気です昨日図書館に勉強しました",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "図書館に",
+     "suggestions": [
+      "図書館で"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-06",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "時間がないだから行くない",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "行くない",
+     "suggestions": [
+      "行かない"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-07",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "はいそうです部屋に猫があります",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "あります",
+     "suggestions": [
+      "います",
+      "いる"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-08",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "駅は近いです歩くで行けます",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "歩くで",
+     "suggestions": [
+      "歩いて"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-09",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "うん楽しかった写真をたくさん撮るた",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "撮るた",
+     "suggestions": [
+      "撮った"
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Fragment,
   useCallback,
   useEffect,
   useId,
@@ -16,6 +17,7 @@ import { WrapUpBanner } from "@/features/scene/SceneCard";
 import {
   api,
   errorMessage,
+  type Narration,
   type SessionStatus,
   type Transcript,
   type Turn,
@@ -146,6 +148,8 @@ export type WorkspaceLink = {
   feedbackLabel: (turn: Turn) => string;
   /** The scene card (ADR 009), shown above the turns. */
   scene?: ReactNode;
+  /** Lines the scene manager narrated (ADR 014), each shown after the reply it followed. */
+  narrations?: Narration[];
   /** Set while the partner's wrap-up offer is open: listening is held until the learner picks. */
   wrapUp?: { onEnd: () => void; onKeepTalking: () => void; busy: boolean } | null;
 };
@@ -170,6 +174,7 @@ export function ConversationPanel({
   const [ownTurns, setOwnTurns] = useState<Turn[] | null>(null);
   const turns = workspace ? workspace.turns : ownTurns;
   const setTurns = workspace ? workspace.setTurns : setOwnTurns;
+  const narrations = workspace?.narrations ?? [];
   const [loadError, setLoadError] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>(() => ({ text: "", ...newIds() }));
   const [failedVoice, setFailedVoice] = useState<PendingVoice | null>(null);
@@ -645,20 +650,28 @@ export function ConversationPanel({
       {turns && turns.length > 0 && (
         <ol className="turns" aria-label="Conversation turns">
           {turns.map((t) => (
-            <TurnItem
-              key={t.id}
-              turn={t}
-              autoPlay={(autoplay || handsFree.on) && autoplayId === t.id}
-              onAutoplay={() => {
-                setPlayingAudioId(t.id);
-                setAutoplayId(null);
-              }}
-              onPlaying={onTurnPlaying}
-              onRetry={() => void retry(t)}
-              onTranscript={onTranscript}
-              furigana={furigana}
-              workspace={workspace}
-            />
+            <Fragment key={t.id}>
+              <TurnItem
+                turn={t}
+                autoPlay={(autoplay || handsFree.on) && autoplayId === t.id}
+                onAutoplay={() => {
+                  setPlayingAudioId(t.id);
+                  setAutoplayId(null);
+                }}
+                onPlaying={onTurnPlaying}
+                onRetry={() => void retry(t)}
+                onTranscript={onTranscript}
+                furigana={furigana}
+                workspace={workspace}
+              />
+              {narrations
+                .filter((n) => n.after_turn_id === t.id)
+                .map((n) => (
+                  <li key={n.after_turn_id} className="narration" lang="ja">
+                    {n.text}
+                  </li>
+                ))}
+            </Fragment>
           ))}
           {thinking && lastTurn?.speaker === "learner" && (
             <li className="turn turn-assistant turn-thinking">
@@ -671,6 +684,9 @@ export function ConversationPanel({
       <div ref={listEnd} />
       <p role="status" className="visually-hidden">
         {announcement}
+      </p>
+      <p aria-live="polite" className="visually-hidden" lang="ja">
+        {narrations.at(-1)?.text}
       </p>
 
       {workspace?.wrapUp && active && (

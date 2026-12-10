@@ -93,6 +93,26 @@ and `SCENE_MANAGER_REASONING_EFFORT=none`. The same model and URL serve every LL
   shows the error; the learner can send another reply.
 - Opt-in live check: `cd backend && LIVE_LLM_BASE_URL=http://127.0.0.1:11434/v1 uv run pytest tests/test_live_llm.py -m live_llm -s`.
 
+### Local model with the beginner adapter (llama-server, ADR 013)
+
+Replaces Ollama for every LLM role. Needs `gemma4:12b` pulled with Ollama (its weights and draft
+model are used), a CUDA build of llama.cpp (tested: `aa16847`) and the adapter file.
+
+```sh
+make llama-server       # 127.0.0.1:8095; paths and port: see tools/llama-server/serve.sh
+```
+
+```sh
+LLAMA_SERVER_BASE_URL=http://127.0.0.1:8095/v1        # each request then states its adapters
+CONVERSATION_LEVEL_ADAPTERS='{"beginner":"level-beginner-v3"}'
+CONVERSATION_BASE_URL=http://127.0.0.1:8095/v1        # the same for ANALYSIS_ and SCENE_MANAGER_
+CONVERSATION_MODEL=gemma4-12b                         # the same for ANALYSIS_ and SCENE_MANAGER_
+```
+
+- Start it before the worker and leave Ollama idle: two copies of the model do not fit in 16 GB.
+- Replies fail with `configuration_error` if a configured adapter is not loaded.
+- Back to Ollama: restore the URLs and models, and unset the first two variables.
+
 Without Docker (three terminals, Postgres reachable via `DATABASE_URL`):
 
 ```sh

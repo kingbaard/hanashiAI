@@ -329,6 +329,104 @@ Its thinking-off explanations were mostly correct on reading (two of about 25 pa
 qwen3.5's. Thinking-on qwen3.5 also truncated a conversation summary by spending its 6000-token
 budget on reasoning.
 
+### Kansai adapter `style-kansai-v1` (2026-12-10, ADR 007)
+
+The first speaking-style adapter, made quickly for the demo. `backend/scripts/dialect_dpo.py` has
+the base model answer 110 prompts; 106 replies were rewritten in Osaka speech and trained with DPO
+(96 pairs, 10 held out; held-out loss 0.063). **The rewrites were written by an AI assistant and not
+checked by a Kansai speaker.**
+
+On 20 new prompts, three replies each, both with the Kansai instruction in the prompt:
+
+| | Prompt only | With the adapter |
+|---|---|---|
+| Sentences with a dialect form | 39% | 68% |
+| Sentences with a clearly standard form | 3% | 2% |
+| Replies free of mechanical faults | 93% | 97% |
+
+The adapter also keeps polite speech for customers and strangers, where the prompt alone drifted
+to friend-speech. Seen when reading: some Kyoto or old-fashioned forms (よろしおすえ, ～ですな)
+from young speakers. Word matching measures how much dialect there is, not whether it is right.
+
+### Tsugaru adapter `style-tsugaru-v1` (2026-12-10, ADR 007)
+
+Same data method as Kansai (`dialect_dpo.py --style tsugaru`): 120 rewrites, 110 for training and 10
+held out. **Written by an AI assistant, not checked by a Tsugaru speaker.**
+
+- **DPO failed.** Held-out loss reached 0.001, but the chosen replies stayed improbable and the adapter
+  wrote gibberish. The base model hardly knows the dialect, so preferring one reply over another
+  did not teach it. The dialect word count still *rose* (57% to 72%): always read the replies.
+- **Imitation training worked** (`training/train_style_sft.py`, chosen replies only). Held-out
+  loss per token went from 5.6 to 1.55; epoch 3 of 5 was kept.
+- **Strength 60%**, built into the file by exporting with `lora_alpha` 9.6 instead of 16. At full
+  strength there were more invented words.
+
+On 20 new prompts, three replies each, dialect instruction in the prompt in both cases:
+
+| | Prompt only | Adapter, 100% | Adapter, 60% |
+|---|---|---|---|
+| Sentences with a dialect form | 48% | 81% | 74% |
+| Replies with a clearly standard form | 22% | 2% | 0% |
+| Replies free of mechanical faults | 85% | 90% | 92% |
+
+**Known faults:** some replies still contain an invented word or do not quite make sense.
+Speech uses the normal VOICEVOX voice, with standard intonation.
+
+### Beginner and dialect adapters together (2026-12-10)
+
+By default a style replaces the level adapter (ADR 013). `CONVERSATION_BLEND_ADAPTERS=true` keeps both
+on; it is set for the demo as a feature to show, not because it measured better. Running both at full strength, at beginner level, on 20
+prompts with three replies each:
+
+| | Kansai alone | Kansai + beginner | Tsugaru alone | Tsugaru + beginner |
+|---|---|---|---|---|
+| Sentences with a dialect form | 57% | 63% | 70% | 75% |
+| Characters per sentence | 16.5 | 16.2 | 13.9 | 14.0 |
+| Kanji words outside the beginner list, per reply | 0.67 | 0.42 | 0.57 | 0.40 |
+
+The dialect survives, but the gain in simplicity is within chance (95% intervals for the last row:
+-0.52 to +0.02 and -0.37 to +0.03), and sentences are no shorter. The blended Kansai replies also
+read odder (「のんびりしてはりますわ」 about oneself). Half strengths weakened Kansai (47-52%).
+A beginner dialect adapter would need simple dialect examples to train on.
+
+### Scene narration (2026-12-10, ADR 014, FR-019)
+
+See the ADR for the design and what was tried.
+
+### Reply-analysis prompt 5: unpunctuated speech (2026-12-10)
+
+**Why.** The speech model usually writes no 。 or 、, so two spoken sentences arrive as one line, and
+the analysis reported them as run-on sentences under grammar. Prompt 4 excused punctuation only
+under naturalness.
+
+**Change** (`reply-analysis-prompt-5`): a rule before the categories says to split the transcript into
+sentences and judge each one; a missing break is never an issue. Three examples were added. The
+transcript itself is not changed. `large-v3-turbo` was considered instead: on 14 real recordings it
+added more punctuation, but not reliably, and it dropped fillers and a repeated word.
+
+**Measured** on llama-server, one run each. The two new draft sets (`analysis_cases_speech`, used for
+tuning, and `analysis_cases_speech_holdout`) hold unpunctuated replies, written by an AI assistant
+and **not native-reviewed**. Prompt 4 → 5:
+
+| Set | Correct replies flagged | Errors found |
+| --- | --- | --- |
+| Speech (tuning) | 11 → 2 of 14 | 8 → 9 of 10 |
+| Speech holdout | 8 → 2 of 10 | 7 → 7 of 8 |
+| Original 66 | 1 → 1 | 21 → 22 of 25 |
+| dev2 | 1 → 1 of 37 | 14 → 13 of 16 |
+| Holdout | 3 → 2 of 37 | 15 → 14 of 16 |
+
+On ordinary replies one error fewer was found over the three sets (49 against 50 of 57), which is
+within the variation between runs.
+
+### Beginner adapter served by llama-server (2026-12-10, ADR 013)
+
+Beginner sessions in standard Japanese are answered with the `level-beginner-v3` adapter; every
+other request uses the plain model. `make llama-server` starts the server, and
+`app/providers/chat_client.py` states every adapter's strength on every request. No migration and no
+API change; a reply's `model_id` names its adapter. Checks and numbers are in the ADR. Not yet done:
+a spoken session in the browser.
+
 ### Replies no longer wait behind analysis (2026-12-10)
 
 **Why.** One local model serves every role, and the server answers one request at a time. A turn's
