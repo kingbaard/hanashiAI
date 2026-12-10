@@ -329,6 +329,67 @@ Its thinking-off explanations were mostly correct on reading (two of about 25 pa
 qwen3.5's. Thinking-on qwen3.5 also truncated a conversation summary by spending its 6000-token
 budget on reasoning.
 
+### Replies no longer wait behind analysis (2026-12-10)
+
+**Why.** One local model serves every role, and the server answers one request at a time. A turn's
+reply and its analysis are queued together, so the analysis usually reached the model first and the
+reply waited for it. This broke the rule that replies never wait for analysis (FR-113).
+
+**Change** (`app/jobs/hold.py`, `queue.py`, `runner.py`; no migration). While a turn is being
+transcribed or answered, analysis, title, summary and objectives jobs on the conversation model's
+server are not started, and a running one is stopped and redone later without using an attempt.
+After being due for `WORKER_REPLY_HOLD_SECONDS` (30; 0 = off) a job stops giving way. Roles on
+another server are unaffected. Scene-manager updates do not give way: the next reply needs them.
+
+**Measured** through the real API and worker on Ollama, Gemma 4 12B, RTX 5070 Ti; 10 typed turns
+per row, one run each, fake TTS, first turn excluded from reply times. The gap runs from the end of
+one reply job to the next message. Times are medians, off → on.
+
+| Gap before the next message | Message to first sentence written | Feedback ready |
+| --- | --- | --- |
+| Until feedback is done | 3.4 → 0.6 s | 2.9 → 4.9 s |
+| 6 s | 3.8 → 0.7 s | 3.2 → 5.0 s |
+| 4.5 s | 3.5 → 0.7 s | 2.9 → 14.3 s |
+| 3 s | 4.1 → 0.7 s | 3.5 → 24.4 s |
+| 0.5 s (stress) | 4.5 → 0.9 s | 7.9 → 24.4 s |
+
+**Known limits.** Feedback comes later, and much later when turns follow each other within about
+5 s, because stopped analyses start over. A job past the 30 s limit can still delay a reply. Not
+measured: a spoken session in the browser, or restaurant sessions, where a scene update can still
+be running when the next reply starts.
+
+### Reply-analysis prompt 4: fewer false flags (2026-12-10)
+
+**Why.** On 37 new correct sentences, prompt 3 flagged 8. Nearly all were naturalness suggestions
+whose own explanation said the original was fine (お水、もらえますか → いただけますか, 兄は → 私の兄は).
+
+**Change** (`reply-analysis-prompt-4`): report a naturalness item only if a native speaker would not
+say the sentence as it is; never for a fuller or more polite version, punctuation or kanji/kana;
+the scenario does not decide tense or facts; an English word in Latin letters is a correction; nine
+short examples, none of them an evaluation case.
+
+**Conditions.** Gemma 4 12B Q4_K_M, thinking off, temperature 0, real JMdict. Three draft sets in
+`backend/evals/`, written by the developer and an AI assistant, **not native-reviewed**:
+`analysis_cases` (66), `analysis_cases_dev2` (53) and `analysis_cases_holdout` (53). Prompts were
+tuned on the first two. The choice between two candidates was fixed by a rule on those before the
+holdout was run. Do not tune on the holdout; it has now been read once.
+
+| | Ollama (used by the app): prompt 3 → 4 | llama-server: prompt 3 → 4 |
+| --- | --- | --- |
+| Holdout: correct sentences flagged (of 37) | 5 → **2** | 5 → **3** |
+| Holdout: planted errors found (of 16) | 14 → 14 | 16 → 15 |
+| Tuning set: correct sentences flagged (of 37) | 8 → 1 | 7 → 1 |
+| Tuning set: planted errors found (of 16) | 13 (1 case failed) → 16 | 13 → 15 |
+| Original 66: cases flagged | 4–5 → 1 | 2 → 1 |
+| Original 66: planted errors found (of 25) | 23 → 23 | 22 → 22 |
+
+Reports: `.data/evals/analysis-20261210T*`. Median time per reply on Ollama fell from 1.9 s to 1.3 s.
+
+**Still wrong:** 注文いいですか and ドタキャン flagged (the second is debatable); the particle error in
+電気が消してください missed while the polite request was "corrected"; 寒いやった in a Kansai sentence
+missed. An analysis LoRA adapter was considered and not pursued: the remaining errors are few and
+varied. These are development signals, not the NFR-08 precision figure, which still needs native review.
+
 ## Follow-on milestones (P1/P2, not MVP blockers)
 
 - **P1-A:** feedback disputes, independent recheck and dispute audit trail (FR-036/038, FR-091).

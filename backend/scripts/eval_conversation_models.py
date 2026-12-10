@@ -42,6 +42,7 @@ import statistics
 import sys
 import time
 import unicodedata
+import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -51,6 +52,7 @@ import httpx
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from app.domain.personas import persona_for
 from app.prompts.conversation import PROMPT_VERSION
 from app.providers.errors import ProviderError
 from app.providers.openai_compatible import OpenAICompatibleConversationModel
@@ -79,6 +81,8 @@ def _ctx(
                 ConversationTurn(speaker=h[0], text=h[1], interrupted=len(h) > 2 and bool(h[2]))
                 for h in history
             ],
+            # As in production (ADR 012): a persona seeded per case.
+            "persona": persona_for(scenario, uuid.uuid5(uuid.NAMESPACE_URL, f"hanashi-eval/{learner}")),
         }
     )
 

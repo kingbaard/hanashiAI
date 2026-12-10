@@ -7,6 +7,7 @@ learner text passed as data), parsing, the single repair attempt and error typin
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -215,6 +216,27 @@ async def test_http_errors_are_typed(response: httpx.Response, code: ProviderErr
 def test_prompt_asks_for_japanese_explanations_when_preferred() -> None:
     system = prompt.build_messages(CTX.model_copy(update={"explanation_language": "ja"}))[0]["content"]
     assert "briefly in Japanese" in system
+
+
+def test_prompt_guards_against_false_flags() -> None:
+    """Prompt 4: no item when the learner's wording is already normal speech."""
+    system = " ".join(prompt.build_messages(CTX)[0]["content"].split())
+    assert "would a native speaker in this scene really say the learner's sentence as it is?" in system
+    assert "speech transcript" in system  # punctuation and kanji/kana are never issues
+    assert "does not decide what the learner may talk about" in system
+    assert 'kind "code_switch"' in system
+    assert "{language}" not in system
+
+
+def test_prompt_examples_are_not_evaluation_cases() -> None:
+    """An example copied into the prompt would make the evaluation measure memory."""
+    evals = Path(prompt.__file__).resolve().parents[2] / "evals"
+    files = sorted(evals.glob("analysis_cases*.json"))
+    assert files
+    for file in files:
+        for case in json.loads(file.read_text(encoding="utf-8"))["cases"]:
+            if len(case["text"]) > 8:
+                assert case["text"] not in prompt.SYSTEM, f"{file.name}: {case['id']}"
 
 
 def test_analysis_provider_is_configured_independently(tmp_path: Any) -> None:

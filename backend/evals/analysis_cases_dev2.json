@@ -1,0 +1,622 @@
+{
+ "_comment": "Analysis eval, dev2 split (9 Dec 2026). Written by an AI assistant, NOT native-reviewed. Prompt tuning allowed.",
+ "review_status": "draft",
+ "cases": [
+  {
+   "id": "ok-00",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "昨日は友達と新宿でラーメンを食べました。",
+   "no_flag": [
+    "昨日は友達と新宿でラーメンを食べました。"
+   ]
+  },
+  {
+   "id": "ok-02",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "日本語を勉強して二年になります。",
+   "no_flag": [
+    "日本語を勉強して二年になります。"
+   ]
+  },
+  {
+   "id": "ok-04",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "雨が降っていたので、家で映画を見ました。",
+   "no_flag": [
+    "雨が降っていたので、家で映画を見ました。"
+   ]
+  },
+  {
+   "id": "ok-06",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "週末はたいてい公園を散歩します。",
+   "no_flag": [
+    "週末はたいてい公園を散歩します。"
+   ]
+  },
+  {
+   "id": "ok-08",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "兄は銀行で働いています。",
+   "no_flag": [
+    "兄は銀行で働いています。"
+   ]
+  },
+  {
+   "id": "ok-10",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "新聞の漢字はまだ難しいです。",
+   "no_flag": [
+    "新聞の漢字はまだ難しいです。"
+   ]
+  },
+  {
+   "id": "ok-12",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "子供のころ、よく川で泳ぎました。",
+   "no_flag": [
+    "子供のころ、よく川で泳ぎました。"
+   ]
+  },
+  {
+   "id": "ok-14",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "すみません、もう一度言ってください。",
+   "no_flag": [
+    "すみません、もう一度言ってください。"
+   ]
+  },
+  {
+   "id": "ok-16",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "電車が遅れて、授業に間に合いませんでした。",
+   "no_flag": [
+    "電車が遅れて、授業に間に合いませんでした。"
+   ]
+  },
+  {
+   "id": "ok-18",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "肉より魚のほうが好きです。",
+   "no_flag": [
+    "肉より魚のほうが好きです。"
+   ]
+  },
+  {
+   "id": "ok-20",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "今、ダイエットをしています。",
+   "no_flag": [
+    "今、ダイエットをしています。"
+   ]
+  },
+  {
+   "id": "ok-22",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "アルバイトを始めました。",
+   "no_flag": [
+    "アルバイトを始めました。"
+   ]
+  },
+  {
+   "id": "ok-24",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "このシャツはサイズが合いません。",
+   "no_flag": [
+    "このシャツはサイズが合いません。"
+   ]
+  },
+  {
+   "id": "ok-26",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "リモコンが見つかりません。",
+   "no_flag": [
+    "リモコンが見つかりません。"
+   ]
+  },
+  {
+   "id": "ok-28",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "ベビーカーを押している人がいました。",
+   "no_flag": [
+    "ベビーカーを押している人がいました。"
+   ]
+  },
+  {
+   "id": "ok-30",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "エアコンをつけてもいいですか。",
+   "no_flag": [
+    "エアコンをつけてもいいですか。"
+   ]
+  },
+  {
+   "id": "ok-32",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "コーヒー飲む？",
+   "no_flag": [
+    "コーヒー飲む？"
+   ]
+  },
+  {
+   "id": "ok-34",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "それ、どこで買ったの？",
+   "no_flag": [
+    "それ、どこで買ったの？"
+   ]
+  },
+  {
+   "id": "ok-36",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "明日ひま？",
+   "no_flag": [
+    "明日ひま？"
+   ]
+  },
+  {
+   "id": "ok-38",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "お腹すいたー。",
+   "no_flag": [
+    "お腹すいたー。"
+   ]
+  },
+  {
+   "id": "ok-40",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "へえ、知らなかった。",
+   "no_flag": [
+    "へえ、知らなかった。"
+   ]
+  },
+  {
+   "id": "ok-42",
+   "scenario": "restaurant",
+   "register": "polite",
+   "text": "カレーライスを一つお願いします。",
+   "no_flag": [
+    "カレーライスを一つお願いします。"
+   ]
+  },
+  {
+   "id": "ok-44",
+   "scenario": "restaurant",
+   "register": "polite",
+   "text": "お水、もらえますか。",
+   "no_flag": [
+    "お水、もらえますか。"
+   ]
+  },
+  {
+   "id": "ok-46",
+   "scenario": "restaurant",
+   "register": "polite",
+   "text": "おすすめは何ですか。",
+   "no_flag": [
+    "おすすめは何ですか。"
+   ]
+  },
+  {
+   "id": "ok-48",
+   "scenario": "restaurant",
+   "register": "polite",
+   "text": "アレルギーがあるので、卵は入れないでください。",
+   "no_flag": [
+    "アレルギーがあるので、卵は入れないでください。"
+   ]
+  },
+  {
+   "id": "ok-50",
+   "scenario": "restaurant",
+   "register": "polite",
+   "text": "熱いお茶をください。",
+   "no_flag": [
+    "熱いお茶をください。"
+   ]
+  },
+  {
+   "id": "ok-52",
+   "scenario": "travel",
+   "register": "polite",
+   "text": "京都駅まで一枚お願いします。",
+   "no_flag": [
+    "京都駅まで一枚お願いします。"
+   ]
+  },
+  {
+   "id": "ok-54",
+   "scenario": "travel",
+   "register": "polite",
+   "text": "すみません、トイレはどこですか。",
+   "no_flag": [
+    "すみません、トイレはどこですか。"
+   ]
+  },
+  {
+   "id": "ok-56",
+   "scenario": "travel",
+   "register": "polite",
+   "text": "三泊する予定です。",
+   "no_flag": [
+    "三泊する予定です。"
+   ]
+  },
+  {
+   "id": "ok-58",
+   "scenario": "travel",
+   "register": "polite",
+   "text": "このバスは空港まで行きますか。",
+   "no_flag": [
+    "このバスは空港まで行きますか。"
+   ]
+  },
+  {
+   "id": "ok-60",
+   "scenario": "work_school",
+   "register": "polite",
+   "text": "会議は三時からです。",
+   "no_flag": [
+    "会議は三時からです。"
+   ]
+  },
+  {
+   "id": "ok-62",
+   "scenario": "work_school",
+   "register": "polite",
+   "text": "今週中に終わらせます。",
+   "no_flag": [
+    "今週中に終わらせます。"
+   ]
+  },
+  {
+   "id": "ok-64",
+   "scenario": "work_school",
+   "register": "polite",
+   "text": "この件について、後で相談してもいいですか。",
+   "no_flag": [
+    "この件について、後で相談してもいいですか。"
+   ]
+  },
+  {
+   "id": "ok-66",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "特に何もしませんでした。",
+   "no_flag": [
+    "特に何もしませんでした。"
+   ],
+   "before": [
+    {
+     "speaker": "assistant",
+     "text": "週末は何をしましたか？"
+    }
+   ]
+  },
+  {
+   "id": "ok-68",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "インドネシアです。",
+   "no_flag": [
+    "インドネシアです。"
+   ],
+   "before": [
+    {
+     "speaker": "assistant",
+     "text": "どちらから来ましたか？"
+    }
+   ]
+  },
+  {
+   "id": "ok-70",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "まだ学生です。",
+   "no_flag": [
+    "まだ学生です。"
+   ],
+   "before": [
+    {
+     "speaker": "assistant",
+     "text": "お仕事は何ですか？"
+    }
+   ]
+  },
+  {
+   "id": "ok-72",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "全部好きです！",
+   "no_flag": [
+    "全部好きです！"
+   ],
+   "before": [
+    {
+     "speaker": "assistant",
+     "text": "日本の食べ物で何が好きですか？"
+    }
+   ]
+  },
+  {
+   "id": "err-00",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "私は毎日学校を行きます。",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "学校を",
+     "suggestions": [
+      "学校に",
+      "学校へ"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-02",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "バスを乗って、来ました。",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "バスを",
+     "suggestions": [
+      "バスに"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-04",
+   "scenario": "restaurant",
+   "register": "polite",
+   "text": "この料理は美味しいじゃないです。",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "美味しいじゃない",
+     "suggestions": [
+      "美味しくない"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-06",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "友達が私にプレゼントをあげました。",
+   "must_find": [
+    {
+     "category": [
+      "grammar",
+      "naturalness"
+     ],
+     "quote": "あげました",
+     "suggestions": [
+      "くれました"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-08",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "お金がないから、旅行を行けません。",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "旅行を",
+     "suggestions": [
+      "旅行に",
+      "旅行へ"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-10",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "すみません、紙を三本ください。",
+   "must_find": [
+    {
+     "category": [
+      "grammar",
+      "naturalness"
+     ],
+     "quote": "三本",
+     "suggestions": [
+      "三枚"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-12",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "公園に子供がたくさんあります。",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "あります",
+     "suggestions": [
+      "います"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-14",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "雨が降るたら、行きません。",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "降るたら",
+     "suggestions": [
+      "降ったら"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-16",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "昨日、公園に行きます。",
+   "must_find": [
+    {
+     "category": [
+      "grammar",
+      "naturalness"
+     ],
+     "quote": "行きます",
+     "suggestions": [
+      "行きました"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-18",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "高いの本を買いました。",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "高いの",
+     "suggestions": [
+      "高い本"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-20",
+   "scenario": "travel",
+   "register": "polite",
+   "text": "日本に行った前に、勉強しました。",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "行った前",
+     "suggestions": [
+      "行く前"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-22",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "コーヒーを飲みたくないでした。",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "飲みたくないでした",
+     "suggestions": [
+      "飲みたくなかった"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-24",
+   "scenario": "travel",
+   "register": "polite",
+   "text": "ここで写真を撮るてもいいですか。",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "撮るて",
+     "suggestions": [
+      "撮って"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-26",
+   "scenario": "restaurant",
+   "register": "polite",
+   "text": "おい、水。",
+   "must_find": [
+    {
+     "category": [
+      "register",
+      "naturalness"
+     ],
+     "quote": "水",
+     "suggestions": [
+      "お水",
+      "ください"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-28",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "昨日partyがありました。",
+   "must_find": [
+    {
+     "category": "loanword_usage",
+     "quote": "party",
+     "suggestions": [
+      "パーティー"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-30",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "天気がいいですね。",
+   "must_find": [
+    {
+     "category": "responsiveness",
+     "quote": "天気がいいですね。",
+     "suggestions": []
+    }
+   ],
+   "before": [
+    {
+     "speaker": "assistant",
+     "text": "お名前は何ですか？"
+    }
+   ]
+  }
+ ]
+}

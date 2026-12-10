@@ -1,0 +1,616 @@
+{
+ "_comment": "Analysis eval, holdout split (9 Dec 2026). Written by an AI assistant, NOT native-reviewed. Only for final comparisons: do not tune prompts on it.",
+ "review_status": "draft",
+ "cases": [
+  {
+   "id": "ok-01",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "最近、仕事が忙しくて、あまり寝ていません。",
+   "no_flag": [
+    "最近、仕事が忙しくて、あまり寝ていません。"
+   ]
+  },
+  {
+   "id": "ok-03",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "母は料理が上手です。",
+   "no_flag": [
+    "母は料理が上手です。"
+   ]
+  },
+  {
+   "id": "ok-05",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "猫を一匹飼っています。",
+   "no_flag": [
+    "猫を一匹飼っています。"
+   ]
+  },
+  {
+   "id": "ok-07",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "来月、京都に行くつもりです。",
+   "no_flag": [
+    "来月、京都に行くつもりです。"
+   ]
+  },
+  {
+   "id": "ok-09",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "日本の夏は暑いですね。",
+   "no_flag": [
+    "日本の夏は暑いですね。"
+   ]
+  },
+  {
+   "id": "ok-11",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "この本はもう読みました。",
+   "no_flag": [
+    "この本はもう読みました。"
+   ]
+  },
+  {
+   "id": "ok-13",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "駅の近くにアパートを借りています。",
+   "no_flag": [
+    "駅の近くにアパートを借りています。"
+   ]
+  },
+  {
+   "id": "ok-15",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "ピアノを習いたいと思っています。",
+   "no_flag": [
+    "ピアノを習いたいと思っています。"
+   ]
+  },
+  {
+   "id": "ok-17",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "先週から風邪をひいています。",
+   "no_flag": [
+    "先週から風邪をひいています。"
+   ]
+  },
+  {
+   "id": "ok-19",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "音楽を聞きながら勉強します。",
+   "no_flag": [
+    "音楽を聞きながら勉強します。"
+   ]
+  },
+  {
+   "id": "ok-21",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "スマホをなくしました。",
+   "no_flag": [
+    "スマホをなくしました。"
+   ]
+  },
+  {
+   "id": "ok-23",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "昨日はカラオケに行きました。",
+   "no_flag": [
+    "昨日はカラオケに行きました。"
+   ]
+  },
+  {
+   "id": "ok-25",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "スーパーで野菜を買いました。",
+   "no_flag": [
+    "スーパーで野菜を買いました。"
+   ]
+  },
+  {
+   "id": "ok-27",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "友達にドタキャンされました。",
+   "no_flag": [
+    "友達にドタキャンされました。"
+   ]
+  },
+  {
+   "id": "ok-29",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "電子レンジで温めました。",
+   "no_flag": [
+    "電子レンジで温めました。"
+   ]
+  },
+  {
+   "id": "ok-31",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "昨日、めっちゃ寝ちゃった。",
+   "no_flag": [
+    "昨日、めっちゃ寝ちゃった。"
+   ]
+  },
+  {
+   "id": "ok-33",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "ごめん、今日は行けない。",
+   "no_flag": [
+    "ごめん、今日は行けない。"
+   ]
+  },
+  {
+   "id": "ok-35",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "うん、楽しかったよ。",
+   "no_flag": [
+    "うん、楽しかったよ。"
+   ]
+  },
+  {
+   "id": "ok-37",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "まあ、そんな感じかな。",
+   "no_flag": [
+    "まあ、そんな感じかな。"
+   ]
+  },
+  {
+   "id": "ok-39",
+   "scenario": "free_conversation",
+   "register": "casual",
+   "text": "あの映画、まだ見てないんだよね。",
+   "no_flag": [
+    "あの映画、まだ見てないんだよね。"
+   ]
+  },
+  {
+   "id": "ok-41",
+   "scenario": "restaurant",
+   "register": "polite",
+   "text": "すみません、注文いいですか。",
+   "no_flag": [
+    "すみません、注文いいですか。"
+   ]
+  },
+  {
+   "id": "ok-43",
+   "scenario": "restaurant",
+   "register": "polite",
+   "text": "これは何の肉ですか。",
+   "no_flag": [
+    "これは何の肉ですか。"
+   ]
+  },
+  {
+   "id": "ok-45",
+   "scenario": "restaurant",
+   "register": "polite",
+   "text": "二人です。",
+   "no_flag": [
+    "二人です。"
+   ]
+  },
+  {
+   "id": "ok-47",
+   "scenario": "restaurant",
+   "register": "polite",
+   "text": "お会計お願いします。",
+   "no_flag": [
+    "お会計お願いします。"
+   ]
+  },
+  {
+   "id": "ok-49",
+   "scenario": "restaurant",
+   "register": "polite",
+   "text": "持ち帰りでお願いします。",
+   "no_flag": [
+    "持ち帰りでお願いします。"
+   ]
+  },
+  {
+   "id": "ok-51",
+   "scenario": "travel",
+   "register": "polite",
+   "text": "ここから歩いて何分ですか。",
+   "no_flag": [
+    "ここから歩いて何分ですか。"
+   ]
+  },
+  {
+   "id": "ok-53",
+   "scenario": "travel",
+   "register": "polite",
+   "text": "昨日、大阪から新幹線で来ました。",
+   "no_flag": [
+    "昨日、大阪から新幹線で来ました。"
+   ]
+  },
+  {
+   "id": "ok-55",
+   "scenario": "travel",
+   "register": "polite",
+   "text": "写真を撮ってもらえませんか。",
+   "no_flag": [
+    "写真を撮ってもらえませんか。"
+   ]
+  },
+  {
+   "id": "ok-57",
+   "scenario": "travel",
+   "register": "polite",
+   "text": "次の駅で降ります。",
+   "no_flag": [
+    "次の駅で降ります。"
+   ]
+  },
+  {
+   "id": "ok-59",
+   "scenario": "work_school",
+   "register": "polite",
+   "text": "資料は昨日送りました。",
+   "no_flag": [
+    "資料は昨日送りました。"
+   ]
+  },
+  {
+   "id": "ok-61",
+   "scenario": "work_school",
+   "register": "polite",
+   "text": "すみません、少し遅れます。",
+   "no_flag": [
+    "すみません、少し遅れます。"
+   ]
+  },
+  {
+   "id": "ok-63",
+   "scenario": "work_school",
+   "register": "polite",
+   "text": "明日は休みをいただきます。",
+   "no_flag": [
+    "明日は休みをいただきます。"
+   ]
+  },
+  {
+   "id": "ok-65",
+   "scenario": "work_school",
+   "register": "polite",
+   "text": "メールでスケジュールを送ってください。",
+   "no_flag": [
+    "メールでスケジュールを送ってください。"
+   ]
+  },
+  {
+   "id": "ok-67",
+   "scenario": "restaurant",
+   "register": "polite",
+   "text": "いえ、結構です。",
+   "no_flag": [
+    "いえ、結構です。"
+   ],
+   "before": [
+    {
+     "speaker": "assistant",
+     "text": "お飲み物はいかがですか？"
+    }
+   ]
+  },
+  {
+   "id": "ok-69",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "そうですね。",
+   "no_flag": [
+    "そうですね。"
+   ],
+   "before": [
+    {
+     "speaker": "assistant",
+     "text": "今日は暑いですね。"
+    }
+   ]
+  },
+  {
+   "id": "ok-71",
+   "scenario": "restaurant",
+   "register": "polite",
+   "text": "もう少し待ってもらえますか。",
+   "no_flag": [
+    "もう少し待ってもらえますか。"
+   ],
+   "before": [
+    {
+     "speaker": "assistant",
+     "text": "ご注文はお決まりですか？"
+    }
+   ]
+  },
+  {
+   "id": "ok-73",
+   "scenario": "work_school",
+   "register": "polite",
+   "text": "すみません、明日はちょっと…。",
+   "no_flag": [
+    "すみません、明日はちょっと…。"
+   ],
+   "before": [
+    {
+     "speaker": "assistant",
+     "text": "明日の会議、出られますか？"
+    }
+   ]
+  },
+  {
+   "id": "err-01",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "昨日、友達が会いました。",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "友達が",
+     "suggestions": [
+      "友達に",
+      "友達と"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-03",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "日本語が話すことができます。",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "日本語が",
+     "suggestions": [
+      "日本語を"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-05",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "昨日は暇かったです。",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "暇かった",
+     "suggestions": [
+      "暇でした"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-07",
+   "scenario": "work_school",
+   "register": "polite",
+   "text": "明日は早く起きるなければなりません。",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "起きるなければ",
+     "suggestions": [
+      "起きなければ"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-09",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "この部屋は広いと明るいです。",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "広いと",
+     "suggestions": [
+      "広くて"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-11",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "私の部屋に大きいベッドがいます。",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "います",
+     "suggestions": [
+      "あります"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-13",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "すみません、電気が消してください。",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "電気が",
+     "suggestions": [
+      "電気を"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-15",
+   "scenario": "travel",
+   "register": "polite",
+   "text": "来週、日本に行きました。",
+   "must_find": [
+    {
+     "category": [
+      "grammar",
+      "naturalness"
+     ],
+     "quote": "行きました",
+     "suggestions": [
+      "行きます"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-17",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "彼女は歌うのことが好きです。",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "歌うのこと",
+     "suggestions": [
+      "歌うこと",
+      "歌うの"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-19",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "公園できれい花を見ました。",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "きれい",
+     "suggestions": [
+      "きれいな"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-21",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "友達とテニスをするが好きです。",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "するが",
+     "suggestions": [
+      "するのが"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-23",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "私は医者がなりたいです。",
+   "must_find": [
+    {
+     "category": "grammar",
+     "quote": "医者が",
+     "suggestions": [
+      "医者に"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-25",
+   "scenario": "work_school",
+   "register": "formal",
+   "text": "社長、資料できたよ。",
+   "must_find": [
+    {
+     "category": "register",
+     "quote": "できたよ",
+     "suggestions": [
+      "できました"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-27",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "明日はbusyです。",
+   "must_find": [
+    {
+     "category": "loanword_usage",
+     "quote": "busy",
+     "suggestions": [
+      "忙しい"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-29",
+   "scenario": "free_conversation",
+   "register": "polite",
+   "text": "兄はスマートだから、テストはいつも百点です。",
+   "must_find": [
+    {
+     "category": [
+      "loanword_usage",
+      "naturalness"
+     ],
+     "quote": "スマート",
+     "suggestions": [
+      "頭がいい",
+      "賢い"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "err-31",
+   "scenario": "restaurant",
+   "register": "polite",
+   "text": "このラーメン、美味しかったです。",
+   "must_find": [
+    {
+     "category": "responsiveness",
+     "quote": "このラーメン、美味しかったです。",
+     "suggestions": []
+    }
+   ],
+   "before": [
+    {
+     "speaker": "assistant",
+     "text": "お会計はご一緒ですか、別々ですか？"
+    }
+   ]
+  }
+ ]
+}

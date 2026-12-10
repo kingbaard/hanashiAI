@@ -1,7 +1,8 @@
 """Background worker entrypoint: ``python -m app.worker``.
 
 Runs separate worker loops for the ``voice`` lane (conversation replies) and the
-``analysis`` lane, each with its own concurrency, so slow analysis cannot delay replies.
+``analysis`` lane, each with its own concurrency, so slow analysis cannot delay replies. When
+both lanes use the same model server, analysis also gives way to replies (``app.jobs.hold``).
 A heartbeat task writes a file for the container health check while the DB is reachable.
 
 ``python -m app.worker --check-heartbeat`` exits 0 only if the heartbeat is fresh.

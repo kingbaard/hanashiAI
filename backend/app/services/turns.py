@@ -769,6 +769,7 @@ async def build_context(
     if revision is None:
         raise NotFound("learner turn has no transcript")
     confirmed = is_confirmed(revision)
+    from app.domain.personas import persona_for
     from app.services.scenes import latest_state
 
     return ConversationContext(
@@ -780,4 +781,5 @@ async def build_context(
         learner_text_source="confirmed" if confirmed else "asr",
         speaking_style=session.speaking_style,
         scene=await latest_state(db, session.id),
+        persona=persona_for(session.scenario, session.id),
     )

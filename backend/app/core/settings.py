@@ -143,6 +143,10 @@ class Settings(BaseSettings):
     worker_analysis_concurrency: int = Field(default=1, ge=1, le=32)
     # Scene manager jobs (ADR 009): their own lane, so they never wait behind analysis.
     worker_scene_concurrency: int = Field(default=1, ge=1, le=8)
+    # Background model jobs on the conversation model's server (analysis, titles, summaries,
+    # objectives) give way while a reply is being prepared: they do not start, and a running one
+    # is stopped and redone. After being due this long a job stops giving way. 0 = off.
+    worker_reply_hold_seconds: float = Field(default=30.0, ge=0, le=120)
     job_lease_seconds: int = Field(default=120, ge=5)
     job_max_attempts: int = Field(default=3, ge=1, le=10)
     job_retry_base_seconds: float = Field(default=2.0, gt=0)

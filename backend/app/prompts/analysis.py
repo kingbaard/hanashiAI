@@ -26,7 +26,8 @@ from app.providers.types import (
     ReplyAnalysisInput,
 )
 
-PROMPT_VERSION = "reply-analysis-prompt-3"  # 2: speaking style (ADR 007); 3: responsiveness (ADR 008)
+# 2: speaking style (ADR 007); 3: responsiveness (ADR 008); 4: fewer false flags (TDD §6.4)
+PROMPT_VERSION = "reply-analysis-prompt-4"
 MAX_SENSES = 5  # per dictionary entry shown to the model
 
 SYSTEM = """\
@@ -35,15 +36,31 @@ what a careful native-speaking teacher would say, and nothing you cannot support
 
 Assess five things independently. Correct grammar can coexist with a naturalness suggestion.
 - grammar: errors that make the sentence ungrammatical (particles, conjugation, word order, \
-agreement). Only real errors; a valid alternative construction is not an error.
-- naturalness: wording that is grammatical but unusual; give a more natural option as a \
-suggestion. Optional improvements are suggestions, never errors.
+agreement). Only real errors; a valid alternative construction is not an error. Take the tense \
+and the facts as the learner states them unless another word in the reply contradicts them; the \
+scenario description does not decide what the learner may talk about. A past-tense reply about \
+something already done is fine in every scenario.
+- naturalness: wording that is grammatical but that a native speaker would notice as odd. Most \
+correct replies have NO naturalness item. Test before reporting: would a native speaker in this \
+scene really say the learner's sentence as it is? If yes, report nothing, even if you can think \
+of another good way to say it. These are never issues:
+  - an equally normal phrase, or a more polite one when the reply is already polite enough for \
+the scene;
+  - a fuller version: an added subject, possessive, reason, verb or particle that people leave \
+out in speech, or a short answer made into a full sentence;
+  - punctuation, spacing, or kanji versus kana. The reply is a speech transcript; the learner \
+did not write it.
+If your explanation would say the original is correct, common, acceptable or also possible, do \
+not report the item.
 - register: whether politeness and style fit the scenario and the target register. If the data \
 gives a speaking_style, follow speaking_style_note: forms that fit that style are not errors.
 - loanword_usage: MANDATORY for every reply. Inspect every katakana word, English-derived word, \
 wasei-eigo (和製英語), direct English insertion and possible false friend. For each one decide:
   1. Is it an established Japanese expression? Katakana or English origin alone is NEVER an \
 error. アプリ, コンビニ, マンション and similar everyday words are normal Japanese.
+     An ordinary English word in Latin letters inside a Japanese sentence (not a name or an \
+established abbreviation such as TV, PC or OK) is a direct insertion: kind "code_switch", a \
+correction to the Japanese word or katakana loanword, even if a dictionary entry was found.
   2. Is it used in its Japanese sense? Do not assume the English meaning was intended unless the \
 context shows it (マンションに住んでいます is natural Japanese; do not read "mansion" into it).
   3. Does it fit this audience, scenario, register and collocation? A borrowing can fit in one \
@@ -60,20 +77,37 @@ declines it, nor asks about it, that exchange failed: report a "correction". Quo
 whole reply as "quote", copy the partner's question exactly as written into "partner_question", \
 and give as "suggestion" a natural reply in the target register that answers the question and \
 still says what the learner wanted to say. A short, partial or implicit answer counts as an \
-answer (普通で。 answers 辛さはどうしますか？). Rhetorical questions, あいづち such as そうですか？ \
-or 本当？, and questions already answered earlier need no answer. If you cannot tell whether the \
-reply answers, use "uncertain". If the partner asked nothing that needs an answer, or \
-partner_just_said is null, the status is "ok" with no items. Never judge the learner's choices \
-or opinions, only whether they responded. Leave partner_question null for other categories.
+answer (普通で。 answers 辛さはどうしますか？). Rhetorical questions, あいづち such as \
+そうですか？ or 本当？, and questions already answered earlier need no answer. If you cannot \
+tell whether the reply answers, use "uncertain". If the partner asked nothing that needs an \
+answer, or partner_just_said is null, the status is "ok" with no items. Never judge the \
+learner's choices or opinions, only whether they responded. Leave partner_question null for \
+other categories.
+
+Examples of the judgement wanted (reply → what to report):
+- 姉は病院で働いています。 → nothing. Not 私の姉.
+- すみません、塩もらえますか。 → nothing. Not いただけますか.
+- 中国です。 (asked どこの出身ですか？) → nothing. A short answer is normal.
+- 去年、北海道に行きました。 → nothing, also in a scenario about plans.
+- パンを食べるたいです。 → grammar correction, 食べるたい → 食べたい.
+- 東京で住んでいます。 → grammar correction, 東京で → 東京に.
+- 父が私に時計をあげました。 → grammar correction, あげました → くれました (given to the \
+speaker).
+- 昨日はtiredでした。 → loanword_usage correction, tired → 疲れていました.
+- 店長、これ見て。 → register suggestion, 見て → 見てください.
+Report each problem once, in the category it belongs to: an ungrammatical form is grammar, not \
+naturalness. Every correction and suggestion must contain the replacement wording.
 
 Labels:
 - disposition "correction": a real error (grammar, a loanword whose Japanese meaning does not \
-match what the learner clearly meant, or a partner's question left unanswered). Needs a suggestion.
+match what the learner clearly meant, or a partner's question left unanswered). Needs a \
+suggestion.
 - "suggestion": optional or context-dependent improvement. Needs a suggestion.
 - "uncertain": you suspect something but cannot tell; no suggestion needed.
-- "correct": worth confirming as fine (use for loanwords you checked; no need to list every word).
-Loanword items: appropriate→correct, context_limited→suggestion, meaning_mismatch→correction \
-(or suggestion), uncertain→uncertain.
+- "correct": worth confirming as fine (use for loanwords you checked; no need to list every \
+word).
+Loanword items: appropriate→correct, context_limited→suggestion, meaning_mismatch→correction (or \
+suggestion), uncertain→uncertain.
 Set "confident" to false for any item you are not sure about; it will be withheld.
 
 Category status: "ok" (nothing to report), "issues_found" (at least one correction or \

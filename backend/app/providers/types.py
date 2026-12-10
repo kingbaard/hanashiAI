@@ -12,6 +12,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.domain.objectives import Objective
+from app.domain.personas import Persona
 from app.domain.scenes import RestaurantScene, SceneState, ToolCall
 
 
@@ -77,6 +78,8 @@ class ConversationContext(_Frozen):
     speaking_style: str = "standard"
     # The scene as last recorded by the scene manager (ADR 009); None without one.
     scene: SceneState | None = None
+    # Who the partner is (ADR 012); None gives the generic role only.
+    persona: Persona | None = None
 
 
 class ConversationReply(_Frozen):

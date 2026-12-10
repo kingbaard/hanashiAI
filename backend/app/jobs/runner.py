@@ -2,21 +2,62 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
 
 from app.jobs import queue
-from app.jobs.handlers import HANDLERS, JobContext, record_queue_wait, target_deleted
-from app.jobs.queue import Lane
+from app.jobs.handlers import HANDLERS, Handler, JobContext, record_queue_wait, target_deleted
+from app.jobs.hold import reply_hold
+from app.jobs.queue import ClaimedJob, Hold, Lane
 from app.providers.errors import ProviderError
 from app.services.deletion import PurgeBusy
 
 log = logging.getLogger("hanashi.jobs")
 
+GIVE_WAY_POLL_SECONDS = 0.1
+
+
+async def _run_giving_way(ctx: JobContext, handler: Handler, job: ClaimedJob, hold: Hold) -> bool:
+    """Run the handler, but stop it when a reply needs the model. Returns False if stopped.
+
+    Cancelling closes the request, which makes the model server abandon it. Once the job has
+    been due for ``hold.max_seconds`` it runs to the end.
+    """
+    if job.kind not in hold.kinds:
+        await handler.run(ctx, job)
+        return True
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + hold.max_seconds - job.wait_ms / 1000
+    task = asyncio.ensure_future(handler.run(ctx, job))
+    try:
+        while loop.time() < deadline:
+            done, _ = await asyncio.wait({task}, timeout=GIVE_WAY_POLL_SECONDS)
+            if done:
+                break
+            async with ctx.sessionmaker() as db:
+                pending = await queue.reply_pending(db, hold)
+            if pending and task.cancel():
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
+                return not task.cancelled()
+        await task
+        return True
+    finally:
+        task.cancel()
+
 
 async def process_one(ctx: JobContext, *, lane: Lane, owner: str) -> bool:
     """Run at most one due job from ``lane``. Returns True if a job was claimed."""
+    hold = reply_hold(ctx.settings)
     async with ctx.sessionmaker() as db:
-        job = await queue.claim(db, lane=lane, owner=owner, lease_seconds=ctx.settings.job_lease_seconds)
+        job = await queue.claim(
+            db,
+            lane=lane,
+            owner=owner,
+            lease_seconds=ctx.settings.job_lease_seconds,
+            hold=hold,
+        )
     if job is None:
         return False
     handler = HANDLERS.get(job.kind)
@@ -43,8 +84,11 @@ async def process_one(ctx: JobContext, *, lane: Lane, owner: str) -> bool:
     try:
         if await target_deleted(ctx, job):
             log.info("job skipped: session deleted", extra=extra)
-        else:
-            await handler.run(ctx, job)
+        elif not await _run_giving_way(ctx, handler, job, hold):
+            async with ctx.sessionmaker() as db:
+                await queue.release(db, job)
+            log.info("job gave way to a reply", extra=extra)
+            return True
     except ProviderError as exc:
         code, retryable, detail = exc.code.value, exc.retryable, str(exc)
     except PurgeBusy as exc:

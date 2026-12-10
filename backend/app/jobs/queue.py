@@ -5,6 +5,9 @@
   whose lease expired (crashed worker) is claimable again, which is the restart recovery.
 - ``complete``/``fail`` only succeed for the current lease owner, so a late worker whose
   lease was taken over cannot overwrite the new owner's outcome.
+- A ``Hold`` makes background jobs give way while a reply is being prepared, when both use the
+  same model server (``app.jobs.hold``): they are not claimed, and ``release`` puts back one
+  that was already running.
 """
 
 from __future__ import annotations
@@ -34,6 +37,23 @@ class ClaimedJob:
     lease_owner: str
     # Time between becoming due and being claimed (queue wait telemetry, FR-116).
     wait_ms: int = 0
+
+
+@dataclass(frozen=True)
+class Hold:
+    """Jobs of ``kinds`` give way while a job of ``while_kinds`` is due or running.
+
+    Bounded: a job due for longer than ``max_seconds`` no longer gives way, so background work
+    is delayed but never starved. A reply waiting for its retry backoff, or left running by a
+    crashed worker (expired lease), holds nothing.
+    """
+
+    kinds: tuple[str, ...]
+    while_kinds: tuple[str, ...]
+    max_seconds: float
+
+
+NO_HOLD = Hold(kinds=(), while_kinds=(), max_seconds=0)
 
 
 async def enqueue(
@@ -72,8 +92,16 @@ async def notify(db: AsyncSession, lane: Lane) -> None:
     await db.execute(text("SELECT pg_notify(:channel, :lane)"), {"channel": JOBS_CHANNEL, "lane": lane})
 
 
+_REPLY_PENDING = """
+    SELECT 1 FROM jobs reply
+    WHERE reply.lane = 'voice'
+      AND reply.kind = ANY(CAST(:while_kinds AS text[]))
+      AND ((reply.state = 'queued' AND reply.run_after <= now())
+           OR (reply.state = 'running' AND reply.lease_until >= now()))
+"""
+
 _CLAIM_SQL = text(
-    """
+    f"""
     UPDATE jobs SET state = 'running',
                     attempts = attempts + 1,
                     lease_owner = :owner,
@@ -84,19 +112,34 @@ _CLAIM_SQL = text(
         WHERE lane = :lane
           AND ((state = 'queued' AND run_after <= now())
                OR (state = 'running' AND lease_until < now()))
+          AND (kind <> ALL(CAST(:held_kinds AS text[]))
+               OR run_after < now() - make_interval(secs => CAST(:max_hold AS double precision))
+               OR NOT EXISTS ({_REPLY_PENDING}))
         ORDER BY priority DESC, run_after, created_at
         FOR UPDATE SKIP LOCKED
         LIMIT 1
     )
     RETURNING id, kind, lane, attempts, max_attempts, payload_json,
               GREATEST(0, (EXTRACT(EPOCH FROM (clock_timestamp() - run_after)) * 1000))::int AS wait_ms
-    """
+    """  # noqa: S608 - only a constant is interpolated
 )
 
 
-async def claim(db: AsyncSession, *, lane: Lane, owner: str, lease_seconds: int) -> ClaimedJob | None:
+async def claim(
+    db: AsyncSession, *, lane: Lane, owner: str, lease_seconds: int, hold: Hold = NO_HOLD
+) -> ClaimedJob | None:
     row = (
-        await db.execute(_CLAIM_SQL, {"lane": lane, "owner": owner, "lease_seconds": lease_seconds})
+        await db.execute(
+            _CLAIM_SQL,
+            {
+                "lane": lane,
+                "owner": owner,
+                "lease_seconds": lease_seconds,
+                "held_kinds": list(hold.kinds),
+                "while_kinds": list(hold.while_kinds),
+                "max_hold": hold.max_seconds,
+            },
+        )
     ).one_or_none()
     await db.commit()
     if row is None:
@@ -113,6 +156,34 @@ async def claim(db: AsyncSession, *, lane: Lane, owner: str, lease_seconds: int)
     )
 
 
+async def reply_pending(db: AsyncSession, hold: Hold) -> bool:
+    """Whether a reply is being prepared that jobs of ``hold.kinds`` should give way to."""
+    sql = text(f"SELECT EXISTS ({_REPLY_PENDING})")
+    return bool(await db.scalar(sql, {"while_kinds": list(hold.while_kinds)}))
+
+
+async def release(db: AsyncSession, job: ClaimedJob) -> bool:
+    """Put back a job stopped to let a reply through. It costs no attempt, and the job keeps its
+    place in the queue (``run_after``), so the time it has given way keeps counting."""
+    result = await db.execute(
+        text(
+            "UPDATE jobs SET state = 'queued', attempts = GREATEST(attempts - 1, 0), "
+            "lease_owner = NULL, lease_until = NULL, updated_at = now() "
+            "WHERE id = :id AND state = 'running' AND lease_owner = :owner"
+        ),
+        {"id": job.id, "owner": job.lease_owner},
+    )
+    await db.commit()
+    return bool(result.rowcount)  # type: ignore[attr-defined]
+
+
+async def _wake_held(db: AsyncSession, job: ClaimedJob) -> None:
+    """A voice job ended: workers holding background jobs for it look again at once."""
+    if job.lane == "voice":
+        await notify(db, "analysis")
+        await notify(db, "scene")
+
+
 async def complete(db: AsyncSession, job: ClaimedJob) -> bool:
     result = await db.execute(
         text(
@@ -122,6 +193,7 @@ async def complete(db: AsyncSession, job: ClaimedJob) -> bool:
         ),
         {"id": job.id, "owner": job.lease_owner},
     )
+    await _wake_held(db, job)
     await db.commit()
     return bool(result.rowcount)  # type: ignore[attr-defined]
 
@@ -154,6 +226,7 @@ async def fail(
             "owner": job.lease_owner,
         },
     )
+    await _wake_held(db, job)
     await db.commit()
     if not result.rowcount:  # type: ignore[attr-defined]
         return "lost"

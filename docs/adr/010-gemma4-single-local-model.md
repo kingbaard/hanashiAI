@@ -97,10 +97,11 @@ The rest were correct, including transitivity (開けました → 開きまし�
 
 **Costs:**
 - Analysis now makes more false flags on this draft set: 6 against 4. This is the error the PRD cares most about. The specific cases (歩いて行きました, お水をください, サラリーマン, アプライ) are already in `analysis_cases.json`, so prompt changes are tested against them.
+  **Update 2026-12-10:** prompt 4 reduced this to 1 on the same 66 cases, with the same 23/25 planted errors found (implementation plan, "Reply-analysis prompt 4").
 - At least two explanations are partly wrong. Native review is still required before any precision claim.
 
 **Other effects:**
-- Conversation and analysis now share one model. Analysis jobs run one at a time and take about 2 s, so a reply can wait behind at most one of them. This has not been measured under load.
+- Conversation and analysis now share one model. Analysis jobs run one at a time and take about 2 s, so a reply can wait behind at most one of them. This has not been measured under load. *(Update 2026-12-10: measured at about 3 s of extra waiting in a typed-turn test, and fixed: analysis now gives way to replies; see "Replies no longer wait behind analysis" in the implementation plan.)*
 - The partner asks a follow-up question less often (58% against 76%).
 - Speaking-style adapters (ADR 007) are not trained yet. When they are, they must target Gemma 4, not qwen2.5.
 - The model is configuration. Switching back is a `.env` change.

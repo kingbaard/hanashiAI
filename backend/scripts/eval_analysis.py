@@ -41,6 +41,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.analysis.lexical import find_candidates
 from app.analysis.verify import verify_output
+from app.prompts import analysis as analysis_prompt
 from app.providers.errors import ProviderError
 from app.providers.fake import FakeAnalysisModel, FakeDictionaryProvider
 from app.providers.jmdict import JmdictDictionaryProvider
@@ -170,6 +171,7 @@ def _report(results: list[dict[str, Any]], label: str, review_status: str) -> st
         f"- recall on must_find: {hits}/{len(wanted)}",
         f"- ...of which the suggested fix matches an expected one: {sum(f['fixed'] for f in wanted)}",
         f"- false flags on accepted words: {false}",
+        f"- cases with a false flag: {sum(bool(r['false_flags']) for r in done)}",
         f"- corrections needing human judgement: {unexpected}",
         f"- withheld by verification: {sum(len(r['withheld']) for r in done)}",
         "",
@@ -210,9 +212,13 @@ async def main() -> None:
     parser.add_argument("--max-tokens", type=int, default=2000)
     parser.add_argument("--reasoning-effort", help='sent as reasoning_effort, e.g. "none"')
     parser.add_argument("--jmdict", type=Path, help="JMdict SQLite (default: fake dictionary)")
+    parser.add_argument("--cases", type=Path, default=CASES, help="case file")
+    parser.add_argument("--system-file", type=Path, help="try this policy prompt instead of the app's")
     parser.add_argument("--only", help="run only cases whose id starts with this prefix")
     args = parser.parse_args()
 
+    if args.system_file:
+        analysis_prompt.SYSTEM = args.system_file.read_text(encoding="utf-8")
     analyzer: AnalysisModel
     if args.fake:
         analyzer, label = FakeAnalysisModel("fake-analysis-v1"), "fake analyzer"
@@ -233,7 +239,7 @@ async def main() -> None:
     dictionary: DictionaryProvider = (
         JmdictDictionaryProvider(args.jmdict) if args.jmdict else FakeDictionaryProvider()
     )
-    data = json.loads(CASES.read_text(encoding="utf-8"))
+    data = json.loads(args.cases.read_text(encoding="utf-8"))
     cases = [c for c in data["cases"] if not args.only or c["id"].startswith(args.only)]
     results = [await _run_case(c, analyzer, dictionary) for c in cases]
 
@@ -242,9 +248,12 @@ async def main() -> None:
     (out / "results.jsonl").write_text(
         "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in results), encoding="utf-8"
     )
+    label += f" on {args.cases.stem}"
+    if args.system_file:
+        label += f" with {args.system_file.stem}"
     report = _report(results, label, data["review_status"])
     (out / "report.md").write_text(report, encoding="utf-8")
-    print("\n".join(report.splitlines()[:8]))
+    print("\n".join(report.splitlines()[:9]))
     print(f"\nreport: {out / 'report.md'}")
 
 
