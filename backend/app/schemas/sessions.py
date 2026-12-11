@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
 from app.domain.catalog import SCENARIOS_BY_ID, RegisterId, SkillLevel
+from app.domain.setup import SessionSetup
 from app.domain.styles import STANDARD, STYLES_BY_ID, StyleId
 
 SessionStatus = Literal["active", "paused", "ended"]
@@ -66,6 +67,13 @@ class SessionCreate(BaseModel):
     # ADR 011: HanashiAI writes a few objectives for this session and ticks them off as they are
     # reached. The session starts at once; the objectives follow within seconds.
     objectives: bool = False
+    first_speaker: Literal["learner", "partner"] = Field(
+        default="learner",
+        description="With `partner`, the first turn is the partner's, written in the background (ADR 018).",
+    )
+    setup: SessionSetup | None = Field(
+        default=None, description="The learner's own situation and partner (ADR 017)."
+    )
 
     @model_validator(mode="after")
     def _check_catalog(self) -> SessionCreate:
@@ -83,6 +91,8 @@ class SessionCreate(BaseModel):
             raise ValueError(
                 f"register {self.register_!r} is not offered for speaking style {self.speaking_style!r}"
             )
+        if self.speaking_style == "close_friend" and self.setup and self.setup.acquainted is False:
+            raise ValueError("close friends already know each other")
         return self
 
 
@@ -111,6 +121,10 @@ class Session(BaseModel):
     skill_level: SkillLevel
     speaking_style: StyleId
     title: SessionTitle | None
+    setup: SessionSetup | None = Field(description="Null when the app chose the scene (ADR 017).")
+    choosing_voice: bool = Field(
+        description="The partner's voice is yet to be confirmed, before the conversation begins (ADR 019)."
+    )
     status: SessionStatus
     turn_count: int
     created_at: datetime

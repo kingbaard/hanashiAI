@@ -75,7 +75,7 @@ def test_new_scene_is_reproducible_and_drawn_from_a_template() -> None:
     assert (scene.order, scene.stage, a.wrap_up) == ((), "seated", None)
     picks = {new_scene("restaurant", uuid.uuid4()).restaurant.template_id for _ in range(40)}  # type: ignore[union-attr]
     assert len(picks) > 1  # sessions get different shops
-    assert new_scene("free_conversation", SID) is None
+    assert new_scene("free_conversation", SID).restaurant is None
 
 
 def test_orders_are_checked_against_the_menu_and_the_bill_is_computed() -> None:
@@ -156,11 +156,13 @@ def test_tools_offer_only_this_menu() -> None:
         "add_to_order",
         "remove_from_order",
         "set_stage",
+        "set_setting",
         "end_conversation",
         "continue_conversation",
     }
     assert tools["add_to_order"]["parameters"]["properties"]["item_id"]["enum"] == _menu_ids(state)
     assert {t["function"]["name"] for t in tool_schemas(SceneState())} == {
+        "set_setting",
         "end_conversation",
         "continue_conversation",
     }
@@ -354,10 +356,11 @@ async def test_a_restaurant_session_has_a_scene_that_follows_the_order(
 
 
 @pytest.mark.db
-async def test_free_conversation_gets_only_the_wrap_up(api: httpx.AsyncClient, job_ctx: Any) -> None:
+async def test_free_conversation_has_a_place_but_no_menu(api: httpx.AsyncClient, job_ctx: Any) -> None:
     ctx = with_providers(job_ctx, scene_manager=FakeSceneManager("fake-scene-manager"))
     sid = await _session(api)
-    assert (await _scene_api(api, sid))["version"] is None
+    start = await _scene_api(api, sid)
+    assert start["version"] == 0 and start["setting"]["together"] is True
     reply = await _exchange(api, ctx, sid, "今日はここまでにします。さようなら。")
     scene = await _scene_api(api, sid)
     assert scene["restaurant"] is None

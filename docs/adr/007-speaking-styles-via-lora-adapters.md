@@ -1,6 +1,6 @@
 # ADR 007 — Speaking styles of the AI partner, served by LoRA adapters
 
-**Status:** Accepted · **Date:** 2026-12-06 · **Amends:** PRD §4.1 (adds FR-006), TDD §4.1 (`sessions`), §6 (analysis context); API spec (`/speaking-styles`, `Session`, `SessionCreate`)
+**Status:** Accepted · **Date:** 2026-12-06 · **Amended by:** [ADR 020](020-business-style-from-the-prompt.md) (business needs no adapter), [ADR 021](021-close-friend-from-the-prompt.md) (nor does close friend) · **Amends:** PRD §4.1 (adds FR-006), TDD §4.1 (`sessions`), §6 (analysis context); API spec (`/speaking-styles`, `Session`, `SessionCreate`)
 
 ## Context
 

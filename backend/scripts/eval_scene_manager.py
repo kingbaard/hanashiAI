@@ -3,7 +3,7 @@
 Each case goes through the production path: the manager's tool calls are checked and applied by
 ``app.domain.scenes.apply_calls``. Scored per case: whether the conversation was ended exactly
 when expected, the order after the exchange, the stage where a case names one, and which
-objectives (ADR 011) the exchange completed where a case has objectives.
+objectives (ADR 011) the exchange completed and who moved where (ADR 022), where a case says so.
 
     uv run python scripts/eval_scene_manager.py --fake
     uv run python scripts/eval_scene_manager.py --base-url http://127.0.0.1:11434/v1 \\
@@ -32,8 +32,10 @@ from app.domain.scenes import (
     SHOPS_BY_ID,
     MenuItem,
     OrderLine,
+    Place,
     RestaurantScene,
     SceneState,
+    Setting,
     apply_calls,
     narration_tools,
     tool_schemas,
@@ -53,8 +55,10 @@ def _objectives(case: dict[str, Any]) -> tuple[Objective, ...]:
 
 def _state(case: dict[str, Any]) -> SceneState:
     met = tuple(ObjectiveMet(objective_id=m, turn_id="earlier") for m in case.get("met", []))
+    place = Place(ja=case["setting"], en="Start") if "setting" in case else None
+    setting = Setting(learner=place, partner=place) if place else None
     if case["scenario"] != "restaurant":
-        return SceneState(objectives_met=met)
+        return SceneState(objectives_met=met, setting=setting)
     shop = SHOPS_BY_ID["ramen_ichiban"]
     items = {i.id: i for i in shop.items}
     menu = tuple(
@@ -63,6 +67,7 @@ def _state(case: dict[str, Any]) -> SceneState:
     )
     order = tuple(OrderLine(item_id=k, quantity=v) for k, v in case.get("order", {}).items())
     return SceneState(
+        setting=setting,
         restaurant=RestaurantScene(
             template_id=shop.id,
             shop_name=shop.name,
@@ -74,6 +79,15 @@ def _state(case: dict[str, Any]) -> SceneState:
         ),
         objectives_met=met,
     )
+
+
+def _setting_ok(old: Setting | None, new: Setting | None, expected: dict[str, list[str]] | None) -> bool:
+    """``expected``: who moved, and words of which one must be in the new place; null: nobody did."""
+    if expected is None or new is None:
+        return new == old
+    moved = {n: p.ja for n in ("learner", "partner") if (p := getattr(new, n)) != getattr(old, n)}
+    wanted = {"learner": expected["both"], "partner": expected["both"]} if "both" in expected else expected
+    return moved.keys() == wanted.keys() and all(any(w in moved[n] for w in wanted[n]) for n in wanted)
 
 
 async def _run_case(case: dict[str, Any], manager: SceneManager, narration: bool) -> dict[str, Any]:
@@ -115,6 +129,8 @@ async def _run_case(case: dict[str, Any], manager: SceneManager, narration: bool
         checks["objectives"] = new.met_ids() - state.met_ids() == set(case["expect_met"])
     if "expect_stage" in case:
         checks["stage"] = new.restaurant is not None and new.restaurant.stage == case["expect_stage"]
+    if "expect_setting" in case:
+        checks["setting"] = _setting_ok(state.setting, new.setting, case["expect_setting"])
     return {
         "id": case["id"],
         "idea": idea.text,
@@ -174,6 +190,8 @@ async def main() -> None:
             + (f"  wrong: {wrong}" if wrong and not args.narration else "")
         )
         for c in r["calls"]:
+            if c["name"] == "set_setting":
+                print("       ", *(c["arguments"].get(k) for k in ("who", "place_ja", "place_en")))
             if c["name"] == "narrate":
                 print(f"        {c['arguments'].get('text')}  ({r['idea']})")
     if args.narration:
@@ -187,7 +205,9 @@ async def main() -> None:
         f"end decisions right {sum(r['checks']['end'] for r in done)}/{len(results)}; "
         f"orders right {sum(r['checks'].get('order', True) for r in done)}/{len(results)}; "
         f"objectives right {sum(r['checks']['objectives'] for r in done if 'objectives' in r['checks'])}"
-        f"/{sum('expect_met' in c for c in data['cases'])}"
+        f"/{sum('expect_met' in c for c in data['cases'])}; "
+        f"settings right {sum(r['checks'].get('setting', False) for r in done)}"
+        f"/{sum('expect_setting' in c for c in data['cases'])}"
     )
 
 

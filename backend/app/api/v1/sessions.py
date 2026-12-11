@@ -13,7 +13,8 @@ from app.schemas.insights import SessionAnalyses, SessionGrammar, SessionVocabul
 from app.schemas.scenes import SessionScene
 from app.schemas.sessions import Session, SessionCreate, SessionList
 from app.schemas.summary import SessionSummary
-from app.services import deletion, export, scenes, session_insights, session_summary, sessions
+from app.schemas.voices import SessionVoices, VoiceChoice
+from app.services import deletion, export, scenes, session_insights, session_summary, sessions, voices
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
@@ -40,7 +41,12 @@ async def create_session(request: Request, body: SessionCreate, db: DbSession, u
     background (ADR 011; see ``GET /sessions/{id}/scene``)."""
     settings = request.app.state.settings
     return await sessions.create_session(
-        db, user, body, style_models=settings.conversation_style_models, max_attempts=2
+        db,
+        user,
+        body,
+        style_models=settings.conversation_style_models,
+        voices=request.app.state.providers.tts_voices,
+        max_attempts=2,
     )
 
 
@@ -127,6 +133,41 @@ async def get_session_grammar(session_id: uuid.UUID, db: DbSession, user: Curren
     """Grammar constructions found in the learner's replies by fixed tokenizer rules, each linked
     to its spans (M7; FR-060). Use is not a correctness judgement; see the reply analyses."""
     return await session_insights.session_grammar(db, user, session_id)
+
+
+@router.get(
+    "/{session_id}/voices",
+    response_model=SessionVoices,
+    operation_id="getSessionVoices",
+    responses=error_responses(404, 503),
+)
+async def get_session_voices(
+    request: Request, session_id: uuid.UUID, db: DbSession, user: CurrentUser
+) -> SessionVoices:
+    """The voices the partner can have and the one that fits them (ADR 019). While ``state`` is
+    ``pending`` a voice for a described partner is still being matched; poll again."""
+    return await voices.session_voices(db, user, session_id, request.app.state.providers.tts_voices)
+
+
+@router.post(
+    "/{session_id}/voice",
+    response_model=Session,
+    operation_id="chooseSessionVoice",
+    responses=error_responses(403, 404, 409, 503),
+)
+async def choose_session_voice(
+    request: Request, session_id: uuid.UUID, body: VoiceChoice, db: DbSession, user: CurrentUser
+) -> Session:
+    """Confirm the partner's voice and begin (ADR 019). If the partner speaks first, their line
+    is spoken from here on. 422 ``unknown_voice`` for a voice that is not offered."""
+    return await voices.choose_voice(
+        db,
+        user,
+        session_id,
+        body.voice,
+        request.app.state.providers.tts_voices,
+        max_attempts=request.app.state.settings.job_max_attempts,
+    )
 
 
 @router.get(

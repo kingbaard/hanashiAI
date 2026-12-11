@@ -151,6 +151,8 @@ async def test_blending_keeps_the_level_adapter_on_with_a_style(tmp_path: Path) 
     # A level without an adapter, and standard Japanese, are as before.
     assert (await model.generate(_context("advanced", style="kansai"))).model_id == "gemma+kansai-v1"
     assert (await model.generate(_context())).model_id == "gemma+level-beginner-v3"
+    # Business Japanese is prompt-only and needs its set phrases: no adapter at all (ADR 020).
+    assert (await model.generate(_context(style="business"))).model_id == "gemma"
     settings = make_settings(
         tmp_path, **LLAMA, conversation_style_models=styles, conversation_blend_adapters=True
     )

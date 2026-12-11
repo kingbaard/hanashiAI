@@ -755,6 +755,68 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/sessions/{session_id}/voices": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Session Voices
+     * @description The voices the partner can have and the one that fits them (ADR 019). While ``state`` is
+     *     ``pending`` a voice for a described partner is still being matched; poll again.
+     */
+    get: operations["getSessionVoices"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/sessions/{session_id}/voice": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Choose Session Voice
+     * @description Confirm the partner's voice and begin (ADR 019). If the partner speaks first, their line
+     *     is spoken from here on. 422 ``unknown_voice`` for a voice that is not offered.
+     */
+    post: operations["chooseSessionVoice"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/voices/{voice_id}/sample": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Voice Sample
+     * @description A short fixed phrase spoken in this voice.
+     */
+    get: operations["getVoiceSample"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -830,6 +892,66 @@ export interface components {
     ScenarioList: {
       items: components["schemas"]["ScenarioOut"][];
     };
+    /** VoiceOut */
+    VoiceOut: {
+      /** Id */
+      id: string;
+      /** Name */
+      name: string;
+      /** Description */
+      description: string;
+      /**
+       * Gender
+       * @description How the voice sounds.
+       * @enum {string}
+       */
+      gender: "female" | "male";
+      /**
+       * Credit
+       * @description Attribution required by the voice's terms; display it.
+       */
+      credit: string;
+      /** Sample Url */
+      sample_url: string;
+    };
+    /**
+     * SessionVoices
+     * @description The voices on offer. ``suggested`` fits the partner; null while it is being chosen.
+     */
+    SessionVoices: {
+      /**
+       * State
+       * @enum {string}
+       */
+      state: "pending" | "ready";
+      /** Suggested */
+      suggested: string | null;
+      /**
+       * Chosen
+       * @description The voice the learner confirmed; null until then.
+       */
+      chosen: string | null;
+      /** Items */
+      items: components["schemas"]["VoiceOut"][];
+    };
+    /** VoiceChoice */
+    VoiceChoice: {
+      /** Voice */
+      voice: string;
+    };
+    /**
+     * @description The learner's own scene (ADR 017). Anything left out is chosen by the app. Texts are
+     *     descriptions of fiction for the AI partner to play, in any language.
+     */
+    SessionSetup: {
+      /** @description What is going on. */
+      situation?: string | null;
+      /** @description Who the partner is and what they are like. */
+      partner?: string | null;
+      partner_name?: string | null;
+      /** @description Whether the two already know each other; null - decided by scenario and register. */
+      acquainted?: boolean | null;
+    };
     /** SessionCreate */
     SessionCreate: {
       /** Scenario */
@@ -850,6 +972,15 @@ export interface components {
        * @default false
        */
       objectives: boolean;
+      /**
+       * First Speaker
+       * @description With `partner`, the first turn is the partner's, written in the background (ADR 018).
+       * @default learner
+       * @enum {string}
+       */
+      first_speaker: "learner" | "partner";
+      /** @description The learner's own situation and partner (ADR 017). */
+      setup?: components["schemas"]["SessionSetup"] | null;
     };
     /** Session */
     Session: {
@@ -876,6 +1007,13 @@ export interface components {
        */
       speaking_style: "standard" | "kansai" | "tsugaru" | "business" | "close_friend";
       title: components["schemas"]["SessionTitle"] | null;
+      /** @description Null when the app chose the scene (ADR 017). */
+      setup: components["schemas"]["SessionSetup"] | null;
+      /**
+       * Choosing Voice
+       * @description The partner's voice is yet to be confirmed, before the conversation begins (ADR 019).
+       */
+      choosing_voice: boolean;
       /**
        * Status
        * @enum {string}
@@ -944,6 +1082,7 @@ export interface components {
        *     counts as confirmed). Null while there is no text yet, and for assistant turns.
        */
       confirmed: boolean | null;
+      /** @description Null for learner turns and for the partner's opening line (ADR 018). */
       in_reply_to_turn_id: string | null;
       /**
        * @description Assistant turns - the learner's words as they were when this reply was written. Differs
@@ -1043,6 +1182,10 @@ export interface components {
     TurnList: {
       items: components["schemas"]["Turn"][];
     };
+    /**
+     * @description A learner turn and the reply to it. For the partner's opening line (ADR 018), `turn` and
+     *     `reply` are both that line.
+     */
     TurnEvents: {
       turn: components["schemas"]["Turn"];
       reply: components["schemas"]["Turn"] | null;
@@ -1945,10 +2088,49 @@ export interface components {
        */
       is_fixture: boolean;
     };
+    /** @description What the learner knows about the AI partner (ADR 012). */
+    PartnerOut: {
+      /**
+       * @description friend and colleague - the learner knows the name from the start; stranger - only once
+       *     the partner has said it.
+       * @enum {string}
+       */
+      relationship: "friend" | "colleague" | "stranger";
+      /** @description Null while the learner does not know it. */
+      name: string | null;
+      /** @description The name in hiragana; null with `name`. */
+      reading: string | null;
+      /** @description Short, in English - what they do, or who they seem to be. */
+      about: string;
+    };
+    /** PlaceOut */
+    PlaceOut: {
+      /** Ja */
+      ja: string;
+      /** En */
+      en: string;
+      /**
+       * Ruby
+       * @description Furigana for ``ja``; the texts join to it.
+       */
+      ruby: components["schemas"]["Ruby"][];
+    };
+    /**
+     * SettingOut
+     * @description Where the characters are (ADR 022), as last recorded by the scene manager.
+     */
+    SettingOut: {
+      /** Together */
+      together: boolean;
+      /** @description Null if not known. */
+      learner: components["schemas"]["PlaceOut"] | null;
+      /** @description Null if not known. */
+      partner: components["schemas"]["PlaceOut"] | null;
+    };
     /**
      * SessionScene
      * @description The latest version of the scene. ``version`` is null when the session has no scene record
-     *     yet (a scenario without a setting before its first reply).
+     *     yet (sessions from before ADR 022, until their first reply).
      */
     SessionScene: {
       /**
@@ -1956,6 +2138,7 @@ export interface components {
        * Format: uuid
        */
       session_id: string;
+      partner: components["schemas"]["PartnerOut"];
       /** Version */
       version: number | null;
       /**
@@ -1964,6 +2147,8 @@ export interface components {
        */
       source_turn_id: string | null;
       restaurant: components["schemas"]["RestaurantSceneOut"] | null;
+      /** @description Null while it is being read from the learner's own scene, or if it is not known. */
+      setting: components["schemas"]["SettingOut"] | null;
       wrap_up: components["schemas"]["WrapUpOut"] | null;
       /**
        * Narrations
@@ -3413,6 +3598,175 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  getSessionVoices: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SessionVoices"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Not ready */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  chooseSessionVoice: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["VoiceChoice"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Session"];
+        };
+      };
+      /** @description Origin not allowed */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Not ready */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  getVoiceSample: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        voice_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description WAV audio */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "audio/wav": unknown;
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Not ready */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };

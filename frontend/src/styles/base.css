@@ -217,7 +217,8 @@ button.link-button:hover:not(:disabled) {
 
 select,
 textarea,
-input[type="search"] {
+input[type="search"],
+input[type="text"] {
   width: 100%;
   min-height: 44px;
   padding: 8px 12px;

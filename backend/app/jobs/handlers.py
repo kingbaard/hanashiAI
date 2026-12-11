@@ -47,7 +47,16 @@ from app.domain.happenings import Idea, next_idea
 from app.domain.laughter import spoken_form
 from app.domain.objectives import Objective, clean_objectives, template_objectives
 from app.domain.personas import persona_for
-from app.domain.scenes import SceneState, apply_calls, narration_tools, tool_schemas
+from app.domain.scenes import (
+    SceneState,
+    apply_calls,
+    locate_tools,
+    narration_tools,
+    starting_calls,
+    tool_schemas,
+)
+from app.domain.setup import load_setup
+from app.domain.voices import VoiceCasting, usable_voice
 from app.jobs.queue import ClaimedJob, enqueue
 from app.providers.errors import ProviderError, ProviderErrorCode
 from app.providers.protocols import AudioStore
@@ -64,8 +73,9 @@ from app.providers.types import (
     SceneManagerOutput,
     SessionTitleInput,
     SynthesizedAudio,
+    VoiceCastingInput,
 )
-from app.services import deletion, scenes, session_title
+from app.services import deletion, scenes, session_title, voices
 from app.services.session_summary import (
     KIND_SUMMARIZE_SESSION,
     SUMMARY_ROLE,
@@ -79,6 +89,7 @@ from app.services.transcripts import ANALYSIS_ROLE
 from app.services.turns import (
     KIND_ANALYZE_REPLY,
     KIND_CONVERSATION_REPLY,
+    KIND_OPEN_CONVERSATION,
     KIND_SYNTHESIZE,
     KIND_TRANSCRIBE,
     NO_SPEECH,
@@ -110,6 +121,11 @@ class Handler(Protocol):
 
 def _ms(start: float) -> int:
     return int((time.monotonic() - start) * 1000)
+
+
+def _voice(ctx: JobContext, session: ConversationSession | None) -> str:
+    """The voice to speak with: the one chosen for the session's partner (ADR 019)."""
+    return usable_voice(ctx.providers.tts_voices, session.voice if session else None, ctx.providers.tts_voice)
 
 
 async def _completed_reply(db: AsyncSession, learner_id: uuid.UUID) -> Turn | None:
@@ -456,8 +472,11 @@ class ConversationReplyHandler:
                 await db.rollback()
                 return
             reply_id, session_id, accepted_at = assistant.id, session.id, learner.created_at
+            voice = _voice(ctx, session)
 
-        stream = _ReplyStream(ctx, reply_id=reply_id, session_id=session_id, accepted_at=accepted_at)
+        stream = _ReplyStream(
+            ctx, reply_id=reply_id, session_id=session_id, accepted_at=accepted_at, voice=voice
+        )
         try:
             reply = await stream.run(context, learner_id)
         except BaseException:
@@ -501,16 +520,73 @@ class ConversationReplyHandler:
         await _fail_learner(ctx, learner_id, code=error_code, stage="conversation")
 
 
+class OpenConversationHandler:
+    """The partner's first line, before the learner has said anything (ADR 018).
+
+    One short line, so it is written whole and then spoken by the usual speech job. A re-run
+    finds the finished line and does nothing. If it fails the learner can retry or just begin.
+    """
+
+    async def run(self, ctx: JobContext, job: ClaimedJob) -> None:
+        turn_id = uuid.UUID(job.payload["turn_id"])
+        async with ctx.sessionmaker() as db:
+            turn = await db.get(Turn, turn_id)
+            session = await db.get(ConversationSession, turn.session_id) if turn else None
+            if turn is None or session is None or turn.status == "completed":
+                return
+            turn.status = "processing"
+            context = await build_context(db, session, turn, history_turns=0)
+            session_id = session.id
+            await db.commit()
+
+        cfg = ctx.providers.conversation_config
+        reply, _ = await _timed(
+            ctx,
+            ctx.providers.conversation.generate(context),
+            stage="conversation",
+            provider=cfg.provider,
+            model_id=cfg.model_id,
+            session_id=session_id,
+            turn_id=turn_id,
+        )
+        async with ctx.sessionmaker() as db:
+            session = await db.get(ConversationSession, session_id, with_for_update=True)
+            turn = await db.get(Turn, turn_id, with_for_update=True)
+            if session is None or turn is None or turn.status == "completed":
+                return
+            turn.status, turn.ai_text = "completed", reply.text
+            turn.ai_provider, turn.ai_model_id = reply.provider, reply.model_id
+            turn.ai_prompt_version = reply.prompt_version
+            # Spoken once the learner has also confirmed the partner's voice (ADR 019).
+            await voices.speak_opening(db, session, max_attempts=ctx.settings.job_max_attempts)
+            await db.commit()
+
+    async def on_permanent_failure(self, ctx: JobContext, job: ClaimedJob, error_code: str) -> None:
+        async with ctx.sessionmaker() as db:
+            turn = await db.get(Turn, uuid.UUID(job.payload["turn_id"]))
+            if turn is not None and turn.status != "completed":
+                turn.status, turn.error_code, turn.error_stage = "failed", error_code, "conversation"
+                turn.ai_audio_status = None
+                await db.commit()
+
+
 class _ReplyStream:
     """One streamed reply: LLM deltas -> sentences -> (text row, then audio) per sentence."""
 
     def __init__(
-        self, ctx: JobContext, *, reply_id: uuid.UUID, session_id: uuid.UUID, accepted_at: datetime
+        self,
+        ctx: JobContext,
+        *,
+        reply_id: uuid.UUID,
+        session_id: uuid.UUID,
+        accepted_at: datetime,
+        voice: str,
     ) -> None:
         self.ctx = ctx
         self.reply_id = reply_id
         self.session_id = session_id
         self.accepted_at = accepted_at
+        self.voice = voice
         self.visible = ""  # reply text so far (what the learner sees)
         self.sentences: asyncio.Queue[tuple[int, str] | None] = asyncio.Queue()
         self.audio: list[SynthesizedAudio] = []
@@ -598,9 +674,7 @@ class _ReplyStream:
             try:
                 audio, _ = await _timed(
                     self.ctx,
-                    self.ctx.providers.tts.synthesize(
-                        spoken_form(sentence), voice=self.ctx.providers.tts_voice
-                    ),
+                    self.ctx.providers.tts.synthesize(spoken_form(sentence), voice=self.voice),
                     stage="tts",
                     provider=cfg.provider,
                     model_id=cfg.model_id,
@@ -669,9 +743,7 @@ class _ReplyStream:
             try:
                 full, _ = await _timed(
                     self.ctx,
-                    self.ctx.providers.tts.synthesize(
-                        spoken_form(full_text), voice=self.ctx.providers.tts_voice
-                    ),
+                    self.ctx.providers.tts.synthesize(spoken_form(full_text), voice=self.voice),
                     stage="tts",
                     provider=cfg.provider,
                     model_id=cfg.model_id,
@@ -696,11 +768,12 @@ class SynthesizeReplyHandler:
             if turn is None or turn.ai_text is None or turn.ai_audio_status == "ready":
                 return
             text, session_id = turn.ai_text, turn.session_id
+            voice = _voice(ctx, await db.get(ConversationSession, session_id))
 
         cfg = ctx.providers.tts_config
         audio, _ = await _timed(
             ctx,
-            ctx.providers.tts.synthesize(spoken_form(text), voice=ctx.providers.tts_voice),
+            ctx.providers.tts.synthesize(spoken_form(text), voice=voice),
             stage="tts",
             provider=cfg.provider,
             model_id=cfg.model_id,
@@ -771,6 +844,7 @@ class AnalyzeReplyHandler:
             nearby = (await build_context(db, session, turn, history_turns=NEARBY_TURNS)).history
             text, scenario, register = revision.text, session.scenario, session.register
             style = session.speaking_style
+            setup = load_setup(session.setup)
 
         dictionary = ctx.providers.dictionary
         candidates = await asyncio.to_thread(find_candidates, text, dictionary)
@@ -786,6 +860,7 @@ class AnalyzeReplyHandler:
             dictionary_version=dictionary_version,
             explanation_language="ja" if explanation_language == "ja" else "en",
             speaking_style=style,
+            situation=setup.situation if setup else None,
         )
 
         output, _ = await _timed(
@@ -1134,7 +1209,8 @@ class ManageSceneHandler:
             narration = await scenes.narration_due(
                 db, session_id, state, gap=ctx.settings.scene_narration_min_replies
             )
-            persona = persona_for(session.scenario, session_id)
+            setup = load_setup(session.setup)
+            persona = persona_for(session.scenario, session_id, setup)
             context = SceneManagerInput(
                 session_id=str(session_id),
                 scenario=session.scenario,
@@ -1144,7 +1220,8 @@ class ManageSceneHandler:
                 turns=tuple(turns),
                 objectives=objectives,
                 skill_level=session.skill_level,
-                partner=f"{persona.name}, {persona.who}" if persona else None,
+                situation=setup.situation if setup else None,
+                partner=f"{persona.name}, {persona.described or persona.who}",
             )
 
         output, _ = await _timed(
@@ -1254,6 +1331,134 @@ class ManageSceneHandler:
         )
 
 
+class LocateSceneHandler:
+    """Reads where the characters are from the scene the learner described (lane ``scene``,
+    ADR 022) and completes the starting scene (version 0) with it. A failure only leaves the
+    place unknown until the conversation shows it."""
+
+    async def run(self, ctx: JobContext, job: ClaimedJob) -> None:
+        session_id = uuid.UUID(job.payload["session_id"])
+        cfg = ctx.providers.scene_manager_config
+        async with ctx.sessionmaker() as db:
+            session = await db.get(ConversationSession, session_id)
+            start = await scenes.latest(db, session_id)
+            if session is None or start is None or not self._wanted(session, start):
+                return
+            setup = load_setup(session.setup)
+            context = SceneManagerInput(
+                session_id=str(session_id),
+                scenario=session.scenario,
+                target_register=session.register,
+                state=SceneState.model_validate(start.state),
+                tools=tuple(locate_tools()),
+                turns=(),
+                skill_level=session.skill_level,
+                situation=setup.situation if setup else None,
+                partner=setup.partner if setup else None,
+                locate=True,
+            )
+        output, _ = await _timed(
+            ctx,
+            ctx.providers.scene_manager.manage(context),
+            stage="scene_location",
+            provider=cfg.provider,
+            model_id=cfg.model_id,
+            session_id=session_id,
+            turn_id=None,
+        )
+        async with ctx.sessionmaker() as db:
+            session = await db.get(ConversationSession, session_id, with_for_update=True)
+            start = await scenes.latest(db, session_id)
+            if session is None or start is None or not self._wanted(session, start):
+                return
+            state, applied = apply_calls(
+                SceneState.model_validate(start.state), starting_calls(output.calls), reply_turn_id=""
+            )
+            start.state = state.model_dump(mode="json")
+            start.calls = [a.as_json() for a in applied]
+            start.provider, start.model_id = output.provider, output.model_id
+            start.prompt_version = output.prompt_version
+            await db.commit()
+
+    @staticmethod
+    def _wanted(session: ConversationSession, latest: SceneStateRow) -> bool:
+        """Only the starting scene is completed, once. After a first exchange the manager sees for
+        itself that the place is not known."""
+        return (
+            session.status not in ("ended", "deleting")
+            and latest.version == 0
+            and latest.provider is None
+            and SceneState.model_validate(latest.state).setting is None
+        )
+
+    async def on_permanent_failure(self, ctx: JobContext, job: ClaimedJob, error_code: str) -> None:
+        log.warning("locating failed", extra={"job_id": str(job.id), "error_code": error_code})
+
+
+class CastVoiceHandler:
+    """Finds a voice for a partner the learner described (lane ``scene``, ADR 019). If the model
+    fails, the configured voice is proposed instead; the learner can change either."""
+
+    async def run(self, ctx: JobContext, job: ClaimedJob) -> None:
+        session_id = uuid.UUID(job.payload["session_id"])
+        cfg = ctx.providers.scene_manager_config
+        async with ctx.sessionmaker() as db:
+            session = await db.get(ConversationSession, session_id)
+            if session is None or not voices.choosing_voice(session):
+                return  # the learner already picked one
+            setup = load_setup(session.setup)
+            persona = persona_for(session.scenario, session_id, setup)
+            context = VoiceCastingInput(
+                partner=persona.described or persona.who,
+                name=persona.name,
+                situation=setup.situation if setup else None,
+                voices=ctx.providers.tts_voices,
+            )
+        output, _ = await _timed(
+            ctx,
+            ctx.providers.scene_manager.cast_voice(context),
+            stage="voice_casting",
+            provider=cfg.provider,
+            model_id=cfg.model_id,
+            session_id=session_id,
+            turn_id=None,
+        )
+        if output.voice not in {v.id for v in context.voices}:
+            raise ProviderError(
+                ProviderErrorCode.INVALID_RESPONSE,
+                role="scene_manager",
+                provider=output.provider,
+                message="unknown voice",
+            )
+        await self._store(
+            ctx,
+            session_id,
+            VoiceCasting(
+                state="ready",
+                voice=output.voice,
+                source="model",
+                provider=output.provider,
+                model_id=output.model_id,
+                prompt_version=output.prompt_version,
+            ),
+        )
+
+    async def on_permanent_failure(self, ctx: JobContext, job: ClaimedJob, error_code: str) -> None:
+        await self._store(
+            ctx,
+            uuid.UUID(job.payload["session_id"]),
+            VoiceCasting(state="ready", voice=ctx.providers.tts_voice, source="default"),
+        )
+
+    @staticmethod
+    async def _store(ctx: JobContext, session_id: uuid.UUID, casting: VoiceCasting) -> None:
+        async with ctx.sessionmaker() as db:
+            session = await db.get(ConversationSession, session_id, with_for_update=True)
+            if session is not None:
+                session.voice_casting = casting.model_dump()
+                await db.commit()
+
+
 class GenerateObjectivesHandler:
     """Writes the objectives a learner asked for (lane ``scene``, ADR 011).
 
@@ -1272,12 +1477,15 @@ class GenerateObjectivesHandler:
             if row is None or row.state == "ready" or session is None or session.status == "deleting":
                 return
             state = await scenes.latest_state(db, session_id)
+            setup = load_setup(session.setup)
             context = ObjectivesInput(
                 scenario=session.scenario,
                 target_register=session.register,
                 skill_level=session.skill_level,
                 language=await _explanation_language(db, session),
                 restaurant=state.restaurant if state else None,
+                situation=setup.situation if setup else None,
+                partner=setup.partner if setup else None,
             )
 
         output, _ = await _timed(
@@ -1401,11 +1609,14 @@ async def target_deleted(ctx: JobContext, job: ClaimedJob) -> bool:
 HANDLERS: dict[str, Handler] = {
     KIND_TRANSCRIBE: TranscribeTurnHandler(),
     KIND_CONVERSATION_REPLY: ConversationReplyHandler(),
+    KIND_OPEN_CONVERSATION: OpenConversationHandler(),
     KIND_SYNTHESIZE: SynthesizeReplyHandler(),
     KIND_ANALYZE_REPLY: AnalyzeReplyHandler(),
     KIND_SUMMARIZE_SESSION: SummarizeSessionHandler(),
     session_title.KIND_TITLE_SESSION: TitleSessionHandler(),
     scenes.KIND_MANAGE_SCENE: ManageSceneHandler(),
     scenes.KIND_GENERATE_OBJECTIVES: GenerateObjectivesHandler(),
+    scenes.KIND_LOCATE_SCENE: LocateSceneHandler(),
+    voices.KIND_CAST_VOICE: CastVoiceHandler(),
     deletion.KIND_PURGE_SESSION: PurgeSessionHandler(),
 }

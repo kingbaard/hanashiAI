@@ -18,6 +18,7 @@ from typing import Any
 
 from app.domain.objectives import TEMPLATES
 from app.domain.scenes import ToolCall
+from app.domain.voices import Voice
 from app.providers.errors import ProviderError, ProviderErrorCode
 from app.providers.protocols import DeltaCallback
 from app.providers.style_models import model_for_style
@@ -44,6 +45,8 @@ from app.providers.types import (
     SessionTitleOutput,
     SummaryPoint,
     SynthesizedAudio,
+    VoiceCastingInput,
+    VoiceCastingOutput,
 )
 
 PROVIDER = "fake"
@@ -127,6 +130,8 @@ class FakeConversationModel(_FailureInjection):
         replies: list[str] = fx.get(f"style:{context.speaking_style}") or fx.get(
             context.scenario, fx["default"]
         )
+        if context.opening:
+            replies = ["こんにちは。今日は何をしましたか。"]
         learner_turns = sum(1 for t in context.history if t.speaker == "learner")
         text = replies[learner_turns % len(replies)]
         return ConversationReply(
@@ -254,6 +259,12 @@ class FakeSpeechSynthesizer(_FailureInjection):
         )
 
 
+FAKE_VOICES = tuple(
+    Voice(id=id, name=f"Fake {gender}", description="Silent mock", gender=gender, age="adult", credit="fake")
+    for id, gender in (("fake-voice-ja", "female"), ("fake-voice-ja-2", "male"))
+)
+
+
 class FakeDictionaryProvider:
     """Fixture dictionary. Provenance is explicitly marked ``is_fixture`` / NOT JMdict."""
 
@@ -358,9 +369,9 @@ _GOODBYES = ("ごちそうさま", "さようなら", "また来ます", "失礼
 class FakeSceneManager(_FailureInjection):
     """Deterministic scene manager for tests and demos without a model (ADR 009). Fixed rules on
     the latest learner turn: menu item names are orders of one, お会計 moves to paying, a few
-    goodbye phrases end the conversation. ``scripted`` replaces the rules with fixed calls.
-    ``narration`` is the line it
-    narrates when asked (default: nothing happens). Not a language judgement."""
+    goodbye phrases end the conversation, …に着きました moves both characters. ``scripted``
+    replaces the rules with fixed calls. ``narration`` is the line it narrates when asked
+    (default: nothing happens). Not a language judgement."""
 
     role = "scene_manager"
 
@@ -377,8 +388,21 @@ class FakeSceneManager(_FailureInjection):
         self.scripted = scripted
         self.narration = narration
         self.narration_inputs: list[SceneManagerInput] = []
+        self.locate_inputs: list[SceneManagerInput] = []
         self.inputs: list[SceneManagerInput] = []
         self.objective_inputs: list[ObjectivesInput] = []
+        self.casting_inputs: list[VoiceCastingInput] = []
+
+    async def cast_voice(self, context: VoiceCastingInput) -> VoiceCastingOutput:
+        """Always the last voice; not a judgement."""
+        self._enter()
+        self.casting_inputs.append(context)
+        return VoiceCastingOutput(
+            voice=context.voices[-1].id,
+            provider=PROVIDER,
+            model_id=self.model_id,
+            prompt_version="fake-voice-casting-1",
+        )
 
     async def generate_objectives(self, context: ObjectivesInput) -> ObjectivesOutput:
         """The scenario's first three template objectives (ADR 011); fixtures, not generated."""
@@ -397,6 +421,11 @@ class FakeSceneManager(_FailureInjection):
         if context.narration:
             self.narration_inputs.append(context)
             calls = [self.narration or ToolCall("nothing_happens", {})]
+        elif context.locate:
+            self.locate_inputs.append(context)
+            ja, en = "テストの場所", "A test place"
+            place = {"learner_ja": ja, "learner_en": en, "partner_ja": ja, "partner_en": en}
+            calls = [ToolCall("set_places", place)]
         else:
             self.inputs.append(context)
             calls = list(self.scripted) if self.scripted is not None else self._rules(context)
@@ -422,6 +451,9 @@ class FakeSceneManager(_FailureInjection):
                 calls.append(ToolCall("set_stage", {"stage": "ordering"}))
             if "お会計" in said:
                 calls.append(ToolCall("set_stage", {"stage": "paying"}))
+        if "に着きました" in said:  # a fixture rule: the words before it are the new place
+            place = {"who": "both", "place_ja": said.split("に着きました")[0], "place_en": "A new place"}
+            calls.append(ToolCall("set_setting", place))
         if any(g in said for g in _GOODBYES):
             calls.append(ToolCall("end_conversation", {"reason": "goodbye"}))
         met = context.state.met_ids()

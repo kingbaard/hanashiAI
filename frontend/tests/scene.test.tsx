@@ -102,6 +102,36 @@ describe("scene card", () => {
     expect(screen.queryByRole("table", { name: "Menu" })).not.toBeInTheDocument();
   });
 
+  it("shows where the characters are", async () => {
+    const place = (ja: string, en: string, reading: string) => ({
+      ja,
+      en,
+      ruby: [{ text: ja, reading }],
+    });
+    const park = place("公園", "A park", "こうえん");
+    setup(scene({ setting: { together: true, learner: park, partner: park } }));
+    const { unmount } = render(<SessionWorkspace sessionId={ID} />);
+    const card = await screen.findByRole("region", { name: "Setting" });
+    expect(card).toHaveTextContent("公園");
+    expect(card).toHaveTextContent("A park");
+    expect(card).not.toHaveTextContent("Partner");
+    unmount();
+
+    const home = place("家", "Home", "いえ");
+    setup(scene({ setting: { together: false, learner: home, partner: park } }));
+    const apart = render(<SessionWorkspace sessionId={ID} />);
+    const both = await screen.findByRole("region", { name: "Setting" });
+    expect(within(both).getByText("You").closest("div")).toHaveTextContent("Home");
+    expect(within(both).getByText("Partner").closest("div")).toHaveTextContent("A park");
+    apart.unmount();
+
+    setup(scene({ setting: null }));
+    render(<SessionWorkspace sessionId={ID} />);
+    expect(await screen.findByRole("region", { name: "Setting" })).toHaveTextContent(
+      "Not known yet",
+    );
+  });
+
   it("follows the last completed reply", () => {
     expect(lastReplyId(TURNS as unknown as Turn[])).toBe("a1");
     expect(lastReplyId([])).toBeNull();

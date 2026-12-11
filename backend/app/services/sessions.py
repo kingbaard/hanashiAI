@@ -8,7 +8,7 @@ users later only changes how the current user is resolved.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -17,13 +17,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ConversationSession, Turn, User
 from app.domain.catalog import SCENARIOS_BY_ID
-from app.domain.styles import STANDARD
+from app.domain.styles import needs_adapter
+from app.domain.voices import Voice
 from app.providers.fake import PROVIDER as FAKE_PROVIDER
 from app.schemas.sessions import Session, SessionCreate, style_registers
 from app.services import scenes, session_title
 from app.services.errors import DomainError, InvalidTransition, NotFound
 from app.services.session_summary import enqueue_summary
+from app.services.turns import request_opening
 from app.services.users import get_skill_level
+from app.services.voices import choosing_voice, start_casting
 
 Action = Literal["pause", "resume", "end"]
 
@@ -67,6 +70,8 @@ def _to_schema(s: ConversationSession, turn_count: int) -> Session:
                 if s.title is not None
                 else None
             ),
+            "setup": s.setup,
+            "choosing_voice": choosing_voice(s),
             "status": s.status,
             "turn_count": turn_count,
             "created_at": s.created_at,
@@ -98,8 +103,9 @@ class StyleUnavailable(DomainError):
 
 
 def style_available(style_id: str, style_models: Mapping[str, str]) -> bool:
-    """``standard`` is the base model; any other style needs its adapter configured (ADR 007)."""
-    return style_id == STANDARD or bool(style_models.get(style_id))
+    """The base model speaks ``standard`` and prompt-only styles (ADR 020); any other style needs
+    its adapter configured (ADR 007)."""
+    return not needs_adapter(style_id) or bool(style_models.get(style_id))
 
 
 async def create_session(
@@ -108,6 +114,7 @@ async def create_session(
     body: SessionCreate,
     *,
     style_models: Mapping[str, str],
+    voices: Sequence[Voice] = (),
     max_attempts: int = 2,
 ) -> Session:
     scenario = SCENARIOS_BY_ID[body.scenario]  # validated by the schema
@@ -121,16 +128,20 @@ async def create_session(
         register=body.register_ or style_registers(scenario.id, body.speaking_style)[0],
         speaking_style=body.speaking_style,
         skill_level=await get_skill_level(db, owner),
+        setup=body.setup.model_dump(mode="json") if body.setup and not body.setup.empty else None,
         status="active",
     )
     db.add(session)
     await db.flush()  # session.id seeds the scene
-    await scenes.start(db, session)
+    await scenes.start(db, session, max_attempts=max_attempts)
+    await start_casting(db, session, voices, max_attempts=max_attempts)
     if body.objectives:
         await scenes.request_objectives(db, session, max_attempts=max_attempts)
+    if body.first_speaker == "partner":
+        await request_opening(db, session, max_attempts=max_attempts)
     await db.commit()
     await db.refresh(session)
-    return _to_schema(session, 0)
+    return _to_schema(session, int(body.first_speaker == "partner"))
 
 
 async def list_sessions(db: AsyncSession, owner: User, *, limit: int) -> list[Session]:

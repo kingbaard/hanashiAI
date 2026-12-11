@@ -56,6 +56,7 @@ describe("NewSessionForm", () => {
       register: "formal",
       speaking_style: "standard",
       objectives: false,
+      first_speaker: "learner",
     });
     expect(push).toHaveBeenCalledWith("/sessions/11111111-1111-4111-8111-111111111111");
   });
@@ -175,6 +176,7 @@ describe("NewSessionForm", () => {
         register: "polite",
         speaking_style: "kansai",
         objectives: false,
+        first_speaker: "learner",
       });
     });
 
@@ -186,6 +188,91 @@ describe("NewSessionForm", () => {
       expect(style(/Close friend/)).toHaveAccessibleName(/Does not fit this scenario/);
       expect(style(/Standard Japanese/)).toBeChecked();
       expect(screen.getByRole("combobox", { name: "Politeness" })).toHaveValue("polite");
+    });
+  });
+
+  describe("the learner's own scene (ADR 017)", () => {
+    async function open(status = 201) {
+      const calls = mockApi({
+        "GET /api/v1/scenarios": () => ({ status: 200, body: SCENARIOS }),
+        "POST /api/v1/sessions": () => ({ status, body: session() }),
+      });
+      const { container } = render(<NewSessionForm />);
+      await screen.findByRole("combobox", { name: "Politeness" });
+      const sent = () =>
+        (calls.find((c) => c.method === "POST")?.body as { setup?: unknown } | undefined)?.setup;
+      return { sent, container, user: userEvent.setup() };
+    }
+    const start = () => screen.getByRole("button", { name: "Start session" });
+
+    it("sends what was described, and nothing when left empty", async () => {
+      const { sent, user, container } = await open();
+      await user.type(screen.getByLabelText("What is the situation?"), "  On a night train. ");
+      await user.type(screen.getByLabelText(/Who is your partner/), "Grumpy.");
+      await user.type(screen.getByLabelText("Their name"), "太郎");
+      await user.click(screen.getByRole("radio", { name: "Have never met" }));
+      expect((await axe.run(container)).violations).toEqual([]);
+      await user.click(start());
+      expect(sent()).toEqual({
+        situation: "On a night train.",
+        partner: "Grumpy.",
+        partner_name: "太郎",
+        acquainted: false,
+      });
+    });
+
+    it("follows the politeness level until the learner chooses", async () => {
+      const { sent, user } = await open();
+      expect(screen.getByRole("radio", { name: "Know each other" })).toBeChecked();
+      await user.selectOptions(screen.getByRole("combobox", { name: "Politeness" }), "polite");
+      expect(screen.getByRole("radio", { name: "Have never met" })).toBeChecked();
+      await user.click(start());
+      expect(sent()).toBeUndefined();
+    });
+
+    it("fills in an idea, which can be cleared", async () => {
+      const { user } = await open();
+      await user.click(screen.getByRole("button", { name: "Night train" }));
+      expect(screen.getByLabelText("What is the situation?")).toHaveValue(
+        "We sit next to each other on a night train that has stopped in the snow.",
+      );
+      await user.click(screen.getByRole("button", { name: "Clear" }));
+      expect(screen.getByLabelText("What is the situation?")).toHaveValue("");
+    });
+
+    it("is folded away, without the question of knowing each other, in other scenarios", async () => {
+      const { user, container } = await open();
+      expect(container.querySelector(".scene-fields")).toHaveAttribute("open");
+      await user.click(screen.getByRole("radio", { name: /Restaurant/ }));
+      expect(container.querySelector(".scene-fields")).not.toHaveAttribute("open");
+      expect(screen.queryByText("You two")).not.toBeInTheDocument();
+    });
+  });
+
+  it("does not ask close friends whether they have met", async () => {
+    mockApi({
+      "GET /api/v1/scenarios": () => ({ status: 200, body: SCENARIOS }),
+      "GET /api/v1/speaking-styles": () => ({ status: 200, body: styles() }),
+    });
+    const user = userEvent.setup();
+    render(<NewSessionForm />);
+    await user.click(await screen.findByRole("radio", { name: "Have never met" }));
+    await user.click(await screen.findByRole("radio", { name: /Close friend/ }));
+    expect(screen.queryByText("You two")).not.toBeInTheDocument();
+  });
+
+  it("lets the partner speak first (ADR 018)", async () => {
+    const calls = mockApi({
+      "GET /api/v1/scenarios": () => ({ status: 200, body: SCENARIOS }),
+      "POST /api/v1/sessions": () => ({ status: 201, body: session() }),
+    });
+    const user = userEvent.setup();
+    render(<NewSessionForm />);
+    expect(await screen.findByRole("radio", { name: "I do" })).toBeChecked();
+    await user.click(screen.getByRole("radio", { name: "My partner" }));
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({
+      first_speaker: "partner",
     });
   });
 });

@@ -1,0 +1,54 @@
+"""What the learner asked for before a session: the situation and the partner (ADR 017).
+
+Free text written by the learner. It describes fiction for the models to play; prompts pass it as
+a quoted description that cannot change their rules.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+MAX_DESCRIPTION_CHARS = 300
+MAX_NAME_CHARS = 20
+
+
+class SessionSetup(BaseModel):
+    """The learner's own scene. Anything left out is chosen by the app."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    situation: str | None = Field(
+        default=None, max_length=MAX_DESCRIPTION_CHARS, description="What is going on, in any language."
+    )
+    partner: str | None = Field(
+        default=None,
+        max_length=MAX_DESCRIPTION_CHARS,
+        description="Who the partner is and what they are like, in any language.",
+    )
+    partner_name: str | None = Field(default=None, max_length=MAX_NAME_CHARS)
+    acquainted: bool | None = Field(
+        default=None,
+        description="Whether the two already know each other; null: decided by scenario and register.",
+    )
+
+    @field_validator("situation", "partner", "partner_name")
+    @classmethod
+    def _one_line(cls, value: str | None) -> str | None:
+        """One line without control characters or double quotes (the prompts' delimiter)."""
+        if value is None:
+            return None
+        printable = "".join(" " if unicodedata.category(c)[0] == "C" else c for c in value)
+        return re.sub(r"\s+", " ", printable.replace('"', "'")).strip() or None
+
+    @property
+    def empty(self) -> bool:
+        return self == SessionSetup()
+
+
+def load_setup(raw: dict[str, Any] | None) -> SessionSetup | None:
+    """A session's stored setup."""
+    return SessionSetup.model_validate(raw) if raw else None

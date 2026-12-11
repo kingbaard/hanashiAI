@@ -1,0 +1,36 @@
+# ADR 022: The scene manager keeps where the characters are
+
+**Status:** Accepted (requested 2026-12-10) · **Date:** 2026-12-10 · **Amends:** ADR 009 (only restaurants had a setting), ADR 017 (own scenes)
+
+## Decision
+
+1. **The scene has a `setting`:** a place for the learner and one for the partner, each a short Japanese name with
+   an English gloss. They are usually the same; on a phone call they differ.
+2. **Every session starts somewhere.** Restaurant: its shop. Travel and work: a place that fits the partner (hotel
+   staff at the front desk). Free conversation: one of four everyday places, picked by session ID.
+3. **In the learner's own scene** the manager reads the starting place from the description (job `locate_scene`,
+   stored in scene version 0). Nothing waits for it. If no place is suggested, or it fails, the place stays unknown.
+4. **Moves:** the manager has a new tool, `set_setting(who, place_ja, place_en)`, in the request it already makes
+   after each reply. Plans, memories and places only talked about are not moves. The server accepts only
+   short place names without quotes or sentence punctuation.
+5. **The partner is told** where both are (`conversation-13`), so it can answer 「ここはどこ？」. Narrated
+   events fit the place too. Like the order, the setting can lag one exchange.
+6. **The sidebar shows "Setting"**, with furigana, above the learner's scene, objectives and menu.
+7. A school as the place counts for the age limit of the close friend style (ADR 021).
+
+## Test
+
+Gemma 4 12B on llama-server, `scripts/eval_scene_manager.py`, one run, developer-written draft cases:
+
+| Cases | Before | After |
+|---|---|---|
+| Earlier cases (orders, endings, objectives) fully right | 22 of 24 | 22 of 24 |
+| New setting cases (6 moves, 7 without one) | – | 13 of 13 |
+
+Without any known starting place the same prompt missed two orders and some objectives, which is one reason
+every session now starts with one. Older sessions have none until the manager records a place.
+
+## Consequences
+
+- A partner described without any hint of a place ("We talk about politics") shows "Not known yet".
+- Japanese place names outside the app's own list are written by the model and were not reviewed.

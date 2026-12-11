@@ -379,6 +379,68 @@
   display: grid;
 }
 
+.setup-main {
+  display: grid;
+  gap: 20px;
+}
+
+.scene-fields {
+  padding: 14px 18px;
+}
+
+.scene-fields summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.scene-fields > .stack {
+  margin-top: 10px;
+}
+
+.scene-fields textarea,
+.scene-fields input[type="text"] {
+  font-size: 1rem;
+}
+
+.scene-hint {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.scene-ideas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.scene-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 200px) minmax(0, 1fr);
+  gap: 12px 24px;
+}
+
+.first-speaker,
+.scene-know {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 20px;
+}
+
+.first-speaker label,
+.scene-know label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+@media (max-width: 520px) {
+  .scene-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .setup-panel {
   display: grid;
   gap: 14px;

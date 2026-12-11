@@ -21,6 +21,7 @@ import {
   api,
   errorMessage,
   type Narration,
+  type SessionScene,
   type SessionStatus,
   type Transcript,
   type Turn,
@@ -33,7 +34,7 @@ import type { Recording } from "@/features/voice/useRecorder";
 import { DUCKED_VOLUME, ReplyPlayer } from "./replyPlayer";
 import { ReplyAnalysis } from "@/features/analysis/ReplyAnalysis";
 import { AnnotatedJapaneseText } from "@/features/dictionary/AnnotatedJapaneseText";
-import { PartnerStage } from "./PartnerStage";
+import { PartnerStage, type SessionPartner } from "./PartnerStage";
 import { RobotAvatar, type RobotMood } from "./RobotAvatar";
 import type { Piece } from "./starters";
 import { TurnAudio } from "./TurnAudio";
@@ -79,6 +80,11 @@ const THINKING_TEXT = "Thinking of a reply…";
 
 function isPending(t: Turn) {
   return t.speaker === "learner" && (t.status === "queued" || t.status === "processing");
+}
+
+/** The partner's first line, before the learner has said anything (ADR 018). */
+function isOpening(t: Turn) {
+  return t.speaker === "assistant" && t.in_reply_to_turn_id === null && t.sequence_no === 1;
 }
 
 /** A reply whose speech is still being produced (and that the learner has not cut off). */
@@ -174,6 +180,9 @@ export type WorkspaceLink = {
   starter?: readonly Piece[];
   /** Objectives and the scene card (ADR 009, 011), shown beside the conversation. */
   scene?: ReactNode;
+  partner?: SessionPartner;
+  setting?: SessionScene["setting"];
+  situation?: string | null;
   /** Lines the scene manager narrated (ADR 014), each shown after the reply it followed. */
   narrations?: Narration[];
   /** Set while the partner's wrap-up offer is open: listening is held until the learner picks. */
@@ -358,6 +367,7 @@ export function ConversationPanel({
     [applyEvents, poll, upsert, player],
   );
 
+  const live = sessionStatus !== "ended";
   useEffect(() => {
     let cancelled = false;
     api
@@ -368,13 +378,25 @@ export function ConversationPanel({
           setLoadError(errorMessage(error, "Could not load the conversation."));
           return;
         }
-        data.items.forEach((t) => t.speaker === "assistant" && announced.current.add(t.id));
+        data.items.forEach(
+          (t) =>
+            t.speaker === "assistant" &&
+            (t.status === "completed" || !isOpening(t)) &&
+            announced.current.add(t.id),
+        );
         upsert(data.items);
         const pendingLearner = data.items.find(isPending);
         const pendingAudio = data.items.find(
           (t) => t.speaker === "assistant" && t.audio?.status === "pending",
         );
-        const resume = pendingLearner?.id ?? pendingAudio?.in_reply_to_turn_id;
+        const only = data.items.length === 1 ? data.items[0] : undefined;
+        if (only && isOpening(only)) {
+          // The partner spoke first and the learner has not answered: let them hear it.
+          if (only.audio?.status === "ready") setAutoplayId(only.id);
+          else if (only.audio?.status === "pending") follow(only.id, true);
+          return;
+        }
+        const resume = pendingLearner?.id ?? pendingAudio?.in_reply_to_turn_id ?? pendingAudio?.id;
         if (resume) follow(resume, false);
       });
     return () => {
@@ -391,7 +413,6 @@ export function ConversationPanel({
 
   // Keep the newest turn in view, also when it grows (streaming, furigana loading). An ended
   // conversation is read from the beginning instead.
-  const live = sessionStatus !== "ended";
   useEffect(() => {
     const box = scroller.current;
     if (!box || !live || typeof ResizeObserver === "undefined") return;
@@ -661,6 +682,7 @@ export function ConversationPanel({
   }
 
   const pendingLearner = turns?.find(isPending);
+  const opening = turns?.length === 1 && turns.every(isOpening);
   const busyText = !active
     ? sessionStatus === "ended"
       ? "This session has ended."
@@ -673,7 +695,9 @@ export function ConversationPanel({
           ? pendingLearner.stage === "transcribing"
             ? TRANSCRIBING_TEXT
             : THINKING_TEXT
-          : "Preparing the spoken reply…";
+          : opening
+            ? "Your partner is about to speak…"
+            : "Preparing the spoken reply…";
 
   const disabledReason =
     sessionStatus === "ended"
@@ -681,7 +705,9 @@ export function ConversationPanel({
       : sessionStatus === "paused"
         ? "Paused. Resume the session to continue."
         : pending
-          ? "Waiting for the reply…"
+          ? opening
+            ? "Your partner is about to speak…"
+            : "Waiting for the reply…"
           : sending
             ? "Sending…"
             : null;
@@ -699,7 +725,15 @@ export function ConversationPanel({
       onKeyDownCapture={() => player.unlock()}
     >
       {live && (
-        <PartnerStage scenario={workspace?.scenario} mood={mood} avatar={avatar}>
+        <PartnerStage
+          scenario={workspace?.scenario}
+          mood={mood}
+          avatar={avatar}
+          partner={workspace?.partner}
+          setting={workspace?.setting}
+          situation={workspace?.situation}
+          furigana={furigana}
+        >
           {scene}
         </PartnerStage>
       )}
@@ -760,7 +794,7 @@ export function ConversationPanel({
                   <Fragment key={t.id}>
                     <TurnItem
                       turn={t}
-                      autoPlay={(autoplay || handsFree.on) && autoplayId === t.id}
+                      autoPlay={live && (autoplay || handsFree.on) && autoplayId === t.id}
                       onAutoplay={() => {
                         setPlayingAudioId(t.id);
                         setAutoplayId(null);
@@ -791,7 +825,9 @@ export function ConversationPanel({
                 ))}
                 {thinking && lastTurn?.speaker === "learner" && (
                   <li className="turn turn-assistant turn-thinking">
-                    <span className="turn-speaker">Partner</span>
+                    <span className="turn-speaker">
+                      <PartnerName partner={workspace?.partner} />
+                    </span>
                     <ThinkingDots />
                   </li>
                 )}
@@ -977,7 +1013,6 @@ function TurnItem({
   const audioRef = useRef<HTMLAudioElement>(null);
   const learner = turn.speaker === "learner";
   const selected = learner && workspace?.selectedTurnId === turn.id;
-  const who = learner ? "You" : "Partner";
   // Barge-in: the part of the reply the learner heard, and the rest they cut off.
   const cut = !learner ? turn.interruption : null;
   const heard = cut ? cut.heard_text : turn.text;
@@ -1015,7 +1050,7 @@ function TurnItem({
       aria-current={selected ? "true" : undefined}
     >
       <span className="turn-speaker">
-        {who}
+        {learner ? "You" : <PartnerName partner={workspace?.partner} />}
         {transcriptLabel(turn) && <span className="muted"> · {transcriptLabel(turn)}</span>}
       </span>
       {learner && turn.text ? (
@@ -1062,11 +1097,11 @@ function TurnItem({
       )}
       {!learner &&
         !cut &&
-        turn.status === "processing" &&
+        (turn.status === "processing" || turn.status === "queued") &&
         (turn.text ? <span className="muted turn-state">Still replying…</span> : <ThinkingDots />)}
 
       {!(learner && turn.text) && audio}
-      {!learner && turn.status !== "processing" && turn.audio?.status === "pending" && (
+      {!learner && turn.status === "completed" && turn.audio?.status === "pending" && (
         <span className="muted turn-state">Generating speech…</span>
       )}
       {!learner && turn.audio?.status === "failed" && (
@@ -1082,13 +1117,16 @@ function TurnItem({
 
       {turn.status === "failed" && (
         <span className="turn-state turn-error">
-          Not answered: {turn.error?.message ?? "the reply failed."}{" "}
+          {learner ? "Not answered" : "Your partner could not begin"}:{" "}
+          {turn.error?.message ?? "the reply failed."}{" "}
           {turn.retryable ? (
             <button type="button" onClick={onRetry}>
               Retry
             </button>
-          ) : (
+          ) : learner ? (
             "You can send another reply."
+          ) : (
+            "You can begin instead."
           )}
         </span>
       )}
@@ -1111,6 +1149,11 @@ function TurnItem({
       {notice}
     </li>
   );
+}
+
+/** The partner by name once the learner knows it. */
+function PartnerName({ partner }: { partner?: SessionPartner }) {
+  return partner?.name ? <span lang="ja">{partner.name}</span> : <>Partner</>;
 }
 
 /** Offers a new reply after a correction; the old one stays unless the learner asks. */

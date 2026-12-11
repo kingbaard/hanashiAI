@@ -516,6 +516,43 @@ Correcting the latest turn after the partner has answered now offers "Get a new 
 one". Migration `0015_answered_revision`; new endpoint `regenerateReply`; `Turn.answered_text`.
 Earlier turns are not offered one, because the conversation has already gone on from that reply.
 
+### Knowing the partner (2026-12-10, ADR 012 amendment)
+
+The partner's name and a short description are shown: from the start for friends and colleagues,
+once they have said it for strangers. `SessionScene.partner`; prompt `conversation-9`; no migration.
+
+### The learner's own scene (2026-12-10, ADR 017)
+
+Optional situation, partner description, name and "know each other / have never met" in the session
+setup. Migration `0016_session_setup`; `SessionCreate.setup` and `Session.setup`; prompts
+`conversation-10`, `reply-analysis-prompt-7`, `scene-manager-prompt-3` and `objectives-prompt-3`. Their
+instructions are unchanged when no scene is described.
+
+### The partner may speak first (2026-12-10, ADR 018)
+
+"Who speaks first?" in the session setup. Migration `0017_partner_opening`; `SessionCreate.first_speaker`;
+voice-lane job `open_conversation`.
+
+### A voice for the partner (2026-12-10, ADR 019)
+
+A step before the conversation proposes a voice that fits the partner; the learner can hear and change it.
+Migration `0018_partner_voice`; scene-lane job `cast_voice` (`voice-casting-prompt-1`) for described partners.
+
+### Business speaking style (2026-12-10, ADR 020)
+
+Available without an adapter: prompt `conversation-11` with business instructions and examples; the beginner
+adapter is off in this style. Not yet reviewed by a Japanese speaker.
+
+### Close friend speaking style (2026-12-10, ADR 021)
+
+Available without an adapter: prompt `conversation-12`, opinions on any subject
+unless anyone may be under 18. Not yet reviewed by a Japanese speaker.
+
+### Setting in the sidebar (2026-12-10, ADR 022)
+
+The scene manager keeps where the learner and the partner are; the sidebar shows it and the partner is told.
+No migration.
+
 ## Follow-on milestones (P1/P2, not MVP blockers)
 
 - **P1-A:** feedback disputes, independent recheck and dispute audit trail (FR-036/038, FR-091).

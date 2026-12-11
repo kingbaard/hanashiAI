@@ -8,6 +8,7 @@ provenance, not how well an adapter speaks a style.
 from __future__ import annotations
 
 import json
+import uuid
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
@@ -16,12 +17,16 @@ import httpx
 import pytest
 
 from app.core.settings import Settings
+from app.db.models import ConversationSession, Turn
+from app.domain.ages import may_involve_minor
+from app.domain.setup import SessionSetup
 from app.prompts import analysis as analysis_prompt
 from app.prompts.conversation import system_prompt
 from app.providers.errors import ProviderError, ProviderErrorCode
 from app.providers.fake import FakeAnalysisModel, FakeConversationModel
 from app.providers.openai_compatible import OpenAICompatibleConversationModel
-from app.providers.types import ConversationContext, ReplyAnalysisInput
+from app.providers.types import ConversationContext, ConversationTurn, ReplyAnalysisInput
+from app.services.turns import build_context
 from tests.conftest import TRUSTED_ORIGIN, drain
 from tests.test_analysis import _say, with_providers
 
@@ -46,8 +51,8 @@ async def test_styles_without_an_adapter_are_listed_as_unavailable(api: httpx.As
         ("standard", True, None),
         ("kansai", False, "adapter_not_configured"),
         ("tsugaru", False, "adapter_not_configured"),
-        ("business", False, "adapter_not_configured"),
-        ("close_friend", False, "adapter_not_configured"),
+        ("business", True, None),  # spoken from the prompt alone (ADR 020)
+        ("close_friend", True, None),  # likewise (ADR 021)
     ]
     r = await _create(api, speaking_style="kansai")
     assert r.status_code == 422 and r.json()["error"]["code"] == "style_unavailable"
@@ -58,13 +63,15 @@ async def test_styles_without_an_adapter_are_listed_as_unavailable(api: httpx.As
 @pytest.mark.db
 async def test_style_and_register_must_fit_the_scenario(styled_api: httpx.AsyncClient) -> None:
     items = {s["id"]: s for s in (await styled_api.get("/api/v1/speaking-styles")).json()["items"]}
-    assert items["kansai"]["available"] and not items["business"]["available"]
+    assert items["kansai"]["available"] and not items["tsugaru"]["available"]
     # Close friend is casual only; the restaurant scenario is polite only.
     assert (
         await _create(styled_api, scenario="restaurant", speaking_style="close_friend")
     ).status_code == 422
     assert (await _create(styled_api, speaking_style="close_friend", register="polite")).status_code == 422
     assert (await _create(styled_api, speaking_style="unknown")).status_code == 422
+    strangers = {"acquainted": False}
+    assert (await _create(styled_api, speaking_style="close_friend", setup=strangers)).status_code == 422
     friend = await _create(styled_api, speaking_style="close_friend")
     assert friend.status_code == 201 and friend.json()["register"] == "casual"  # the shared register
 
@@ -115,9 +122,61 @@ def _context(style: str) -> ConversationContext:
     )
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        *("私、17歳なんだ。", "１６才です", "十七歳", "高校生だよ", "まだ高2", "未成年だから"),
+        *("I'm 15", "I'm 15です", "a 16-year-old", "16 years old", "We are classmates.", "JKだよ"),
+        *("二人とも生徒で、放課後の教室にいる", "じゅうななさい"),
+    ],
+)
+def test_the_adult_part_is_left_out_if_anyone_may_be_a_minor(text: str) -> None:
+    adult = "Everyone here is an adult"
+    friend = _context("close_friend")
+    assert adult in system_prompt(friend)
+    said = friend.model_copy(update={"learner_text": text})
+    earlier = friend.model_copy(
+        update={"history": (ConversationTurn(speaker="learner", text=text, interrupted=False),)}
+    )
+    scene = friend.model_copy(update={"setup": SessionSetup(situation=text)})
+    long_ago = friend.model_copy(update={"minor_possible": True})
+    for context in (said, earlier, scene, long_ago):
+        prompt = system_prompt(context)
+        assert adult not in prompt and "out of the question" in prompt
+
+
+@pytest.mark.parametrize("text", ["二十歳です", "28歳", "十八歳", "I'm 25", "三十七歳", "会社で働いてる"])
+def test_adult_ages_are_not_taken_for_minors(text: str) -> None:
+    assert not may_involve_minor([text])
+
+
+@pytest.mark.db
+async def test_an_age_outside_the_history_is_not_forgotten(
+    styled_api: httpx.AsyncClient, job_ctx: Any
+) -> None:
+    ctx = with_providers(job_ctx, conversation=FakeConversationModel("fake", style_models=ADAPTERS))
+    sid = (await _create(styled_api, speaking_style="close_friend")).json()["id"]
+    for text, expected in (("元気？", False), ("私、17歳なんだ。", True), ("うそ、20歳だよ。", True)):
+        tid = await _say(styled_api, sid, text)
+        async with job_ctx.sessionmaker() as db:
+            learner = await db.get(Turn, uuid.UUID(tid))
+            session = await db.get(ConversationSession, uuid.UUID(sid))
+            context = await build_context(db, session, learner, history_turns=0)
+        assert context.minor_possible is expected
+        await drain(ctx, "voice")
+
+
 def test_prompts_carry_the_style() -> None:
     assert "Kansai dialect" in system_prompt(_context("kansai"))
     assert "dialect" not in system_prompt(_context("standard"))
+    business = system_prompt(_context("business"))
+    assert "お世話になっております" in business and "さっそく拝見します" in business
+    assert "さっそく拝見します" not in system_prompt(_context("standard"))
+    friend = system_prompt(_context("close_friend"))
+    assert "close friend of many years" in friend and "まじで？またゲーム" in friend
+    # The scenario's own role and goal would keep the talk to pleasant small talk.
+    assert "daily life and interests" not in friend and "Scenario goal" not in friend
+    assert "may be under 18" in friend and "Everyone here is an adult" in friend
     data = analysis_prompt._data(
         ReplyAnalysisInput(
             turn_id="t",
@@ -154,9 +213,11 @@ async def test_openai_compatible_adapter_requests_the_adapter_model() -> None:
     assert seen[-1]["model"] == "fake-kansai-lora" and reply.model_id == "fake-kansai-lora"
     await model.generate(_context("standard"))
     assert seen[-1]["model"] == "base-model"
+    await model.generate(_context("business"))  # prompt-only: the base model, on purpose
+    assert seen[-1]["model"] == "base-model"
     with pytest.raises(ProviderError) as exc:
-        await model.generate(_context("business"))  # not configured: no silent fallback
-    assert exc.value.code is ProviderErrorCode.CONFIGURATION_ERROR and len(seen) == 2
+        await model.generate(_context("tsugaru"))  # not configured: no silent fallback
+    assert exc.value.code is ProviderErrorCode.CONFIGURATION_ERROR and len(seen) == 3
 
 
 def test_settings_reject_unknown_style_ids(tmp_path: Path) -> None:

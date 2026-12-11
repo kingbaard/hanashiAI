@@ -20,8 +20,10 @@ from app.core.settings import (
     ModelRoleConfig,
     Settings,
 )
+from app.domain.voices import Voice
 from app.providers.errors import ProviderError, ProviderErrorCode
 from app.providers.fake import (
+    FAKE_VOICES,
     FakeAnalysisModel,
     FakeConversationModel,
     FakeDictionaryProvider,
@@ -45,6 +47,7 @@ from app.providers.protocols import (
     SpeechRecognizer,
     SpeechSynthesizer,
 )
+from app.providers.voicevox import VOICES as VOICEVOX_VOICES
 from app.providers.voicevox import VoicevoxSpeechSynthesizer
 
 
@@ -62,6 +65,7 @@ class ProviderSet:
     analysis_config: ModelRoleConfig
     tts_config: ModelRoleConfig
     scene_manager_config: ModelRoleConfig
+    tts_voices: tuple[Voice, ...] = ()  # offered for the partner (ADR 019); empty: no choice
 
 
 def _require(value: str | None, *, role: str, provider: str, name: str) -> str:
@@ -212,6 +216,9 @@ _DICTIONARY: dict[str, Callable[[Settings], DictionaryProvider]] = {
 }
 
 
+_TTS_VOICES: dict[str, tuple[Voice, ...]] = {FAKE_PROVIDER: FAKE_VOICES, VOICEVOX_PROVIDER: VOICEVOX_VOICES}
+
+
 def _resolve_settings[T](
     registry: dict[str, Callable[[Settings], T]], cfg: ModelRoleConfig, settings: Settings
 ) -> T:
@@ -253,4 +260,5 @@ def build_providers(settings: Settings) -> ProviderSet:
         analysis_config=analysis_cfg,
         tts_config=tts_cfg,
         scene_manager_config=scene_cfg,
+        tts_voices=_TTS_VOICES.get(tts_cfg.provider, ()),
     )

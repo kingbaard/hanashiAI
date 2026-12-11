@@ -105,6 +105,98 @@
     "dock" auto / minmax(0, 1fr);
 }
 
+/* --- Before the conversation: the partner's voice (ADR 019) --- */
+
+.voice-stage {
+  grid-row: 3;
+  display: grid;
+  grid-template-columns: clamp(260px, 27vw, 360px) minmax(0, 620px);
+  align-content: start;
+  justify-content: center;
+  gap: 12px 40px;
+  min-height: 0;
+  padding: 12px 20px 20px;
+  overflow-y: auto;
+}
+
+.voice-stage .stage {
+  grid-area: auto;
+  min-height: auto;
+  overflow: visible;
+  padding: 20px 0 0;
+}
+
+.voice-choice {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  padding-top: 20px;
+}
+
+.voice-choice h2,
+.voice-choice p {
+  margin: 0;
+}
+
+.voice-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px;
+}
+
+.voice-option {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.voice-option input {
+  margin-top: 3px;
+}
+
+.voice-option:has(:checked) {
+  border-color: var(--primary);
+  background: var(--primary-subtle);
+}
+
+.voice-option .option-note {
+  display: block;
+}
+
+.voice-suggested {
+  grid-column: 1 / -1;
+}
+
+.voice-begin {
+  position: sticky;
+  bottom: -20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 12px 0 20px;
+  background: var(--canvas);
+}
+
+@media (max-width: 767px) {
+  .voice-stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .voice-stage .stage {
+    padding-top: 0;
+  }
+
+  .voice-choice {
+    padding-top: 0;
+  }
+}
+
 /* --- The partner --- */
 
 .stage {
@@ -159,6 +251,51 @@
 .stage-name {
   font-size: 1.0625rem;
   font-weight: 620;
+}
+
+.stage-about {
+  overflow-wrap: anywhere;
+}
+
+.stage-setting,
+.stage-situation {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.stage-setting h3,
+.stage-setting p,
+.stage-situation h3,
+.stage-situation p {
+  margin: 0;
+  font-size: inherit;
+}
+
+.stage-setting .place-ja {
+  font-size: 1rem;
+  font-weight: 550;
+}
+
+.stage-setting dl {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.stage-setting dl > div {
+  display: grid;
+  grid-template-columns: 4em minmax(0, 1fr);
+  align-items: baseline;
+}
+
+.stage-setting dt {
+  color: var(--text-muted);
+}
+
+.stage-setting dd {
+  margin: 0;
 }
 
 .stage-status {
@@ -805,12 +942,38 @@ button.mic:hover:not(:disabled) {
     text-align: left;
   }
 
-  .stage-who .muted {
+  .stage-situation,
+  .stage-who .stage-about,
+  .stage-who .stage-unnamed {
     display: none;
   }
 
   .stage-status {
     margin: 0 !important;
+  }
+
+  /* One line: the place in Japanese. */
+  .stage-setting {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    padding-top: 6px;
+  }
+
+  .stage-setting dl {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 16px;
+  }
+
+  .stage-setting dl > div {
+    display: flex;
+    gap: 6px;
+  }
+
+  .stage-setting dd .place-en {
+    display: none;
   }
 
   .stage-more {

@@ -16,12 +16,18 @@ from app.jobs.queue import NO_HOLD, Hold
 from app.services.scenes import KIND_GENERATE_OBJECTIVES
 from app.services.session_summary import KIND_SUMMARIZE_SESSION
 from app.services.session_title import KIND_TITLE_SESSION
-from app.services.turns import KIND_ANALYZE_REPLY, KIND_CONVERSATION_REPLY, KIND_TRANSCRIBE
+from app.services.turns import (
+    KIND_ANALYZE_REPLY,
+    KIND_CONVERSATION_REPLY,
+    KIND_OPEN_CONVERSATION,
+    KIND_TRANSCRIBE,
+)
 
 # Transcription counts: the reply to what is being transcribed comes next.
-REPLY_KINDS = (KIND_TRANSCRIBE, KIND_CONVERSATION_REPLY)
+REPLY_KINDS = (KIND_TRANSCRIBE, KIND_CONVERSATION_REPLY, KIND_OPEN_CONVERSATION)
 ANALYSIS_KINDS = (KIND_ANALYZE_REPLY, KIND_SUMMARIZE_SESSION, KIND_TITLE_SESSION)
-# manage_scene is not held: it is short, and the next reply should see the scene it updates.
+# manage_scene and cast_voice are not held: they are short, and the learner or the next reply
+# waits for what they decide.
 SCENE_KINDS = (KIND_GENERATE_OBJECTIVES,)
 
 

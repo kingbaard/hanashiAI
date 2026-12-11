@@ -15,6 +15,7 @@ import {
   type SpeakingStyleId,
 } from "@/lib/api/client";
 import { REGISTER_LABELS, SKILL_LABELS } from "@/lib/labels";
+import { NO_SCENE, SceneFields, toSetup, type Scene } from "./SceneFields";
 import { useScenarios } from "./useScenarios";
 import { useSpeakingStyles } from "./useSpeakingStyles";
 
@@ -36,6 +37,8 @@ export function NewSessionForm({ initialScenario }: { initialScenario?: string }
   const [styleId, setStyleId] = useState<SpeakingStyleId>("standard");
   const [register, setRegister] = useState<Register | null>(null);
   const [objectives, setObjectives] = useState(false);
+  const [partnerFirst, setPartnerFirst] = useState(false);
+  const [scene, setScene] = useState<Scene>(NO_SCENE);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   // The server takes the level from the saved settings, so a change must arrive first.
@@ -51,9 +54,13 @@ export function NewSessionForm({ initialScenario }: { initialScenario?: string }
   const registers = selected?.registers.filter((r) => !style || style.registers.includes(r)) ?? [];
   const effectiveRegister = register && registers.includes(register) ? register : registers[0];
 
+  // Elsewhere the role decides, and close friends know each other.
+  const asksAcquainted = selected?.id === "free_conversation" && style?.id !== "close_friend";
+
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (!selected) return;
+    const setup = toSetup(scene, asksAcquainted);
     setStarting(true);
     setError(null);
     const { data, error } = await api.POST("/api/v1/sessions", {
@@ -62,6 +69,8 @@ export function NewSessionForm({ initialScenario }: { initialScenario?: string }
         register: effectiveRegister,
         speaking_style: style?.id ?? "standard",
         objectives,
+        first_speaker: partnerFirst ? "partner" : "learner",
+        ...(setup && { setup }),
       },
     });
     if (data) {
@@ -76,28 +85,37 @@ export function NewSessionForm({ initialScenario }: { initialScenario?: string }
   if (!scenarios || !selected) return <p className="muted">Loading scenarios…</p>;
   return (
     <form onSubmit={onSubmit} className="setup">
-      <fieldset className="scenario-choice">
-        <legend>Scenario</legend>
-        <div className="scenario-grid">
-          {scenarios.map((s) => (
-            <label key={s.id} className="scenario-card" data-scenario={s.id}>
-              <input
-                type="radio"
-                className="visually-hidden"
-                name={`${id}-scenario`}
-                value={s.id}
-                checked={s.id === selected.id}
-                onChange={() => setScenarioId(s.id)}
-              />
-              <ScenarioArt scenario={s.id} />
-              <ScenarioText scenario={s} />
-              <span className="chosen-mark" aria-hidden="true">
-                <Check size={16} strokeWidth={3} />
-              </span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <div className="setup-main">
+        <fieldset className="scenario-choice">
+          <legend>Scenario</legend>
+          <div className="scenario-grid">
+            {scenarios.map((s) => (
+              <label key={s.id} className="scenario-card" data-scenario={s.id}>
+                <input
+                  type="radio"
+                  className="visually-hidden"
+                  name={`${id}-scenario`}
+                  value={s.id}
+                  checked={s.id === selected.id}
+                  onChange={() => setScenarioId(s.id)}
+                />
+                <ScenarioArt scenario={s.id} />
+                <ScenarioText scenario={s} />
+                <span className="chosen-mark" aria-hidden="true">
+                  <Check size={16} strokeWidth={3} />
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <SceneFields
+          scenarioId={selected.id}
+          asksAcquainted={asksAcquainted}
+          register={effectiveRegister}
+          scene={scene}
+          onChange={setScene}
+        />
+      </div>
 
       <div className="setup-panel panel">
         <div className="setup-row">
@@ -148,6 +166,27 @@ export function NewSessionForm({ initialScenario }: { initialScenario?: string }
               </label>
             );
           })}
+        </fieldset>
+        <fieldset className="first-speaker">
+          <legend>Who speaks first?</legend>
+          <label>
+            <input
+              type="radio"
+              name={`${id}-first`}
+              checked={!partnerFirst}
+              onChange={() => setPartnerFirst(false)}
+            />
+            I do
+          </label>
+          <label>
+            <input
+              type="radio"
+              name={`${id}-first`}
+              checked={partnerFirst}
+              onChange={() => setPartnerFirst(true)}
+            />
+            My partner
+          </label>
         </fieldset>
         <label className="check-field">
           <input

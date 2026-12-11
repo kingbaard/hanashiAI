@@ -127,6 +127,12 @@ class ConversationSession(_Timestamps, Base):
     analysis_generation: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
     # Speaking style of the AI partner, fixed at creation (ADR 007; app.domain.styles).
     speaking_style: Mapped[str] = mapped_column(String(32), server_default="standard", nullable=False)
+    # The learner's own situation and partner (ADR 017; app.domain.setup), fixed at creation.
+    setup: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    # ADR 019: the voice the learner confirmed for the partner (the TTS provider's ID), and the
+    # one proposed for them (app.domain.voices.VoiceCasting). Both null: the configured voice.
+    voice: Mapped[str | None] = mapped_column(String(64))
+    voice_casting: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # M8 deletion: set when the learner deletes the session (status ``deleting``, hidden from
     # every read). ``purge_audio_keys`` is the outbox of audio objects still to remove after the
@@ -180,7 +186,10 @@ class Turn(_Timestamps, Base):
         CheckConstraint(_in("status", TURN_STATUSES), name="status"),
         CheckConstraint("input_mode IS NULL OR input_mode IN ('text', 'voice')", name="input_mode"),
         CheckConstraint(
-            "(speaker = 'assistant') = (in_reply_to_turn_id IS NOT NULL)", name="assistant_reply_link"
+            # An assistant turn answers a learner turn, or opens the session (ADR 018).
+            "CASE WHEN speaker = 'assistant' THEN in_reply_to_turn_id IS NOT NULL OR sequence_no = 1 "
+            "ELSE in_reply_to_turn_id IS NULL END",
+            name="assistant_reply_link",
         ),
         CheckConstraint("stage IS NULL OR stage IN ('transcribing', 'replying')", name="stage"),
         CheckConstraint(
@@ -305,7 +314,8 @@ class TranscriptRevision(Base):
 class SceneStateRow(Base):
     """One version of a session's scene (ADR 009). Immutable; the highest version is current.
 
-    Version 0 is the starting scene (no source turn, no manager). Each later version records
+    Version 0 is the starting scene (no source turn); the manager completes it once if the learner
+    described the scene, with where the characters are (ADR 022). Each later version records
     what the scene manager did after one AI reply: the tool calls it made, whether the server
     accepted each, and the resulting state (``app.domain.scenes.SceneState`` as JSON).
     """

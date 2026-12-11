@@ -14,6 +14,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.domain.objectives import Objective
 from app.domain.personas import Persona
 from app.domain.scenes import RestaurantScene, SceneState, ToolCall
+from app.domain.setup import SessionSetup
+from app.domain.voices import Voice
 
 
 class _Frozen(BaseModel):
@@ -74,6 +76,8 @@ class ConversationContext(_Frozen):
     skill_level: str
     history: tuple[ConversationTurn, ...] = ()
     learner_text: str
+    # The partner speaks first (ADR 018): no learner text, and no history.
+    opening: bool = False
     # Distinguishes confirmed learner text from unconfirmed ASR (TDD §5.3).
     learner_text_source: Literal["asr", "confirmed"]
     # Speaking style of the partner (ADR 007); selects the adapter model.
@@ -82,6 +86,11 @@ class ConversationContext(_Frozen):
     scene: SceneState | None = None
     # Who the partner is (ADR 012); None gives the generic role only.
     persona: Persona | None = None
+    # What the learner asked for (ADR 017).
+    setup: SessionSetup | None = None
+    # Something said anywhere in the session, also before ``history``, suggests that someone is
+    # under 18 (ADR 021).
+    minor_possible: bool = False
 
 
 class ConversationReply(_Frozen):
@@ -176,6 +185,8 @@ class ReplyAnalysisInput(_Frozen):
     explanation_language: Literal["en", "ja"] = "en"
     # Session speaking style (ADR 007): forms that fit it are not errors.
     speaking_style: str = "standard"
+    # The situation as the learner described it before the session (ADR 017).
+    situation: str | None = None
 
 
 class ReplyAnalysisOutput(_Frozen):
@@ -355,9 +366,11 @@ class SceneManagerInput(_Frozen):
     turns: tuple[ConversationTurn, ...]
     objectives: tuple[Objective, ...] = ()  # ADR 011; met ones are in ``state.objectives_met``
     skill_level: str = "beginner"
+    situation: str | None = None  # as the learner described it (ADR 017)
     partner: str | None = None  # who the partner plays, for narrating what they do (ADR 014)
     narration: bool = False  # asks for something to happen instead of for a record (ADR 014)
     idea: str | None = None  # with ``narration``: what happens, for the manager to fit and phrase
+    locate: bool = False  # asks where the learner's own scene starts; no turns yet (ADR 022)
 
 
 class SceneManagerOutput(_Frozen):
@@ -371,13 +384,35 @@ class SceneManagerOutput(_Frozen):
 
 
 class ObjectivesInput(_Frozen):
-    """What a session's objectives are written for (ADR 011). Server data only: no learner text."""
+    """What a session's objectives are written for (ADR 011): server data, and the learner's own
+    description of the scene if they gave one (ADR 017)."""
 
     scenario: str
     target_register: Register
     skill_level: str
     language: Literal["en", "ja"]  # the learner's explanation language
     restaurant: RestaurantScene | None = None
+    situation: str | None = None
+    partner: str | None = None
+
+
+class VoiceCastingInput(_Frozen):
+    """A partner to find a voice for (ADR 019), as the learner described them."""
+
+    partner: str
+    name: str
+    situation: str | None = None
+    voices: tuple[Voice, ...]
+
+
+class VoiceCastingOutput(_Frozen):
+    """The chosen voice's ID, unchecked."""
+
+    voice: str
+    provider: str
+    model_id: str
+    prompt_version: str
+    usage: ProviderUsage | None = None
 
 
 class ObjectivesOutput(_Frozen):

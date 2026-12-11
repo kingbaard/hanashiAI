@@ -35,6 +35,7 @@ import { useSessionAnalyses, useSessionSummary } from "@/features/workspace/useS
 import { useScenarios } from "./useScenarios";
 import { ObjectivesCard } from "@/features/scene/ObjectivesCard";
 import { confirmDelete, deleteSession } from "./deleteSession";
+import { VoiceStage } from "./VoiceStage";
 import { SceneCard } from "@/features/scene/SceneCard";
 import { useScene } from "@/features/scene/useScene";
 
@@ -132,7 +133,11 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
       return isCurrent(a, turn) ? tone(a) : "waiting";
     },
     scenario: session?.scenario,
-    starter: session ? starterFor(session.scenario, session.register) : undefined,
+    // A general first line would not fit a scene of the learner's own.
+    starter:
+      session && !session.setup?.situation
+        ? starterFor(session.scenario, session.register)
+        : undefined,
     scene: (scene?.objectives || scene?.restaurant) && (
       <>
         {/* After the session the objectives are in Conversation Analysis. */}
@@ -141,6 +146,9 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
       </>
     ),
     narrations: scene?.narrations,
+    partner: scene?.partner,
+    setting: scene ? scene.setting : undefined,
+    situation: session?.setup?.situation,
     wrapUp:
       wrapUpOpen && wrap
         ? {
@@ -253,6 +261,8 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
     panelToggle.current?.focus();
   }
 
+  const choosingVoice = session.choosing_voice;
+
   return (
     <main id="main" className={`session${ended ? " session-review" : ""}`}>
       <header className="session-bar">
@@ -278,7 +288,7 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
             {about.join(" · ")}
           </p>
         </div>
-        {!ended && (
+        {!ended && !choosingVoice && (
           <button
             type="button"
             className="quiet panel-toggle"
@@ -291,7 +301,7 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
           </button>
         )}
         <div className="session-controls" role="group" aria-label="Session controls">
-          {session.status === "active" && (
+          {session.status === "active" && !choosingVoice && (
             <button type="button" className="quiet" onClick={() => run("pause")} disabled={busy}>
               <Pause aria-hidden="true" size={18} />
               <span>Pause</span>
@@ -366,26 +376,42 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
         {announcement}
       </p>
 
-      <div className={`session-body${showPanel ? " with-panel" : ""}`}>
-        <ConversationPanel sessionId={sessionId} sessionStatus={session.status} workspace={link} />
-        {showPanel && (
-          <AnalysisPanel
-            session={session}
-            turns={turns ?? []}
-            replies={replies}
-            selected={selected}
-            analyses={analyses}
-            summary={{ ...summary, objectives: scene?.objectives ?? null }}
-            state={panel}
-            furigana={furigana}
-            onSelectReply={selectReply}
-            onState={(change) => setPanel((p) => ({ ...p, ...change }))}
-            onOpen={open}
-            onTranscript={onTranscript}
-            onClose={ended ? undefined : closePanel}
+      {choosingVoice ? (
+        <VoiceStage
+          session={session}
+          partner={scene?.partner}
+          furigana={furigana}
+          onChosen={(chosen) => {
+            setSession(chosen);
+            headingRef.current?.focus();
+          }}
+        />
+      ) : (
+        <div className={`session-body${showPanel ? " with-panel" : ""}`}>
+          <ConversationPanel
+            sessionId={sessionId}
+            sessionStatus={session.status}
+            workspace={link}
           />
-        )}
-      </div>
+          {showPanel && (
+            <AnalysisPanel
+              session={session}
+              turns={turns ?? []}
+              replies={replies}
+              selected={selected}
+              analyses={analyses}
+              summary={{ ...summary, objectives: scene?.objectives ?? null }}
+              state={panel}
+              furigana={furigana}
+              onSelectReply={selectReply}
+              onState={(change) => setPanel((p) => ({ ...p, ...change }))}
+              onOpen={open}
+              onTranscript={onTranscript}
+              onClose={ended ? undefined : closePanel}
+            />
+          )}
+        </div>
+      )}
     </main>
   );
 }

@@ -20,6 +20,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.domain.happenings import NarrationKind
 from app.domain.objectives import Objective, ObjectiveMet
+from app.domain.personas import persona_for
+from app.domain.setup import SessionSetup
 
 Stage = Literal["seated", "ordering", "eating", "paying", "leaving"]
 STAGES: tuple[Stage, ...] = ("seated", "ordering", "eating", "paying", "leaving")
@@ -48,6 +50,7 @@ class ShopTemplate:
     name: str
     reading: str
     shop_type: str  # how staff would describe the place, in Japanese
+    en: str  # the kind of place, in English
     items: tuple[ItemTemplate, ...]
     mains: int  # how many main dishes a session's menu has
     others: int  # how many sides, drinks and desserts
@@ -59,6 +62,7 @@ RESTAURANT_SHOPS: tuple[ShopTemplate, ...] = (
         "らーめん一番",
         "らーめんいちばん",
         "ラーメン屋",
+        "A ramen shop",
         (
             ItemTemplate("shoyu_ramen", "醤油ラーメン", "しょうゆラーメン", 800, "main"),
             ItemTemplate("miso_ramen", "味噌ラーメン", "みそラーメン", 850, "main"),
@@ -80,6 +84,7 @@ RESTAURANT_SHOPS: tuple[ShopTemplate, ...] = (
         "ひなた食堂",
         "ひなたしょくどう",
         "定食屋",
+        "A set-meal restaurant",
         (
             ItemTemplate("karaage_teishoku", "唐揚げ定食", "からあげていしょく", 950, "main"),
             ItemTemplate("saba_teishoku", "さばの味噌煮定食", "さばのみそにていしょく", 1000, "main"),
@@ -101,6 +106,7 @@ RESTAURANT_SHOPS: tuple[ShopTemplate, ...] = (
         "喫茶こもれび",
         "きっさこもれび",
         "喫茶店",
+        "A traditional coffee shop",
         (
             ItemTemplate("napolitan", "ナポリタン", "ナポリタン", 900, "main"),
             ItemTemplate("curry_rice", "カレーライス", "カレーライス", 950, "main"),
@@ -117,7 +123,24 @@ RESTAURANT_SHOPS: tuple[ShopTemplate, ...] = (
     ),
 )
 SHOPS_BY_ID: dict[str, ShopTemplate] = {s.id: s for s in RESTAURANT_SHOPS}
-SCENE_SCENARIOS = frozenset({"restaurant"})
+
+# Where a session starts (ADR 022): by partner, because the place goes with who they are.
+_START_PLACES: dict[str, tuple[str, str]] = {
+    "tanaka": ("商店街", "A shopping street"),
+    "kobayashi": ("駅の改札前", "By the station ticket gates"),
+    "ishii": ("ホテルのフロント", "A hotel front desk"),
+    "nakamura": ("駅前の通り", "The street outside a station"),
+    "yamamoto": ("オフィス", "The office"),
+    "suzuki": ("オフィス", "The office"),
+    "kato": ("会議室", "A meeting room"),
+    "hayashi": ("大学のラウンジ", "A university lounge"),
+}
+_FREE_PLACES: tuple[tuple[str, str], ...] = (
+    ("カフェ", "A café"),
+    ("公園のベンチ", "A park bench"),
+    ("川沿いの道", "A path along the river"),
+    ("駅前の広場", "The square outside a station"),
+)
 
 
 # ------------------------------------------------------------------ state
@@ -178,8 +201,26 @@ class Narration(_Model):
     after_turn_id: str
 
 
+class Place(_Model):
+    ja: str
+    en: str
+
+
+class Setting(_Model):
+    """Where the two characters are (ADR 022). Usually together; None: not known."""
+
+    learner: Place | None = None
+    partner: Place | None = None
+
+    @property
+    def together(self) -> Place | None:
+        here, there = self.learner, self.partner
+        return here if here and there and here.ja == there.ja else None
+
+
 class SceneState(_Model):
     restaurant: RestaurantScene | None = None
+    setting: Setting | None = None
     wrap_up: WrapUp | None = None
     narrations: tuple[Narration, ...] = ()
     # Objectives reached so far (ADR 011); the objectives themselves are stored per session.
@@ -189,11 +230,26 @@ class SceneState(_Model):
         return {m.objective_id for m in self.objectives_met}
 
 
-def new_scene(scenario: str, session_id: uuid.UUID) -> SceneState | None:
-    """The starting scene of a session, or None if its scenario has none. Picks are seeded by the
-    session ID, so a session's scene can be reproduced."""
-    if scenario not in SCENE_SCENARIOS:
+def needs_locating(scenario: str, setup: SessionSetup | None) -> bool:
+    """Whether the starting place is in the learner's own words (ADR 017), for the manager to
+    read. A restaurant session is always at its shop."""
+    return scenario != "restaurant" and setup is not None and bool(setup.situation or setup.partner)
+
+
+def _start_setting(scenario: str, session_id: uuid.UUID, setup: SessionSetup | None) -> Setting | None:
+    if needs_locating(scenario, setup):
         return None
+    rng = random.Random(session_id.int ^ 0x5E77)  # noqa: S311 - variety, not security
+    place = _START_PLACES.get(persona_for(scenario, session_id, setup).id) or rng.choice(_FREE_PLACES)
+    here = Place(ja=place[0], en=place[1])
+    return Setting(learner=here, partner=here)
+
+
+def new_scene(scenario: str, session_id: uuid.UUID, setup: SessionSetup | None = None) -> SceneState:
+    """The starting scene of a session. Picks are seeded by the session ID, so a session's scene
+    can be reproduced."""
+    if scenario != "restaurant":
+        return SceneState(setting=_start_setting(scenario, session_id, setup))
     rng = random.Random(session_id.int)  # noqa: S311 - variety, not security
     shop = rng.choice(RESTAURANT_SHOPS)
     mains = [i for i in shop.items if i.category == "main"]
@@ -204,14 +260,16 @@ def new_scene(scenario: str, session_id: uuid.UUID) -> SceneState | None:
         for i in shop.items  # template order: mains first, as on a printed menu
         if i in picked
     )
+    here = Place(ja=shop.name, en=shop.en)
     return SceneState(
+        setting=Setting(learner=here, partner=here),
         restaurant=RestaurantScene(
             template_id=shop.id,
             shop_name=shop.name,
             shop_reading=shop.reading,
             shop_type=shop.shop_type,
             menu=menu,
-        )
+        ),
     )
 
 
@@ -271,6 +329,66 @@ def narration_problem(state: SceneState, text: str) -> str | None:
     return None
 
 
+WHO = ("both", "learner", "partner")
+_PLACE_JA = re.compile(r"[^\n「」『』\"。！？!?]{1,24}")
+_PLACE_EN = re.compile(r"[ -!#-~À-ſ’]{2,48}")
+
+
+def _place(args: dict[str, Any]) -> Place | None:
+    """The place in a call, or None if it is not a short place name in both languages."""
+    ja = str(args.get("place_ja") or "").strip().rstrip("。")
+    en = str(args.get("place_en") or "").strip().rstrip(".")
+    if not (_PLACE_JA.fullmatch(ja) and _JAPANESE.search(ja) and _PLACE_EN.fullmatch(en)):
+        return None
+    return Place(ja=ja, en=en[0].upper() + en[1:])
+
+
+def setting_tool(description: str) -> dict[str, Any]:
+    return _fn(
+        "set_setting",
+        description,
+        {
+            "who": {"type": "string", "enum": list(WHO), "description": "Whose place this is."},
+            "place_ja": {"type": "string", "description": "The place, a short Japanese noun phrase."},
+            "place_en": {"type": "string", "description": "The same place in a few English words."},
+        },
+        ["who", "place_ja", "place_en"],
+    )
+
+
+def locate_tools() -> list[dict[str, Any]]:
+    """The tools for reading the starting place from the learner's own scene (ADR 022)."""
+    return [
+        _fn(
+            "set_places",
+            "State where each of the two is when the conversation starts.",
+            {
+                f"{who}_{lang}": {"type": "string", "description": text.format(who=who)}
+                for who in ("learner", "partner")
+                for lang, text in (
+                    ("ja", "Where the {who} is: a short Japanese noun phrase."),
+                    ("en", "The same place in a few English words."),
+                )
+            },
+            ["learner_ja", "learner_en", "partner_ja", "partner_en"],
+        ),
+        _fn("place_unknown", "The description does not say or suggest any place.", {}, []),
+    ]
+
+
+def starting_calls(calls: tuple[ToolCall, ...]) -> tuple[ToolCall, ...]:
+    """The manager's answer about the starting places, as calls ``apply_calls`` checks."""
+    return tuple(
+        ToolCall(
+            "set_setting",
+            {"who": who, "place_ja": c.arguments.get(f"{who}_ja"), "place_en": c.arguments.get(f"{who}_en")},
+        )
+        for c in calls[:1]
+        if c.name == "set_places"
+        for who in ("learner", "partner")
+    )
+
+
 def narration_tools() -> list[dict[str, Any]]:
     """The tools of the separate narration request (ADR 014)."""
     return [
@@ -295,6 +413,10 @@ def tool_schemas(state: SceneState, objectives: tuple[Objective, ...] = ()) -> l
             "and is leaving, or asked to stop. Thanking, ordering more or a pause is not an end.",
             {"reason": {"type": "string", "enum": list(WRAP_UP_REASONS)}},
             ["reason"],
+        ),
+        setting_tool(
+            "The characters, or one of them, are now somewhere other than current_setting says."
+            " A place they only talk about or plan to visit later does not count."
         ),
         _fn("continue_conversation", "Nothing else to record; the conversation goes on.", {}, []),
     ]
@@ -389,6 +511,19 @@ def _apply_one(
             return rejected("objective already met")
         met = ObjectiveMet(objective_id=objective_id, turn_id=reply_turn_id)
         return accepted(state.model_copy(update={"objectives_met": (*state.objectives_met, met)}))
+
+    if call.name == "set_setting":
+        who, place = args.get("who"), _place(args)
+        if who not in WHO:
+            return rejected("unknown person")
+        if place is None:
+            return rejected("not a short place name in Japanese and English")
+        names = ("learner", "partner") if who == "both" else (who,)
+        before = state.setting or Setting()
+        if all((p := getattr(before, n)) is not None and p.ja == place.ja for n in names):
+            return rejected("already there")
+        setting = before.model_copy(update=dict.fromkeys(names, place))
+        return accepted(state.model_copy(update={"setting": setting}))
 
     scene = state.restaurant
     if scene is None:

@@ -24,6 +24,7 @@ from app.prompts import objectives as objectives_prompt
 from app.prompts import scene_manager as scene_prompt
 from app.prompts import session_summary as summary_prompt
 from app.prompts import session_title as title_prompt
+from app.prompts import voice_casting as voice_prompt
 from app.prompts.conversation import PROMPT_VERSION, build_messages
 from app.providers.chat_client import ChatClient, adapter_model_id
 from app.providers.errors import ProviderError, ProviderErrorCode
@@ -52,6 +53,8 @@ from app.providers.types import (
     SessionTitleInput,
     SessionTitleOutput,
     SummaryPoint,
+    VoiceCastingInput,
+    VoiceCastingOutput,
 )
 from app.streaming.text import ThinkFilter
 
@@ -637,6 +640,8 @@ class OpenAICompatibleSceneManager:
             model_id=str(data.get("model") or self.model_id),
             prompt_version=scene_prompt.NARRATION_PROMPT_VERSION
             if context.narration
+            else scene_prompt.LOCATE_PROMPT_VERSION
+            if context.locate
             else scene_prompt.PROMPT_VERSION,
             usage=ProviderUsage(
                 input_units=usage.get("prompt_tokens"),
@@ -650,19 +655,60 @@ class OpenAICompatibleSceneManager:
     async def generate_objectives(self, context: ObjectivesInput) -> ObjectivesOutput:
         """Objectives for a new session (ADR 011) as structured JSON, unchecked: the caller
         cleans them and falls back to templates."""
+        parsed, model_id, usage = await self._json(
+            "objectives",
+            objectives_prompt.build_messages(context),
+            objectives_prompt.json_schema(),
+            temperature=objectives_prompt.TEMPERATURE,
+            max_tokens=400,
+        )
+        items = parsed.get("objectives")
+        if not isinstance(items, list):
+            raise self._error(ProviderErrorCode.INVALID_RESPONSE, "no objectives list")
+        return ObjectivesOutput(
+            texts=tuple(str(i) for i in items if isinstance(i, str)),
+            provider=PROVIDER,
+            model_id=model_id,
+            prompt_version=objectives_prompt.PROMPT_VERSION,
+            usage=usage,
+        )
+
+    async def cast_voice(self, context: VoiceCastingInput) -> VoiceCastingOutput:
+        """The voice for a partner the learner described (ADR 019); the caller checks the ID."""
+        parsed, model_id, usage = await self._json(
+            "voice",
+            voice_prompt.build_messages(context),
+            voice_prompt.json_schema(context),
+            temperature=0,
+            max_tokens=50,
+        )
+        return VoiceCastingOutput(
+            voice=str(parsed.get("voice")),
+            provider=PROVIDER,
+            model_id=model_id,
+            prompt_version=voice_prompt.PROMPT_VERSION,
+            usage=usage,
+        )
+
+    async def _json(
+        self,
+        name: str,
+        messages: list[dict[str, str]],
+        schema: dict[str, Any],
+        *,
+        temperature: float,
+        max_tokens: int,
+    ) -> tuple[dict[str, Any], str, ProviderUsage | None]:
+        """One request answered with a JSON object: the object, the model ID and the usage."""
         body: dict[str, Any] = {
             "model": self.model_id,
-            "messages": objectives_prompt.build_messages(context),
-            "temperature": objectives_prompt.TEMPERATURE,
-            "max_tokens": 400,
+            "messages": messages,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
             "stream": False,
             "response_format": {
                 "type": "json_schema",
-                "json_schema": {
-                    "name": "objectives",
-                    "strict": True,
-                    "schema": objectives_prompt.json_schema(),
-                },
+                "json_schema": {"name": name, "strict": True, "schema": schema},
             },
             **({"reasoning_effort": self._reasoning_effort} if self._reasoning_effort else {}),
         }
@@ -679,17 +725,14 @@ class OpenAICompatibleSceneManager:
         try:
             parsed = json.loads(fenced.group(1) if fenced else text)
         except json.JSONDecodeError:
-            raise self._error(ProviderErrorCode.INVALID_RESPONSE, "objectives are not JSON") from None
-        items = parsed.get("objectives") if isinstance(parsed, dict) else None
-        if not isinstance(items, list):
-            raise self._error(ProviderErrorCode.INVALID_RESPONSE, "no objectives list")
+            raise self._error(ProviderErrorCode.INVALID_RESPONSE, f"{name}: not JSON") from None
+        if not isinstance(parsed, dict):
+            raise self._error(ProviderErrorCode.INVALID_RESPONSE, f"{name}: not an object")
         usage: dict[str, Any] = data.get("usage") or {}
-        return ObjectivesOutput(
-            texts=tuple(str(i) for i in items if isinstance(i, str)),
-            provider=PROVIDER,
-            model_id=str(data.get("model") or self.model_id),
-            prompt_version=objectives_prompt.PROMPT_VERSION,
-            usage=ProviderUsage(
+        return (
+            parsed,
+            str(data.get("model") or self.model_id),
+            ProviderUsage(
                 input_units=usage.get("prompt_tokens"),
                 output_units=usage.get("completion_tokens"),
                 unit="tokens",

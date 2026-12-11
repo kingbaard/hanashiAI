@@ -1186,6 +1186,148 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sessions/{session_id}/voices:
+    get:
+      tags:
+      - sessions
+      summary: Get Session Voices
+      description: 'The voices the partner can have and the one that fits them (ADR 019). While ``state``
+        is
+  
+        ``pending`` a voice for a described partner is still being matched; poll again.'
+      operationId: getSessionVoices
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Session Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionVoices'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sessions/{session_id}/voice:
+    post:
+      tags:
+      - sessions
+      summary: Choose Session Voice
+      description: 'Confirm the partner''s voice and begin (ADR 019). If the partner speaks first, their
+        line
+  
+        is spoken from here on. 422 ``unknown_voice`` for a voice that is not offered.'
+      operationId: chooseSessionVoice
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Session Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoiceChoice'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '403':
+          description: Origin not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/voices/{voice_id}/sample:
+    get:
+      tags:
+      - voices
+      summary: Get Voice Sample
+      description: A short fixed phrase spoken in this voice.
+      operationId: getVoiceSample
+      parameters:
+      - name: voice_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 64
+          title: Voice Id
+      responses:
+        '200':
+          description: WAV audio
+          content:
+            audio/wav: {}
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
 components:
   parameters:
     TurnId:
@@ -1332,6 +1474,101 @@ components:
           type: array
           items: {$ref: '#/components/schemas/ScenarioOut'}
       required: [items]
+    VoiceOut:
+      properties:
+        id:
+          type: string
+          title: Id
+        name:
+          type: string
+          title: Name
+        description:
+          type: string
+          title: Description
+        gender:
+          type: string
+          enum:
+          - female
+          - male
+          title: Gender
+          description: How the voice sounds.
+        credit:
+          type: string
+          title: Credit
+          description: Attribution required by the voice's terms; display it.
+        sample_url:
+          type: string
+          title: Sample Url
+      type: object
+      required:
+      - id
+      - name
+      - description
+      - gender
+      - credit
+      - sample_url
+      title: VoiceOut
+    SessionVoices:
+      properties:
+        state:
+          type: string
+          enum:
+          - pending
+          - ready
+          title: State
+        suggested:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Suggested
+        chosen:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Chosen
+          description: The voice the learner confirmed; null until then.
+        items:
+          items:
+            $ref: '#/components/schemas/VoiceOut'
+          type: array
+          title: Items
+      type: object
+      required:
+      - state
+      - suggested
+      - chosen
+      - items
+      title: SessionVoices
+      description: The voices on offer. ``suggested`` fits the partner; null while it is being chosen.
+    VoiceChoice:
+      properties:
+        voice:
+          type: string
+          maxLength: 64
+          title: Voice
+      additionalProperties: false
+      type: object
+      required:
+      - voice
+      title: VoiceChoice
+    SessionSetup:
+      type: object
+      additionalProperties: false
+      description: |
+        The learner's own scene (ADR 017). Anything left out is chosen by the app. Texts are
+        descriptions of fiction for the AI partner to play, in any language.
+      properties:
+        situation:
+          anyOf: [{type: string, maxLength: 300}, {type: 'null'}]
+          description: What is going on.
+        partner:
+          anyOf: [{type: string, maxLength: 300}, {type: 'null'}]
+          description: Who the partner is and what they are like.
+        partner_name:
+          anyOf: [{type: string, maxLength: 20}, {type: 'null'}]
+        acquainted:
+          anyOf: [{type: boolean}, {type: 'null'}]
+          description: Whether the two already know each other; null - decided by scenario and register.
     SessionCreate:
       properties:
         scenario:
@@ -1358,6 +1595,19 @@ components:
           type: boolean
           title: Objectives
           default: false
+        first_speaker:
+          type: string
+          enum:
+          - learner
+          - partner
+          title: First Speaker
+          default: learner
+          description: With `partner`, the first turn is the partner's, written in the background (ADR 018).
+        setup:
+          anyOf:
+          - $ref: '#/components/schemas/SessionSetup'
+          - type: 'null'
+          description: The learner's own situation and partner (ADR 017).
       additionalProperties: false
       type: object
       required:
@@ -1399,6 +1649,15 @@ components:
           anyOf:
           - $ref: '#/components/schemas/SessionTitle'
           - type: 'null'
+        setup:
+          anyOf:
+          - $ref: '#/components/schemas/SessionSetup'
+          - type: 'null'
+          description: Null when the app chose the scene (ADR 017).
+        choosing_voice:
+          type: boolean
+          title: Choosing Voice
+          description: The partner's voice is yet to be confirmed, before the conversation begins (ADR 019).
         status:
           type: string
           enum:
@@ -1431,6 +1690,8 @@ components:
       - skill_level
       - speaking_style
       - title
+      - setup
+      - choosing_voice
       - status
       - turn_count
       - created_at
@@ -1497,6 +1758,7 @@ components:
             counts as confirmed). Null while there is no text yet, and for assistant turns.
         in_reply_to_turn_id:
           anyOf: [{type: string, format: uuid}, {type: 'null'}]
+          description: Null for learner turns and for the partner's opening line (ADR 018).
         answered_text:
           anyOf: [{type: string}, {type: 'null'}]
           description: |
@@ -1634,6 +1896,9 @@ components:
       required: [items]
     TurnEvents:
       type: object
+      description: |
+        A learner turn and the reply to it. For the partner's opening line (ADR 018), `turn` and
+        `reply` are both that line.
       properties:
         turn: {$ref: '#/components/schemas/Turn'}
         reply:
@@ -3347,12 +3612,76 @@ components:
       - prompt_version
       - is_fixture
       title: SceneManagerInfo
+    PartnerOut:
+      type: object
+      description: What the learner knows about the AI partner (ADR 012).
+      properties:
+        relationship:
+          type: string
+          enum: [friend, colleague, stranger]
+          description: |
+            friend and colleague - the learner knows the name from the start; stranger - only once
+            the partner has said it.
+        name:
+          anyOf: [{type: string}, {type: 'null'}]
+          description: Null while the learner does not know it.
+        reading:
+          anyOf: [{type: string}, {type: 'null'}]
+          description: The name in hiragana; null with `name`.
+        about:
+          type: string
+          description: Short, in English - what they do, or who they seem to be.
+      required: [relationship, name, reading, about]
+    PlaceOut:
+      properties:
+        ja:
+          type: string
+          title: Ja
+        en:
+          type: string
+          title: En
+        ruby:
+          items:
+            $ref: '#/components/schemas/Ruby'
+          type: array
+          title: Ruby
+          description: Furigana for ``ja``; the texts join to it.
+      type: object
+      required:
+      - ja
+      - en
+      - ruby
+      title: PlaceOut
+    SettingOut:
+      properties:
+        together:
+          type: boolean
+          title: Together
+        learner:
+          anyOf:
+          - $ref: '#/components/schemas/PlaceOut'
+          - type: 'null'
+          description: Null if not known.
+        partner:
+          anyOf:
+          - $ref: '#/components/schemas/PlaceOut'
+          - type: 'null'
+          description: Null if not known.
+      type: object
+      required:
+      - together
+      - learner
+      - partner
+      title: SettingOut
+      description: Where the characters are (ADR 022), as last recorded by the scene manager.
     SessionScene:
       properties:
         session_id:
           type: string
           format: uuid
           title: Session Id
+        partner:
+          $ref: '#/components/schemas/PartnerOut'
         version:
           anyOf:
           - type: integer
@@ -3370,6 +3699,12 @@ components:
           anyOf:
           - $ref: '#/components/schemas/RestaurantSceneOut'
           - type: 'null'
+        setting:
+          anyOf:
+          - $ref: '#/components/schemas/SettingOut'
+          - type: 'null'
+          description: Null while it is being read from the learner's own scene, or if
+            it is not known.
         wrap_up:
           anyOf:
           - $ref: '#/components/schemas/WrapUpOut'
@@ -3398,9 +3733,11 @@ components:
       type: object
       required:
       - session_id
+      - partner
       - version
       - source_turn_id
       - restaurant
+      - setting
       - wrap_up
       - narrations
       - manager
@@ -3408,8 +3745,8 @@ components:
       title: SessionScene
       description: 'The latest version of the scene. ``version`` is null when the session
         has no scene record
-
-        yet (a scenario without a setting before its first reply).'
+    
+        yet (sessions from before ADR 022, until their first reply).'
     WrapUpOut:
       properties:
         reason:

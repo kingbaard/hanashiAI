@@ -55,6 +55,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = create_engine(settings.database_url)
     app.state.sessionmaker = create_sessionmaker(app.state.engine)
     app.state.providers = providers
+    app.state.voice_samples = {}
     app.state.audio_store = FilesystemAudioStore(settings.audio_storage_dir)
 
     app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_audio_bytes)

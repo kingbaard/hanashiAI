@@ -221,6 +221,8 @@ A fifth model role, `SceneManager`, keeps a role-play's scene. Restaurant sessio
 
 **Objectives (2026-12-08, ADR 011).** `SessionCreate.objectives` adds a `session_objectives` row (`pending`) and a `generate_objectives` job (lane `scene`). The job asks the scene-manager model for objectives from server data only (scenario, register, level, explanation language, the restaurant's menu); `app/domain/objectives.clean_objectives` keeps 2–4 usable ones, else the job fails and `on_permanent_failure` stores template objectives (`source='template'`). The row is written once. The manager gets a `complete_objective` tool (an enum of the objectives not yet met, offered and described only when the session has objectives); accepted calls add `objectives_met` entries to the next scene version. The partner prompt does not include the objectives. `GET /sessions/{id}/scene` and the export return them with what was met.
 
+The scene also holds where the learner and the partner are ([ADR 022](adr/022-setting-of-the-scene.md)): `set_setting` records a move, and a `locate_scene` job reads the starting place from a scene the learner described.
+
 ## 6. Reply and conversation analysis
 
 ### 6.1 Pipeline and structured output

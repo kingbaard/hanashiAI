@@ -59,6 +59,8 @@ make voicevox
 curl -s http://127.0.0.1:50021/version    # "0.26.2"
 ```
 
+- Each session has its own voice, from the list in `backend/app/providers/voicevox.py` (ADR 019);
+  `TTS_VOICE` is the fallback.
 - `TTS_VOICE=14` is 冥鳴ひまり (ノーマル). Its terms require the credit 「VOICEVOX:冥鳴ひまり」, which the UI
   shows next to every AI audio player. Other characters have other terms (`/speaker_info` on the
   engine); check them before changing the voice.

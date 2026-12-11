@@ -28,7 +28,7 @@ from app.providers.types import (
 
 # 2: speaking style (ADR 007); 3: responsiveness (ADR 008); 4: fewer false flags (TDD §6.4);
 # 5: unpunctuated speech; 6: the same, plus one rule when something was narrated (ADR 014)
-PROMPT_VERSION = "reply-analysis-prompt-6"
+PROMPT_VERSION = "reply-analysis-prompt-7"  # 7: the learner's own situation as data (ADR 017)
 MAX_SENSES = 5  # per dictionary entry shown to the model
 
 SYSTEM = """\
@@ -252,6 +252,7 @@ def _data(context: ReplyAnalysisInput) -> dict[str, Any]:
     scenario = SCENARIOS_BY_ID.get(context.scenario)
     return {
         "scenario": f"{scenario.title}: {scenario.goal}" if scenario else context.scenario,
+        **({"situation": context.situation} if context.situation else {}),
         "target_register": context.target_register,
         **style_context(context.speaking_style),
         "conversation_before": [

@@ -23,6 +23,8 @@ from app.providers.types import (
     SessionTitleInput,
     SessionTitleOutput,
     SynthesizedAudio,
+    VoiceCastingInput,
+    VoiceCastingOutput,
 )
 
 
@@ -60,6 +62,10 @@ class SceneManager(Protocol):
     ``context.narration`` the request is for one narrated line instead (ADR 014)."""
 
     async def manage(self, context: SceneManagerInput) -> SceneManagerOutput: ...
+
+    async def cast_voice(self, context: VoiceCastingInput) -> VoiceCastingOutput:
+        """The voice that fits a partner the learner described (ADR 019)."""
+        ...
 
     async def generate_objectives(self, context: ObjectivesInput) -> ObjectivesOutput:
         """A few objectives for a new session (ADR 011), checked by the caller."""

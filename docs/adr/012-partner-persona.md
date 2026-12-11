@@ -128,5 +128,26 @@ The persona is not shown to the learner, and the analyzer and scene manager are 
 **Training:** if DPO is trained (the base-persona adapter discussed alongside ADR 007), `evals/build_preference_pairs.py` must be rebuilt with this prompt and personas. Its candidate prompt differs. `scripts/eval_partner.py` is the before-and-after measure.
 
 **Learner experience:**
-- **Personas are invisible.** The learner does not see the partner's name unless the partner says it.
+- **What the learner sees** *(changed 2026-12-10, see the amendment)*: the name, and one line about them.
 - **Pools change sessions.** Changing a pool changes the persona of existing sessions, even mid-session. This is why the pools carry a version.
+
+## Amendment: the learner knows their partner (2026-12-10)
+
+The learner now sees the partner's name (with reading) and a short line such as "Office worker in
+Yokohama". `GET /sessions/{id}/scene` has `partner`.
+
+| Partner | Relationship | Name shown |
+| --- | --- | --- |
+| Free conversation, casual | friend | from the start |
+| Work / school | colleague | from the start |
+| Free conversation, polite | stranger (just met) | once they say it |
+| Restaurant, travel | stranger | once they say it |
+
+- **"Says it"** is a text check on the replies as heard (`says_own_name`), not a model's judgement.
+  Two-character names count anywhere except when addressing someone (田中さん). 森, which is also
+  "forest", and names in kana count only where a name is introduced (森です, もりと申します).
+- **Nothing is stored.** If the learner interrupts before the name, or replaces the reply that
+  contained it (ADR 016), the name is unknown again.
+- **The partner is told** how well they know each other (`conversation-9`): friends and colleagues
+  do not introduce themselves; strangers give their name when asked, in return for the learner's, or when their role would.
+- Personality, mood and aims stay hidden. The learner finds those out by talking.

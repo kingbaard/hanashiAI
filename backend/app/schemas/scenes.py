@@ -9,7 +9,9 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from app.domain.happenings import NarrationKind
+from app.domain.personas import Relationship
 from app.domain.scenes import Stage, WrapUpReason
+from app.schemas.dictionary import Ruby
 
 
 class MenuItemOut(BaseModel):
@@ -84,16 +86,46 @@ class SessionObjectives(BaseModel):
     generator: SceneManagerInfo | None
 
 
+class PlaceOut(BaseModel):
+    ja: str
+    en: str
+    ruby: list[Ruby] = Field(description="Furigana for ``ja``; the texts join to it.")
+
+
+class SettingOut(BaseModel):
+    """Where the characters are (ADR 022), as last recorded by the scene manager."""
+
+    together: bool
+    learner: PlaceOut | None = Field(description="Null if not known.")
+    partner: PlaceOut | None = Field(description="Null if not known.")
+
+
+class PartnerOut(BaseModel):
+    """What the learner knows about the AI partner (ADR 012)."""
+
+    relationship: Relationship = Field(
+        description="friend and colleague: the learner knows the name from the start; stranger: "
+        "only once the partner has said it."
+    )
+    name: str | None = Field(description="Null while the learner does not know it.")
+    reading: str | None = Field(description="The name in hiragana; null with ``name``.")
+    about: str = Field(description="Short, in English: what they do, or who they seem to be.")
+
+
 class SessionScene(BaseModel):
     """The latest version of the scene. ``version`` is null when the session has no scene record
-    yet (a scenario without a setting before its first reply)."""
+    yet (sessions from before ADR 022, until their first reply)."""
 
     session_id: uuid.UUID
+    partner: PartnerOut
     version: int | None
     source_turn_id: uuid.UUID | None = Field(
         description="The AI reply this version was recorded after; null for the starting scene."
     )
     restaurant: RestaurantSceneOut | None
+    setting: SettingOut | None = Field(
+        description="Null while it is being read from the learner's own scene, or if it is not known."
+    )
     wrap_up: WrapUpOut | None
     narrations: list[NarrationOut] = Field(description="In order; at most one per AI reply.")
     manager: SceneManagerInfo | None

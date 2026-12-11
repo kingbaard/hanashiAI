@@ -22,14 +22,18 @@ export function SceneCard({ scene, open = true }: { scene: SessionScene | null; 
   return (
     <details className="scene-card" open={open}>
       <summary>
-        <span lang="ja">
-          <ruby>
-            {r.shop_name}
-            <rt>{r.shop_reading}</rt>
-          </ruby>
-        </span>{" "}
+        {scene.setting ? (
+          "Menu and order" // the shop's name is under "Setting" (ADR 022)
+        ) : (
+          <span lang="ja">
+            <ruby>
+              {r.shop_name}
+              <rt>{r.shop_reading}</rt>
+            </ruby>
+          </span>
+        )}{" "}
         <span className="muted">
-          <span lang="ja">{r.shop_type}</span> · {stage.en} (<span lang="ja">{stage.ja}</span>)
+          · {stage.en} (<span lang="ja">{stage.ja}</span>)
         </span>
       </summary>
       <div className="scene-body">

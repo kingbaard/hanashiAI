@@ -1,6 +1,6 @@
 """Scenes and the scene manager (ADR 009).
 
-A restaurant session starts with a scene (version 0). After each completed AI reply a
+A session starts with a scene (version 0). After each completed AI reply a
 ``manage_scene`` job (lane ``scene``) asks the scene manager what changed; the server checks and
 applies its tool calls and stores the result as the next version. The partner's prompt gets the
 latest version. Nothing here is on the reply path except one read of the latest version.
@@ -16,32 +16,51 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import ConversationSession, SceneStateRow, SessionObjectivesRow, User
 from app.db.models import Turn as TurnRow
 from app.domain.objectives import Objective
-from app.domain.scenes import RestaurantScene, SceneState, new_scene
+from app.domain.personas import persona_for, relationship, says_own_name
+from app.domain.scenes import Place, RestaurantScene, SceneState, Setting, needs_locating, new_scene
+from app.domain.setup import load_setup
 from app.jobs.queue import enqueue
 from app.providers.fake import PROVIDER as FAKE_PROVIDER
 from app.providers.types import ConversationTurn
+from app.schemas.dictionary import Ruby
 from app.schemas.scenes import (
     MenuItemOut,
     NarrationOut,
     ObjectiveOut,
     OrderLineOut,
+    PartnerOut,
+    PlaceOut,
     RestaurantSceneOut,
     SceneManagerInfo,
     SessionObjectives,
     SessionScene,
+    SettingOut,
     WrapUpOut,
 )
 from app.services.turns import current_revision, heard_text
+from app.text.tokens import words
 
 KIND_MANAGE_SCENE = "manage_scene"
 KIND_GENERATE_OBJECTIVES = "generate_objectives"
+KIND_LOCATE_SCENE = "locate_scene"
 
 
-async def start(db: AsyncSession, session: ConversationSession) -> None:
-    """Store the starting scene of a new session, if its scenario has one. Does not commit."""
-    state = new_scene(session.scenario, session.id)
-    if state is not None:
-        db.add(SceneStateRow(session_id=session.id, version=0, state=state.model_dump(mode="json")))
+async def start(db: AsyncSession, session: ConversationSession, *, max_attempts: int) -> None:
+    """Store the starting scene of a new session. If the learner described the scene, a job reads
+    from it where the characters are (ADR 022); nothing waits for that. Does not commit."""
+    setup = load_setup(session.setup)
+    state = new_scene(session.scenario, session.id, setup)
+    db.add(SceneStateRow(session_id=session.id, version=0, state=state.model_dump(mode="json")))
+    if needs_locating(session.scenario, setup):
+        await enqueue(
+            db,
+            kind=KIND_LOCATE_SCENE,
+            lane="scene",
+            dedupe_key=f"{KIND_LOCATE_SCENE}:{session.id}",
+            payload={"session_id": str(session.id)},
+            max_attempts=max_attempts,
+            priority=9,  # before the objectives and the first exchange, after the voice
+        )
 
 
 async def request_objectives(db: AsyncSession, session: ConversationSession, *, max_attempts: int) -> None:
@@ -169,6 +188,23 @@ def _restaurant_out(scene: RestaurantScene) -> RestaurantSceneOut:
     )
 
 
+def _place_out(place: Place | None) -> PlaceOut | None:
+    if place is None:
+        return None
+    ruby = [Ruby(text=r.text, reading=r.reading) for w in words(place.ja) for r in w.ruby]
+    return PlaceOut(ja=place.ja, en=place.en, ruby=ruby)
+
+
+def _setting_out(setting: Setting | None) -> SettingOut | None:
+    if setting is None:
+        return None
+    return SettingOut(
+        together=setting.together is not None,
+        learner=_place_out(setting.learner),
+        partner=_place_out(setting.partner),
+    )
+
+
 def _info(provider: str | None, model_id: str | None, prompt_version: str | None) -> SceneManagerInfo | None:
     if not provider:
         return None
@@ -203,17 +239,51 @@ async def objectives_out(
     )
 
 
+async def partner_out(db: AsyncSession, session: ConversationSession) -> PartnerOut:
+    """What the learner knows about the partner. Read from the conversation itself, so a name in
+    a part they did not hear, or in a reply they replaced (ADR 016), is not known."""
+    setup = load_setup(session.setup)
+    persona = persona_for(session.scenario, session.id, setup)
+    known_as = relationship(session.scenario, session.register, setup)
+    # The learner also knows a name they chose themselves.
+    named = known_as != "stranger" or bool(setup and setup.partner_name)
+    if not named:
+        replies = await db.scalars(
+            select(TurnRow)
+            .where(
+                TurnRow.session_id == session.id,
+                TurnRow.speaker == "assistant",
+                TurnRow.status == "completed",
+            )
+            .order_by(TurnRow.sequence_no)
+        )
+        for reply in replies.all():
+            if says_own_name(persona, await heard_text(db, reply)):
+                named = True
+                break
+    just_met = known_as == "stranger" and session.scenario == "free_conversation" and not persona.described
+    return PartnerOut(
+        relationship=known_as,
+        name=persona.name if named else None,
+        reading=(persona.reading or None) if named else None,
+        about="Someone you have just met" if just_met else persona.about,
+    )
+
+
 async def session_scene(db: AsyncSession, owner: User, session_id: uuid.UUID) -> SessionScene:
     from app.services.sessions import _load
 
     session = await _load(db, owner, session_id)
     row = await latest(db, session.id)
+    partner = await partner_out(db, session)
     if row is None:
         return SessionScene(
             session_id=session.id,
+            partner=partner,
             version=None,
             source_turn_id=None,
             restaurant=None,
+            setting=None,
             wrap_up=None,
             narrations=[],
             manager=None,
@@ -223,9 +293,11 @@ async def session_scene(db: AsyncSession, owner: User, session_id: uuid.UUID) ->
     state = SceneState.model_validate(row.state)
     return SessionScene(
         session_id=session.id,
+        partner=partner,
         version=row.version,
         source_turn_id=row.source_turn_id,
         restaurant=_restaurant_out(state.restaurant) if state.restaurant else None,
+        setting=_setting_out(state.setting),
         wrap_up=WrapUpOut(reason=state.wrap_up.reason, after_turn_id=uuid.UUID(state.wrap_up.after_turn_id))
         if state.wrap_up
         else None,
