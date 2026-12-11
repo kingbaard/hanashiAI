@@ -156,13 +156,11 @@ def test_tools_offer_only_this_menu() -> None:
         "add_to_order",
         "remove_from_order",
         "set_stage",
-        "set_setting",
         "end_conversation",
         "continue_conversation",
     }
     assert tools["add_to_order"]["parameters"]["properties"]["item_id"]["enum"] == _menu_ids(state)
     assert {t["function"]["name"] for t in tool_schemas(SceneState())} == {
-        "set_setting",
         "end_conversation",
         "continue_conversation",
     }

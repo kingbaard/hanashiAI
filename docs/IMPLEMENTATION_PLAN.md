@@ -553,6 +553,10 @@ unless anyone may be under 18. Not yet reviewed by a Japanese speaker.
 The scene manager keeps where the learner and the partner are; the sidebar shows it and the partner is told.
 No migration.
 
+### Asking before going somewhere (2026-12-10, ADR 023)
+
+The scene manager notices a suggestion to go somewhere; the learner chooses "Go there" or "Stay here". No migration.
+
 ## Follow-on milestones (P1/P2, not MVP blockers)
 
 - **P1-A:** feedback disputes, independent recheck and dispute audit trail (FR-036/038, FR-091).

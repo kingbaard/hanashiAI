@@ -34,7 +34,7 @@ export function SettingCard({ setting, furigana }: { setting: Setting | null; fu
   );
 }
 
-function PlaceName({ place, furigana }: { place: Place | null; furigana: boolean }) {
+export function PlaceName({ place, furigana }: { place: Place | null; furigana: boolean }) {
   if (!place) return <span className="muted">Not known yet</span>;
   return (
     <p>

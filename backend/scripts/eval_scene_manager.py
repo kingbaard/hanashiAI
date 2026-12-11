@@ -3,7 +3,8 @@
 Each case goes through the production path: the manager's tool calls are checked and applied by
 ``app.domain.scenes.apply_calls``. Scored per case: whether the conversation was ended exactly
 when expected, the order after the exchange, the stage where a case names one, and which
-objectives (ADR 011) the exchange completed and who moved where (ADR 022), where a case says so.
+objectives (ADR 011) the exchange completed and who moved where (ADR 022) and whether a move
+was offered (ADR 023), where a case says so.
 
     uv run python scripts/eval_scene_manager.py --fake
     uv run python scripts/eval_scene_manager.py --base-url http://127.0.0.1:11434/v1 \\
@@ -31,14 +32,17 @@ from app.domain.personas import persona_for
 from app.domain.scenes import (
     SHOPS_BY_ID,
     MenuItem,
+    MoveOffer,
     OrderLine,
     Place,
     RestaurantScene,
     SceneState,
     Setting,
     apply_calls,
+    move_tools,
     narration_tools,
     tool_schemas,
+    tracks_moves,
 )
 from app.providers.errors import ProviderError
 from app.providers.fake import FakeSceneManager
@@ -58,7 +62,15 @@ def _state(case: dict[str, Any]) -> SceneState:
     place = Place(ja=case["setting"], en="Start") if "setting" in case else None
     setting = Setting(learner=place, partner=place) if place else None
     if case["scenario"] != "restaurant":
-        return SceneState(objectives_met=met, setting=setting)
+        asked, declined = case.get("open_offer"), case.get("declined")
+        return SceneState(
+            objectives_met=met,
+            setting=setting,
+            move_offer=MoveOffer(place=Place(ja=asked, en="Offered"), after_turn_id="earlier")
+            if asked
+            else None,
+            declined_move=Place(ja=declined, en="Declined") if declined else None,
+        )
     shop = SHOPS_BY_ID["ramen_ichiban"]
     items = {i.id: i for i in shop.items}
     menu = tuple(
@@ -111,12 +123,16 @@ async def _run_case(case: dict[str, Any], manager: SceneManager, narration: bool
     started = time.monotonic()
     try:
         output = await manager.manage(context)
+        calls = output.calls
+        if tracks_moves(state) and not narration:
+            request = context.model_copy(update={"moves": True, "tools": tuple(move_tools())})
+            calls += (await manager.manage(request)).calls
     except ProviderError as exc:
         return {"id": case["id"], "failed": str(exc)}
     seconds = round(time.monotonic() - started, 2)
     new, applied = apply_calls(
         state,
-        output.calls,
+        calls,
         reply_turn_id=str(uuid.uuid4()),
         objectives=objectives,
         narration=idea.kind if narration else None,
@@ -131,6 +147,13 @@ async def _run_case(case: dict[str, Any], manager: SceneManager, narration: bool
         checks["stage"] = new.restaurant is not None and new.restaurant.stage == case["expect_stage"]
     if "expect_setting" in case:
         checks["setting"] = _setting_ok(state.setting, new.setting, case["expect_setting"])
+    if "expect_offer" in case:
+        offered, wanted = new.move_offer, case["expect_offer"]
+        checks["offer"] = (
+            offered is None
+            if wanted is None
+            else bool(offered) and any(w in offered.place.ja for w in wanted)
+        )
     return {
         "id": case["id"],
         "idea": idea.text,
@@ -190,7 +213,7 @@ async def main() -> None:
             + (f"  wrong: {wrong}" if wrong and not args.narration else "")
         )
         for c in r["calls"]:
-            if c["name"] == "set_setting":
+            if c["name"] in ("set_setting", "offer_move"):
                 print("       ", *(c["arguments"].get(k) for k in ("who", "place_ja", "place_en")))
             if c["name"] == "narrate":
                 print(f"        {c['arguments'].get('text')}  ({r['idea']})")
@@ -207,7 +230,9 @@ async def main() -> None:
         f"objectives right {sum(r['checks']['objectives'] for r in done if 'objectives' in r['checks'])}"
         f"/{sum('expect_met' in c for c in data['cases'])}; "
         f"settings right {sum(r['checks'].get('setting', False) for r in done)}"
-        f"/{sum('expect_setting' in c for c in data['cases'])}"
+        f"/{sum('expect_setting' in c for c in data['cases'])}; "
+        f"offers right {sum(r['checks'].get('offer', False) for r in done)}"
+        f"/{sum('expect_offer' in c for c in data['cases'])}"
     )
 
 

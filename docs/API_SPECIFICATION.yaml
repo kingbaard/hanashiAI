@@ -412,6 +412,67 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sessions/{session_id}/scene/move:
+    post:
+      tags:
+      - sessions
+      summary: Answer Move Offer
+      description: 'Go where the scene''s ``move_offer`` names, or stay (ADR 023). 409
+        ``no_such_offer`` once
+  
+        it was answered or the conversation has moved on.'
+      operationId: answerMoveOffer
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Session Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MoveAnswer'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionScene'
+        '403':
+          description: Origin not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/sessions/{session_id}/scene:
     get:
       tags:
@@ -3505,8 +3566,10 @@ components:
           enum:
           - character
           - event
+          - move
           title: Kind
-          description: 'character: what the partner''s character did; event: something from outside.'
+          description: 'character: what the partner''s character did; event: something
+            from outside; move: the learner chose to go somewhere (ADR 023).'
         text:
           type: string
           title: Text
@@ -3674,6 +3737,39 @@ components:
       - partner
       title: SettingOut
       description: Where the characters are (ADR 022), as last recorded by the scene manager.
+    MoveOfferOut:
+      properties:
+        place:
+          $ref: '#/components/schemas/PlaceOut'
+        after_turn_id:
+          type: string
+          format: uuid
+          title: After Turn Id
+          description: The AI reply it followed; names the offer.
+      type: object
+      required:
+      - place
+      - after_turn_id
+      title: MoveOfferOut
+      description: 'The two might be about to go somewhere (ADR 023): ask the learner
+        whether to.'
+    MoveAnswer:
+      properties:
+        after_turn_id:
+          type: string
+          format: uuid
+          title: After Turn Id
+          description: '``move_offer.after_turn_id``.'
+        go:
+          type: boolean
+          title: Go
+          description: 'false: stay where you are.'
+      additionalProperties: false
+      type: object
+      required:
+      - after_turn_id
+      - go
+      title: MoveAnswer
     SessionScene:
       properties:
         session_id:
@@ -3705,6 +3801,11 @@ components:
           - type: 'null'
           description: Null while it is being read from the learner's own scene, or if
             it is not known.
+        move_offer:
+          anyOf:
+          - $ref: '#/components/schemas/MoveOfferOut'
+          - type: 'null'
+          description: Null once answered or no longer current.
         wrap_up:
           anyOf:
           - $ref: '#/components/schemas/WrapUpOut'
@@ -3738,6 +3839,7 @@ components:
       - source_turn_id
       - restaurant
       - setting
+      - move_offer
       - wrap_up
       - narrations
       - manager

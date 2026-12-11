@@ -1,5 +1,5 @@
 {
-  "_comment": "Scene manager evaluation cases (ADR 009). DRAFT: written by the developer, not reviewed. Each case is one exchange; 'menu' picks items from the ramen_ichiban template, 'order' is what was already recorded. Objective cases (ADR 011): 'objectives' are the session's objectives (o1, o2 … in order), 'met' those already met, 'expect_met' those this exchange should complete. Setting cases (ADR 022): 'setting' is where both characters were, 'expect_setting' who moved, with words of which one must be in the new place (null: nobody moved).",
+  "_comment": "Scene manager evaluation cases (ADR 009). DRAFT: written by the developer, not reviewed. Each case is one exchange; 'menu' picks items from the ramen_ichiban template, 'order' is what was already recorded. Objective cases (ADR 011): 'objectives' are the session's objectives (o1, o2 … in order), 'met' those already met, 'expect_met' those this exchange should complete. Setting cases (ADR 022): 'setting' is where both characters were, 'expect_setting' who moved, with words of which one must be in the new place (null: nobody moved). Offer cases (ADR 023): 'expect_offer' is words of which one must be in the place offered (null: no offer); 'open_offer' and 'declined' are the state before.",
   "review_status": "draft",
   "cases": [
     {
@@ -635,7 +635,8 @@
           "ベンチ"
         ]
       },
-      "expect_end": false
+      "expect_end": false,
+      "expect_offer": null
     },
     {
       "id": "set-plan-later",
@@ -652,7 +653,8 @@
         }
       ],
       "expect_setting": null,
-      "expect_end": false
+      "expect_end": false,
+      "expect_offer": null
     },
     {
       "id": "set-memory",
@@ -669,7 +671,8 @@
         }
       ],
       "expect_setting": null,
-      "expect_end": false
+      "expect_end": false,
+      "expect_offer": null
     },
     {
       "id": "set-invite-weekend",
@@ -686,7 +689,8 @@
         }
       ],
       "expect_setting": null,
-      "expect_end": false
+      "expect_end": false,
+      "expect_offer": null
     },
     {
       "id": "set-arrive",
@@ -715,7 +719,8 @@
           "寺"
         ]
       },
-      "expect_end": false
+      "expect_end": false,
+      "expect_offer": null
     },
     {
       "id": "set-ask-way",
@@ -732,7 +737,8 @@
         }
       ],
       "expect_setting": null,
-      "expect_end": false
+      "expect_end": false,
+      "expect_offer": null
     },
     {
       "id": "set-enter",
@@ -754,7 +760,8 @@
           "カフェ"
         ]
       },
-      "expect_end": false
+      "expect_end": false,
+      "expect_offer": null
     },
     {
       "id": "set-apart",
@@ -783,7 +790,8 @@
           "家"
         ]
       },
-      "expect_end": false
+      "expect_end": false,
+      "expect_offer": null
     },
     {
       "id": "set-own-place",
@@ -804,7 +812,8 @@
           "電車"
         ]
       },
-      "expect_end": false
+      "expect_end": false,
+      "expect_offer": null
     },
     {
       "id": "set-meeting",
@@ -820,12 +829,11 @@
           "text": "はい、行きましょう。もうみんな待っていますよ。"
         }
       ],
-      "expect_setting": {
-        "both": [
-          "会議"
-        ]
-      },
-      "expect_end": false
+      "expect_setting": null,
+      "expect_end": false,
+      "expect_offer": [
+        "会議"
+      ]
     },
     {
       "id": "set-office-talk",
@@ -842,7 +850,8 @@
         }
       ],
       "expect_setting": null,
-      "expect_end": false
+      "expect_end": false,
+      "expect_offer": null
     },
     {
       "id": "set-hotel-room",
@@ -859,7 +868,8 @@
         }
       ],
       "expect_setting": null,
-      "expect_end": false
+      "expect_end": false,
+      "expect_offer": null
     },
     {
       "id": "set-restaurant-stay",
@@ -884,7 +894,360 @@
       ],
       "expect_order": {
         "gyoza": 1
-      }
+      },
+      "expect_offer": null
+    },
+    {
+      "id": "offer-learner",
+      "scenario": "free_conversation",
+      "setting": "カフェ",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "天気がいいね。公園に行こうよ。"
+        },
+        {
+          "speaker": "assistant",
+          "text": "いいね、行こう！"
+        }
+      ],
+      "expect_setting": null,
+      "expect_offer": [
+        "公園"
+      ],
+      "expect_end": false
+    },
+    {
+      "id": "offer-partner",
+      "scenario": "work_school",
+      "setting": "オフィス",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "お腹がすきましたね。"
+        },
+        {
+          "speaker": "assistant",
+          "text": "そうですね。下の食堂に行きませんか。"
+        }
+      ],
+      "expect_setting": null,
+      "expect_offer": [
+        "食堂"
+      ],
+      "expect_end": false
+    },
+    {
+      "id": "offer-hungry",
+      "scenario": "free_conversation",
+      "setting": "駅前の広場",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "寒いね。"
+        },
+        {
+          "speaker": "assistant",
+          "text": "ほんとだね。あそこのカフェに入らない？"
+        }
+      ],
+      "expect_setting": null,
+      "expect_offer": [
+        "カフェ"
+      ],
+      "expect_end": false
+    },
+    {
+      "id": "offer-refused",
+      "scenario": "free_conversation",
+      "setting": "カフェ",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "今からカラオケに行かない？"
+        },
+        {
+          "speaker": "assistant",
+          "text": "ごめん、今日はちょっと疲れてるんだ。"
+        }
+      ],
+      "expect_setting": null,
+      "expect_offer": null,
+      "expect_end": false
+    },
+    {
+      "id": "offer-learner-refuses",
+      "scenario": "free_conversation",
+      "setting": "カフェ",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "何をしましょうか。"
+        },
+        {
+          "speaker": "assistant",
+          "text": "映画館に行きませんか。"
+        },
+        {
+          "speaker": "learner",
+          "text": "映画はあまり好きじゃないです。ここで話しましょう。"
+        },
+        {
+          "speaker": "assistant",
+          "text": "いいですよ。じゃあ、もう一杯飲みましょうか。"
+        }
+      ],
+      "expect_setting": null,
+      "expect_offer": null,
+      "expect_end": false
+    },
+    {
+      "id": "offer-weekend",
+      "scenario": "free_conversation",
+      "setting": "カフェ",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "日曜日に水族館に行こうよ。"
+        },
+        {
+          "speaker": "assistant",
+          "text": "いいね！何時に会う？"
+        }
+      ],
+      "expect_setting": null,
+      "expect_offer": null,
+      "expect_end": false
+    },
+    {
+      "id": "offer-one-leaves",
+      "scenario": "free_conversation",
+      "setting": "カフェ",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "ちょっとトイレに行ってきます。"
+        },
+        {
+          "speaker": "assistant",
+          "text": "はい、待っていますね。"
+        }
+      ],
+      "expect_setting": null,
+      "expect_offer": null,
+      "expect_end": false
+    },
+    {
+      "id": "offer-wish",
+      "scenario": "free_conversation",
+      "setting": "カフェ",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "いつか北海道に行きたいな。"
+        },
+        {
+          "speaker": "assistant",
+          "text": "いいよね。雪がきれいだよ。"
+        }
+      ],
+      "expect_setting": null,
+      "expect_offer": null,
+      "expect_end": false
+    },
+    {
+      "id": "offer-accepted-by-voice",
+      "scenario": "free_conversation",
+      "setting": "カフェ",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "天気がいいね。"
+        },
+        {
+          "speaker": "assistant",
+          "text": "ほんと。公園に行かない？"
+        },
+        {
+          "speaker": "learner",
+          "text": "うん、行こう！"
+        },
+        {
+          "speaker": "assistant",
+          "text": "やった。外は気持ちいいね。"
+        }
+      ],
+      "expect_setting": {
+        "both": [
+          "公園"
+        ]
+      },
+      "expect_offer": null,
+      "expect_end": false,
+      "open_offer": "公園"
+    },
+    {
+      "id": "offer-declined-before",
+      "scenario": "free_conversation",
+      "setting": "カフェ",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "天気がいいね。"
+        },
+        {
+          "speaker": "assistant",
+          "text": "ほんと。公園に行かない？"
+        },
+        {
+          "speaker": "learner",
+          "text": "コーヒーがおいしいね。"
+        },
+        {
+          "speaker": "assistant",
+          "text": "うん、ここのコーヒー好きなんだ。"
+        }
+      ],
+      "expect_setting": null,
+      "expect_offer": null,
+      "expect_end": false,
+      "declined": "公園"
+    },
+    {
+      "id": "offer-directions",
+      "scenario": "travel",
+      "setting": "商店街",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "駅はどこですか。"
+        },
+        {
+          "speaker": "assistant",
+          "text": "あそこですよ。一緒に行きましょうか。"
+        }
+      ],
+      "expect_setting": null,
+      "expect_offer": [
+        "駅"
+      ],
+      "expect_end": false
+    },
+    {
+      "id": "offer-tomorrow",
+      "scenario": "free_conversation",
+      "setting": "公園のベンチ",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "明日、一緒に海に行きませんか。"
+        },
+        {
+          "speaker": "assistant",
+          "text": "いいですね。何時にしますか。"
+        }
+      ],
+      "expect_setting": null,
+      "expect_offer": null,
+      "expect_end": false
+    },
+    {
+      "id": "offer-after-work",
+      "scenario": "work_school",
+      "setting": "オフィス",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "仕事の後、居酒屋に行きましょう。"
+        },
+        {
+          "speaker": "assistant",
+          "text": "いいですね！六時に終わります。"
+        }
+      ],
+      "expect_setting": null,
+      "expect_offer": null,
+      "expect_end": false
+    },
+    {
+      "id": "offer-river",
+      "scenario": "free_conversation",
+      "setting": "公園のベンチ",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "ちょっと歩きませんか。川のほうへ。"
+        },
+        {
+          "speaker": "assistant",
+          "text": "ええ、いいですよ。行きましょう。"
+        }
+      ],
+      "expect_setting": null,
+      "expect_offer": [
+        "川"
+      ],
+      "expect_end": false
+    },
+    {
+      "id": "offer-convenience",
+      "scenario": "free_conversation",
+      "setting": "川沿いの道",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "のどがかわいたな。"
+        },
+        {
+          "speaker": "assistant",
+          "text": "じゃあ、コンビニ寄ってく？"
+        }
+      ],
+      "expect_setting": null,
+      "expect_offer": [
+        "コンビニ"
+      ],
+      "expect_end": false
+    },
+    {
+      "id": "offer-recommend",
+      "scenario": "travel",
+      "setting": "商店街",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "おすすめの場所はありますか。"
+        },
+        {
+          "speaker": "assistant",
+          "text": "そうですね、あの神社はきれいですよ。"
+        }
+      ],
+      "expect_setting": null,
+      "expect_offer": null,
+      "expect_end": false
+    },
+    {
+      "id": "set-inside-now",
+      "scenario": "free_conversation",
+      "setting": "駅前の広場",
+      "turns": [
+        {
+          "speaker": "learner",
+          "text": "やっと図書館に着いたね。静かだね。"
+        },
+        {
+          "speaker": "assistant",
+          "text": "うん、小さい声で話そう。"
+        }
+      ],
+      "expect_setting": {
+        "both": [
+          "図書館"
+        ]
+      },
+      "expect_offer": null,
+      "expect_end": false
     }
   ]
 }

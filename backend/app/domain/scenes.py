@@ -218,10 +218,21 @@ class Setting(_Model):
         return here if here and there and here.ja == there.ja else None
 
 
+class MoveOffer(_Model):
+    """After this AI reply the two might be about to go somewhere (ADR 023). The learner decides;
+    until then they stay where they are."""
+
+    place: Place
+    after_turn_id: str
+
+
 class SceneState(_Model):
     restaurant: RestaurantScene | None = None
     setting: Setting | None = None
     wrap_up: WrapUp | None = None
+    move_offer: MoveOffer | None = None  # unanswered
+    # Where the learner last chose not to go, until they go anywhere.
+    declined_move: Place | None = None
     narrations: tuple[Narration, ...] = ()
     # Objectives reached so far (ADR 011); the objectives themselves are stored per session.
     objectives_met: tuple[ObjectiveMet, ...] = ()
@@ -348,12 +359,48 @@ def setting_tool(description: str) -> dict[str, Any]:
         "set_setting",
         description,
         {
+            "how": {
+                "type": "string",
+                "enum": ["already_there", "agreed_to_go"],
+                "description": "already_there: the words show them at the place. agreed_to_go: they"
+                " said they would go (行きましょう, 行こう), nothing more.",
+            },
             "who": {"type": "string", "enum": list(WHO), "description": "Whose place this is."},
             "place_ja": {"type": "string", "description": "The place, a short Japanese noun phrase."},
             "place_en": {"type": "string", "description": "The same place in a few English words."},
         },
-        ["who", "place_ja", "place_en"],
+        ["how", "who", "place_ja", "place_en"],
     )
+
+
+def tracks_moves(state: SceneState) -> bool:
+    """A restaurant visit stays in its shop: the staff cannot come along."""
+    return state.restaurant is None
+
+
+def move_tools() -> list[dict[str, Any]]:
+    """The tools of the separate request about where the characters are (ADR 022, 023)."""
+    return [
+        setting_tool(
+            "The characters, or one of them, are already somewhere other than current_setting says."
+        ),
+        _fn(
+            "offer_move",
+            "One of them suggested going somewhere together, and they are not there yet. The"
+            " learner is then asked whether to go.",
+            {
+                "when": {
+                    "type": "string",
+                    "enum": ["now", "later"],
+                    "description": "later: another day, the weekend, after something else, or someday.",
+                },
+                "place_ja": {"type": "string", "description": "The place, a short Japanese noun phrase."},
+                "place_en": {"type": "string", "description": "The same place in a few English words."},
+            },
+            ["when", "place_ja", "place_en"],
+        ),
+        _fn("nobody_moves", "They stay where they are.", {}, []),
+    ]
 
 
 def locate_tools() -> list[dict[str, Any]]:
@@ -389,6 +436,29 @@ def starting_calls(calls: tuple[ToolCall, ...]) -> tuple[ToolCall, ...]:
     )
 
 
+def move_text(place: Place) -> str:
+    """Shown in the conversation, and told to the partner, when the learner chose to go."""
+    return f"{place.ja}に移動しました。"
+
+
+def answer_move(state: SceneState, *, go: bool, narrate: bool) -> SceneState:
+    """The learner's answer to the open offer. ``narrate``: say so after the reply it followed."""
+    offer = state.move_offer
+    if offer is None:
+        return state
+    if not go:
+        return state.model_copy(update={"move_offer": None, "declined_move": offer.place})
+    line = Narration(kind="move", text=move_text(offer.place), after_turn_id=offer.after_turn_id)
+    return state.model_copy(
+        update={
+            "setting": Setting(learner=offer.place, partner=offer.place),
+            "move_offer": None,
+            "declined_move": None,
+            "narrations": (*state.narrations, line) if narrate else state.narrations,
+        }
+    )
+
+
 def narration_tools() -> list[dict[str, Any]]:
     """The tools of the separate narration request (ADR 014)."""
     return [
@@ -413,10 +483,6 @@ def tool_schemas(state: SceneState, objectives: tuple[Objective, ...] = ()) -> l
             "and is leaving, or asked to stop. Thanking, ordering more or a pause is not an end.",
             {"reason": {"type": "string", "enum": list(WRAP_UP_REASONS)}},
             ["reason"],
-        ),
-        setting_tool(
-            "The characters, or one of them, are now somewhere other than current_setting says."
-            " A place they only talk about or plan to visit later does not count."
         ),
         _fn("continue_conversation", "Nothing else to record; the conversation goes on.", {}, []),
     ]
@@ -485,7 +551,7 @@ def _apply_one(
     def accepted(new: SceneState, note: str = "") -> tuple[SceneState, AppliedCall]:
         return new, AppliedCall(call.name, args, ok=True, note=note)
 
-    if call.name in ("continue_conversation", "nothing_happens"):
+    if call.name in ("continue_conversation", "nothing_happens", "nobody_moves"):
         return accepted(state)
     if call.name == "end_conversation":
         reason = args.get("reason")
@@ -523,7 +589,22 @@ def _apply_one(
         if all((p := getattr(before, n)) is not None and p.ja == place.ja for n in names):
             return rejected("already there")
         setting = before.model_copy(update=dict.fromkeys(names, place))
-        return accepted(state.model_copy(update={"setting": setting}))
+        return accepted(
+            state.model_copy(update={"setting": setting, "move_offer": None, "declined_move": None})
+        )
+    if call.name == "offer_move":
+        place = _place(args)
+        if place is None:
+            return rejected("not a short place name in Japanese and English")
+        if args.get("when") != "now":
+            return rejected("not for now")
+        if not tracks_moves(state) or state.wrap_up is not None:
+            return rejected("not now")
+        here = state.setting.together if state.setting else None
+        if here is not None and here.ja == place.ja:
+            return rejected("already there")
+        offer = MoveOffer(place=place, after_turn_id=reply_turn_id)
+        return accepted(state.model_copy(update={"move_offer": offer}))
 
     scene = state.restaurant
     if scene is None:
@@ -555,6 +636,15 @@ def _apply_one(
     return rejected("unknown tool")
 
 
+def _ask_first(call: ToolCall) -> ToolCall:
+    """Agreeing to go is not a move: the learner is asked first (ADR 023), unless they have just
+    been asked and said yes in words."""
+    args = call.arguments
+    if call.name == "set_setting" and args.get("how") == "agreed_to_go" and args.get("who") == "both":
+        return ToolCall("offer_move", {**args, "when": "now"})
+    return call
+
+
 def apply_calls(
     state: SceneState,
     calls: tuple[ToolCall, ...],
@@ -564,9 +654,11 @@ def apply_calls(
     narration: NarrationKind | None = None,
 ) -> tuple[SceneState, list[AppliedCall]]:
     """Apply the manager's calls for one exchange, checking each against the scene. Invalid calls
-    are rejected and recorded, never applied. A wrap-up offer belongs to the reply it followed,
-    so each run starts without one."""
-    current = state.model_copy(update={"wrap_up": None})
+    are rejected and recorded, never applied. An offer to end or to go somewhere belongs to the
+    reply it followed, so each run starts without one."""
+    current = state.model_copy(update={"wrap_up": None, "move_offer": None})
+    if state.move_offer is None:
+        calls = tuple(_ask_first(c) for c in calls)
     applied: list[AppliedCall] = []
     for n, call in enumerate(calls):
         if n >= MAX_CALLS:

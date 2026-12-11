@@ -51,9 +51,11 @@ from app.domain.scenes import (
     SceneState,
     apply_calls,
     locate_tools,
+    move_tools,
     narration_tools,
     starting_calls,
     tool_schemas,
+    tracks_moves,
 )
 from app.domain.setup import load_setup
 from app.domain.voices import VoiceCasting, usable_voice
@@ -1233,13 +1235,19 @@ class ManageSceneHandler:
             session_id=session_id,
             turn_id=reply_id,
         )
-        new_state, applied = apply_calls(
-            state, output.calls, reply_turn_id=str(reply_id), objectives=objectives
-        )
+        calls, versions = output.calls, [output.prompt_version]
+        if tracks_moves(state) and not any(c.name == "end_conversation" for c in calls):
+            moved = await self._ask(
+                ctx, context.model_copy(update={"moves": True, "tools": tuple(move_tools())}), reply_id
+            )
+            if moved is not None:
+                calls += moved.calls
+                versions.append(moved.prompt_version)
+        new_state, applied = apply_calls(state, calls, reply_turn_id=str(reply_id), objectives=objectives)
         idea = next_idea(context.scenario, session_id, len(new_state.narrations))
         happened = (
             await self._narrate(ctx, context, new_state, reply_id, idea)
-            if narration and new_state.wrap_up is None
+            if narration and new_state.wrap_up is None and new_state.move_offer is None
             else None
         )
 
@@ -1256,7 +1264,14 @@ class ManageSceneHandler:
             spoken_since = await db.scalar(
                 select(Turn.id).where(Turn.session_id == session_id, Turn.sequence_no > reply.sequence_no)
             )
-            if happened is not None:
+            current = await scenes.latest(db, session_id)
+            now = SceneState.model_validate(current.state) if current else SceneState()
+            if now != state:  # the learner answered an offer in the meantime (ADR 023)
+                new_state, applied = apply_calls(
+                    now, calls, reply_turn_id=str(reply_id), objectives=objectives
+                )
+            if happened is not None and new_state.move_offer is None:
+                versions.append(happened.prompt_version)
                 new_state, narrated = apply_calls(
                     new_state,
                     happened.calls,
@@ -1264,7 +1279,6 @@ class ManageSceneHandler:
                     narration=idea.kind if spoken_since is None else None,
                 )
                 applied += narrated
-            current = await scenes.latest(db, session_id)
             db.add(
                 SceneStateRow(
                     session_id=session_id,
@@ -1274,8 +1288,7 @@ class ManageSceneHandler:
                     calls=[a.as_json() for a in applied],
                     provider=output.provider,
                     model_id=output.model_id,
-                    prompt_version=output.prompt_version
-                    + (f"+{happened.prompt_version}" if happened else ""),
+                    prompt_version="+".join(versions),
                 )
             )
             await db.commit()
@@ -1284,13 +1297,10 @@ class ManageSceneHandler:
             extra={"job_id": str(job.id), "calls": len(applied), "rejected": sum(not a.ok for a in applied)},
         )
 
-    @staticmethod
     async def _narrate(
-        ctx: JobContext, context: SceneManagerInput, state: SceneState, reply_id: uuid.UUID, idea: Idea
+        self, ctx: JobContext, context: SceneManagerInput, state: SceneState, reply_id: uuid.UUID, idea: Idea
     ) -> SceneManagerOutput | None:
-        """Asks for something to happen (ADR 014). A failure only means nothing happens: the
-        record of this exchange is kept."""
-        cfg = ctx.providers.scene_manager_config
+        """Asks for something to happen (ADR 014)."""
         request = context.model_copy(
             update={
                 "state": state,
@@ -1299,18 +1309,28 @@ class ManageSceneHandler:
                 "idea": idea.text,
             }
         )
+        return await self._ask(ctx, request, reply_id)
+
+    @staticmethod
+    async def _ask(
+        ctx: JobContext, request: SceneManagerInput, reply_id: uuid.UUID
+    ) -> SceneManagerOutput | None:
+        """A further request about the same exchange. If it fails, nothing happens or nobody
+        moves; the record of the exchange is kept."""
+        cfg = ctx.providers.scene_manager_config
+        stage = "scene_narration" if request.narration else "scene_moves"
         try:
             output, _ = await _timed(
                 ctx,
                 ctx.providers.scene_manager.manage(request),
-                stage="scene_narration",
+                stage=stage,
                 provider=cfg.provider,
                 model_id=cfg.model_id,
-                session_id=uuid.UUID(context.session_id),
+                session_id=uuid.UUID(request.session_id),
                 turn_id=reply_id,
             )
         except ProviderError as exc:
-            log.warning("narration failed", extra={"turn_id": str(reply_id), "error_code": exc.code.value})
+            log.warning(f"{stage} failed", extra={"turn_id": str(reply_id), "error_code": exc.code.value})
             return None
         return output
 

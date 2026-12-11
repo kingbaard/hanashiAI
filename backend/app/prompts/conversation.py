@@ -15,11 +15,11 @@ from app.domain.scenes import SceneState
 from app.domain.styles import STYLES_BY_ID
 from app.providers.types import ConversationContext
 
-PROMPT_VERSION = "conversation-13+personas-1"  # 13: where they are (ADR 022)
+PROMPT_VERSION = "conversation-14+personas-1"  # 14: offers to go somewhere (ADR 023)
 # 5: speaking style line (ADR 007); 6: scene facts (ADR 009); 7: persona and examples (ADR 012);
 # 8: scene notes (ADR 014); 9: how well they know each other (ADR 012);
 # 10: own scene, opening line (ADR 017, 018); 11: business Japanese (ADR 020);
-# 12: close friend (ADR 021).
+# 12: close friend (ADR 021); 13: where they are (ADR 022).
 # The suffix is app.domain.personas.PERSONAS_VERSION: the persona pools are part of the prompt.
 
 INTERRUPTED_NOTE = "Note: the learner interrupted you at this point and did not hear the rest."
@@ -103,8 +103,14 @@ def setting_lines(state: SceneState | None) -> list[str]:
         return []
     return [
         f"Right now {where} If you have moved since anything above was written, this is what is true;"
-        " if the conversation has just moved on from it, follow the conversation. Talk as someone who"
-        " is there, without announcing or describing the place."
+        " if the latest words show you somewhere else already, follow them. If going somewhere has"
+        " only been suggested or agreed, you are not there yet. Talk as someone who is there,"
+        " without announcing or describing the place.",
+        *(
+            [f"The learner has just decided not to go here for now: {state.declined_move.ja}. Accept that."]
+            if state and state.declined_move
+            else []
+        ),
     ]
 
 

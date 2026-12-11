@@ -52,7 +52,11 @@ function scene(o: Record<string, unknown> = {}) {
   };
 }
 
-function setup(sceneBody: unknown, turns: unknown[] = TURNS) {
+function setup(
+  sceneBody: unknown,
+  turns: unknown[] = TURNS,
+  more: Parameters<typeof mockApi>[0] = {},
+) {
   return mockApi({
     "GET /api/v1/scenarios": () => ({ status: 200, body: SCENARIOS }),
     [`GET /api/v1/sessions/${ID}`]: () => ({
@@ -65,6 +69,7 @@ function setup(sceneBody: unknown, turns: unknown[] = TURNS) {
       status: 200,
       body: session({ scenario: "restaurant", status: "ended", ended_at: "2026-12-07T12:01:00Z" }),
     }),
+    ...more,
   });
 }
 
@@ -135,6 +140,52 @@ describe("scene card", () => {
   it("follows the last completed reply", () => {
     expect(lastReplyId(TURNS as unknown as Turn[])).toBe("a1");
     expect(lastReplyId([])).toBeNull();
+  });
+});
+
+describe("offer to go somewhere", () => {
+  const place = { ja: "公園", en: "A park", ruby: [{ text: "公園", reading: "こうえん" }] };
+  const offered = scene({ restaurant: null, move_offer: { place, after_turn_id: "a1" } });
+
+  it.each([
+    ["Go there", true],
+    ["Stay here", false],
+  ])("sends the answer: %s", async (name, go) => {
+    const path = `/api/v1/sessions/${ID}/scene/move`;
+    const here = { together: true, learner: place, partner: place };
+    const calls = setup(offered, TURNS, {
+      [`POST ${path}`]: () => ({
+        status: 200,
+        body: scene({ restaurant: null, move_offer: null, setting: go ? here : null }),
+      }),
+    });
+    const user = userEvent.setup();
+    render(<SessionWorkspace sessionId={ID} />);
+    const banner = await screen.findByRole("region", { name: "Go somewhere?" });
+    expect(banner).toHaveTextContent("A park");
+    await user.click(within(banner).getByRole("button", { name }));
+    await waitFor(() => expect(banner).not.toBeInTheDocument());
+    expect(calls.find((c) => c.method === "POST")).toMatchObject({
+      path,
+      body: { after_turn_id: "a1", go },
+    });
+    if (go) expect(screen.getByRole("region", { name: "Setting" })).toHaveTextContent("公園");
+  });
+
+  it("goes away quietly if the conversation has moved on", async () => {
+    setup(offered, TURNS, {
+      [`POST /api/v1/sessions/${ID}/scene/move`]: () => ({
+        status: 409,
+        body: { error: { code: "no_such_offer", message: "gone" } },
+      }),
+    });
+    const user = userEvent.setup();
+    render(<SessionWorkspace sessionId={ID} />);
+    await user.click(await screen.findByRole("button", { name: "Go there" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Go somewhere?" })).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
 

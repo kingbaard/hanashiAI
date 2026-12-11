@@ -10,7 +10,7 @@ from app.api.errors import error_responses
 from app.providers.protocols import DictionaryProvider
 from app.schemas.export import SessionExport
 from app.schemas.insights import SessionAnalyses, SessionGrammar, SessionVocabulary
-from app.schemas.scenes import SessionScene
+from app.schemas.scenes import MoveAnswer, SessionScene
 from app.schemas.sessions import Session, SessionCreate, SessionList
 from app.schemas.summary import SessionSummary
 from app.schemas.voices import SessionVoices, VoiceChoice
@@ -181,6 +181,20 @@ async def get_session_scene(session_id: uuid.UUID, db: DbSession, user: CurrentU
     order and bill (computed by the server), the stage, and a wrap-up offer if the partner ended
     the conversation. Poll after each AI reply until ``source_turn_id`` is that reply."""
     return await scenes.session_scene(db, user, session_id)
+
+
+@router.post(
+    "/{session_id}/scene/move",
+    response_model=SessionScene,
+    operation_id="answerMoveOffer",
+    responses=error_responses(403, 404, 409, 503),
+)
+async def answer_move_offer(
+    session_id: uuid.UUID, body: MoveAnswer, db: DbSession, user: CurrentUser
+) -> SessionScene:
+    """Go where the scene's ``move_offer`` names, or stay (ADR 023). 409 ``no_such_offer`` once
+    it was answered or the conversation has moved on."""
+    return await scenes.answer_move(db, user, session_id, after_turn_id=body.after_turn_id, go=body.go)
 
 
 @router.get(

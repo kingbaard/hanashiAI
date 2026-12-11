@@ -297,6 +297,27 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/sessions/{session_id}/scene/move": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Answer Move Offer
+     * @description Go where the scene's ``move_offer`` names, or stay (ADR 023). 409 ``no_such_offer`` once
+     *     it was answered or the conversation has moved on.
+     */
+    post: operations["answerMoveOffer"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/sessions/{session_id}/scene": {
     parameters: {
       query?: never;
@@ -2024,10 +2045,10 @@ export interface components {
     NarrationOut: {
       /**
        * Kind
-       * @description character: what the partner's character did; event: something from outside.
+       * @description character: what the partner's character did; event: something from outside; move: the learner chose to go somewhere (ADR 023).
        * @enum {string}
        */
-      kind: "character" | "event";
+      kind: "character" | "event" | "move";
       /**
        * Text
        * @description One Japanese sentence. Shown, not spoken.
@@ -2128,6 +2149,33 @@ export interface components {
       partner: components["schemas"]["PlaceOut"] | null;
     };
     /**
+     * MoveOfferOut
+     * @description The two might be about to go somewhere (ADR 023): ask the learner whether to.
+     */
+    MoveOfferOut: {
+      place: components["schemas"]["PlaceOut"];
+      /**
+       * After Turn Id
+       * Format: uuid
+       * @description The AI reply it followed; names the offer.
+       */
+      after_turn_id: string;
+    };
+    /** MoveAnswer */
+    MoveAnswer: {
+      /**
+       * After Turn Id
+       * Format: uuid
+       * @description ``move_offer.after_turn_id``.
+       */
+      after_turn_id: string;
+      /**
+       * Go
+       * @description false: stay where you are.
+       */
+      go: boolean;
+    };
+    /**
      * SessionScene
      * @description The latest version of the scene. ``version`` is null when the session has no scene record
      *     yet (sessions from before ADR 022, until their first reply).
@@ -2149,6 +2197,8 @@ export interface components {
       restaurant: components["schemas"]["RestaurantSceneOut"] | null;
       /** @description Null while it is being read from the learner's own scene, or if it is not known. */
       setting: components["schemas"]["SettingOut"] | null;
+      /** @description Null once answered or no longer current. */
+      move_offer: components["schemas"]["MoveOfferOut"] | null;
       wrap_up: components["schemas"]["WrapUpOut"] | null;
       /**
        * Narrations
@@ -2738,6 +2788,77 @@ export interface operations {
       };
       /** @description Not found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Not ready */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  answerMoveOffer: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["MoveAnswer"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SessionScene"];
+        };
+      };
+      /** @description Origin not allowed */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
         headers: {
           [name: string]: unknown;
         };

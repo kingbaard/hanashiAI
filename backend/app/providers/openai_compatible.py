@@ -642,6 +642,8 @@ class OpenAICompatibleSceneManager:
             if context.narration
             else scene_prompt.LOCATE_PROMPT_VERSION
             if context.locate
+            else scene_prompt.MOVES_PROMPT_VERSION
+            if context.moves
             else scene_prompt.PROMPT_VERSION,
             usage=ProviderUsage(
                 input_units=usage.get("prompt_tokens"),

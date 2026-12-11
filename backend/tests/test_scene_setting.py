@@ -1,5 +1,5 @@
-"""Where the characters are (ADR 022). How well a real model judges moves is an evaluation question
-(``scripts/eval_scene_manager.py``), not tested here."""
+"""Where the characters are (ADR 022), and offers to go somewhere (ADR 023). How well a real model
+judges moves is an evaluation question (``scripts/eval_scene_manager.py``), not tested here."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from app.domain.scenes import (
     SceneState,
     Setting,
     ToolCall,
+    answer_move,
     apply_calls,
     locate_tools,
     new_scene,
@@ -26,7 +27,7 @@ from app.prompts import scene_manager as manager_prompt
 from app.prompts.conversation import system_prompt
 from app.providers.errors import ProviderErrorCode
 from app.providers.fake import FakeConversationModel, FakeSceneManager
-from app.providers.types import ConversationContext, SceneManagerInput
+from app.providers.types import ConversationContext, SceneManagerInput, SceneManagerOutput
 from tests.conftest import drain
 from tests.test_analysis import _session, with_providers
 from tests.test_scenes import _exchange, _scene_api
@@ -161,3 +162,120 @@ async def test_the_place_is_read_from_the_learners_own_scene(api: httpx.AsyncCli
     await _exchange(api, failing, sid, "こんにちは。")  # the conversation does not need it
     other = await api.get(f"/api/v1/sessions/{uuid.uuid4()}/scene")
     assert other.status_code == 404
+
+
+# ------------------------------------------------------------------ offers to go (ADR 023)
+
+
+def _agreed(ja: str = "公園", **kw: Any) -> ToolCall:
+    place = {"who": "both", "place_ja": ja, "place_en": "A park", **kw}
+    return ToolCall("set_setting", {"how": "agreed_to_go", **place})
+
+
+def _offered(state: SceneState = AT_CAFE) -> SceneState:
+    new, [applied] = apply_calls(state, (_agreed(),), reply_turn_id="r")
+    assert applied.ok and applied.name == "offer_move"
+    return new
+
+
+def test_agreeing_to_go_asks_the_learner_first() -> None:
+    state = _offered()
+    assert state.setting == AT_CAFE.setting and state.move_offer is not None
+    assert (state.move_offer.place, state.move_offer.after_turn_id) == (PARK, "r")
+    # Having been asked, the learner can also just say yes.
+    moved, _ = apply_calls(state, (_agreed(),), reply_turn_id="r2")
+    assert moved.setting == Setting(learner=PARK, partner=PARK) and moved.move_offer is None
+    # Or talk about something else: the offer lapses.
+    lapsed, _ = apply_calls(state, (ToolCall("nobody_moves", {}),), reply_turn_id="r2")
+    assert lapsed.move_offer is None and lapsed.setting == AT_CAFE.setting
+
+
+def test_offers_are_checked() -> None:
+    def note(state: SceneState = AT_CAFE, *before: ToolCall, **args: Any) -> str:
+        place = {"when": "now", "place_ja": "公園", "place_en": "A park", **args}
+        new, applied = apply_calls(state, (*before, ToolCall("offer_move", place)), reply_turn_id="r")
+        assert applied[-1].ok == (new.move_offer is not None)
+        return applied[-1].note
+
+    assert note() == ""
+    assert note(when="later") == "not for now"
+    assert note(place_ja="カフェ") == "already there"
+    assert note(new_scene("restaurant", uuid.uuid4())) == "not now"  # staff cannot come along
+    assert note(AT_CAFE, ToolCall("end_conversation", {"reason": "goodbye"})) == "not now"
+
+
+def test_the_learners_answer() -> None:
+    went = answer_move(_offered(), go=True, narrate=True)
+    assert went.setting == Setting(learner=PARK, partner=PARK) and went.move_offer is None
+    assert [(n.kind, n.text, n.after_turn_id) for n in went.narrations] == [
+        ("move", "公園に移動しました。", "r")
+    ]
+    assert answer_move(_offered(), go=True, narrate=False).narrations == ()
+    stayed = answer_move(_offered(), go=False, narrate=True)
+    assert stayed.setting == AT_CAFE.setting and stayed.narrations == ()
+    assert stayed.declined_move == PARK and "not to go here for now: 公園" in _partner_prompt(stayed)
+    assert answer_move(AT_CAFE, go=True, narrate=True) == AT_CAFE
+
+
+async def _answer(api: httpx.AsyncClient, sid: str, reply: str, go: bool) -> httpx.Response:
+    return await api.post(f"/api/v1/sessions/{sid}/scene/move", json={"after_turn_id": reply, "go": go})
+
+
+@pytest.mark.db
+async def test_the_learner_decides_whether_to_go(api: httpx.AsyncClient, job_ctx: Any) -> None:
+    partner = FakeConversationModel("fake-conversation")
+    ctx = with_providers(job_ctx, conversation=partner, scene_manager=FakeSceneManager("fake"))
+    sid = await _session(api)
+    start = (await _scene_api(api, sid))["setting"]
+    reply = await _exchange(api, ctx, sid, "映画館に行きましょう。")
+    scene = await _scene_api(api, sid)
+    assert scene["setting"] == start  # nobody moves before the learner has decided
+    assert (scene["move_offer"]["place"]["ja"], scene["move_offer"]["after_turn_id"]) == ("映画館", reply)
+
+    assert (await _answer(api, sid, str(uuid.uuid4()), True)).status_code == 409
+    r = await _answer(api, sid, reply, True)
+    assert r.status_code == 200, r.text
+    assert r.json()["setting"]["learner"]["ja"] == "映画館" and r.json()["move_offer"] is None
+    assert [(n["kind"], n["after_turn_id"]) for n in r.json()["narrations"]] == [("move", reply)]
+    again = await _answer(api, sid, reply, False)
+    assert (again.status_code, again.json()["error"]["code"]) == (409, "no_such_offer")
+
+    reply = await _exchange(api, ctx, sid, "公園に行きましょう。")
+    context = partner.inputs[-1]
+    assert context.scene is not None and context.scene.setting is not None
+    assert context.scene.setting.partner.ja == "映画館"  # type: ignore[union-attr]
+    assert context.history[-1].narration == "映画館に移動しました。"
+    stayed = (await _answer(api, sid, reply, False)).json()
+    assert stayed["setting"]["learner"]["ja"] == "映画館" and stayed["move_offer"] is None
+
+
+@pytest.mark.db
+async def test_an_answer_is_kept_when_the_manager_is_already_at_work(
+    api: httpx.AsyncClient, job_ctx: Any
+) -> None:
+    class Slow(FakeSceneManager):
+        async def manage(self, context: SceneManagerInput) -> SceneManagerOutput:
+            if context.moves and len(self.move_inputs) == 1:  # the second exchange
+                assert (await _answer(api, sid, reply, True)).status_code == 200
+            return await super().manage(context)
+
+    ctx = with_providers(job_ctx, scene_manager=Slow("fake"))
+    sid = await _session(api)
+    reply = await _exchange(api, ctx, sid, "映画館に行きましょう。")
+    await _exchange(api, ctx, sid, "何を見ますか。")
+    scene = await _scene_api(api, sid)
+    assert scene["version"] == 2 and scene["setting"]["learner"]["ja"] == "映画館"
+    assert scene["narrations"] == []  # it would have appeared out of order
+
+
+@pytest.mark.db
+async def test_who_may_answer(api: httpx.AsyncClient, job_ctx: Any) -> None:
+    ctx = with_providers(job_ctx, scene_manager=FakeSceneManager("fake"))
+    sid = await _session(api)
+    reply = await _exchange(api, ctx, sid, "映画館に行きましょう。")
+    path, body = f"/api/v1/sessions/{sid}/scene/move", {"after_turn_id": reply, "go": True}
+    evil = await api.post(path, json=body, headers={"Origin": "https://evil.example"})
+    assert evil.status_code == 403
+    assert (await _answer(api, str(uuid.uuid4()), reply, True)).status_code == 404
+    assert (await api.post(f"/api/v1/sessions/{sid}/end")).status_code == 200
+    assert (await _answer(api, sid, reply, True)).status_code == 409

@@ -16,6 +16,7 @@ import {
 import { ArrowDown, Keyboard, MessageSquareText, RefreshCw, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { Popover } from "@/components/ui/Popover";
+import { MoveOffer, type Offer } from "@/features/scene/MoveOffer";
 import { WrapUpBanner } from "@/features/scene/SceneCard";
 import {
   api,
@@ -185,6 +186,8 @@ export type WorkspaceLink = {
   situation?: string | null;
   /** Lines the scene manager narrated (ADR 014), each shown after the reply it followed. */
   narrations?: Narration[];
+  /** Set while the learner is asked whether to go somewhere. They can also just talk on. */
+  move?: { offer: Offer; onAnswer: (go: boolean) => void; busy: boolean } | null;
   /** Set while the partner's wrap-up offer is open: listening is held until the learner picks. */
   wrapUp?: { onEnd: () => void; onKeepTalking: () => void; busy: boolean } | null;
 };
@@ -856,6 +859,14 @@ export function ConversationPanel({
               onEnd={workspace.wrapUp.onEnd}
               onKeepTalking={workspace.wrapUp.onKeepTalking}
               busy={workspace.wrapUp.busy}
+            />
+          )}
+          {workspace?.move && active && (
+            <MoveOffer
+              offer={workspace.move.offer}
+              onAnswer={workspace.move.onAnswer}
+              busy={workspace.move.busy}
+              furigana={workspace.furigana}
             />
           )}
           {submitError && <p role="alert">{submitError}</p>}

@@ -880,6 +880,10 @@ button.mic:hover:not(:disabled) {
   margin: 0;
 }
 
+.move-offer p {
+  margin-top: 2px;
+}
+
 /* --- Narrower windows --- */
 
 @media (max-width: 1199px) {
@@ -1042,6 +1046,13 @@ button.mic:hover:not(:disabled) {
 
   .dock-row {
     gap: 4px;
+  }
+
+  /* The microphone's line of text is as wide as the row: keep the buttons above it. */
+  .dock-start,
+  .dock-end {
+    position: relative;
+    z-index: 1;
   }
 
   .dock-start button,

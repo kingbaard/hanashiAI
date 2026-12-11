@@ -1,6 +1,6 @@
 # ADR 022: The scene manager keeps where the characters are
 
-**Status:** Accepted (requested 2026-12-10) · **Date:** 2026-12-10 · **Amends:** ADR 009 (only restaurants had a setting), ADR 017 (own scenes)
+**Status:** Accepted (requested 2026-12-10) · **Date:** 2026-12-10 · **Amended by:** [ADR 023](023-asking-before-going-somewhere.md) (asks before going; separate request; none in restaurants) · **Amends:** ADR 009 (only restaurants had a setting), ADR 017 (own scenes)
 
 ## Decision
 

@@ -51,5 +51,5 @@ export function useScene(sessionId: string, turns: Turn[] | null, active: boolea
     };
   }, [sessionId, target, recorded, active]);
 
-  return scene;
+  return [scene, setScene] as const;
 }

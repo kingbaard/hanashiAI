@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ConversationSession, SceneStateRow, SessionObjectivesRow, User
 from app.db.models import Turn as TurnRow
+from app.domain import scenes as scene_rules
 from app.domain.objectives import Objective
 from app.domain.personas import persona_for, relationship, says_own_name
 from app.domain.scenes import Place, RestaurantScene, SceneState, Setting, needs_locating, new_scene
@@ -25,6 +26,7 @@ from app.providers.types import ConversationTurn
 from app.schemas.dictionary import Ruby
 from app.schemas.scenes import (
     MenuItemOut,
+    MoveOfferOut,
     NarrationOut,
     ObjectiveOut,
     OrderLineOut,
@@ -37,7 +39,8 @@ from app.schemas.scenes import (
     SettingOut,
     WrapUpOut,
 )
-from app.services.turns import current_revision, heard_text
+from app.services.errors import DomainError
+from app.services.turns import SessionNotActive, current_revision, heard_text
 from app.text.tokens import words
 
 KIND_MANAGE_SCENE = "manage_scene"
@@ -270,6 +273,46 @@ async def partner_out(db: AsyncSession, session: ConversationSession) -> Partner
     )
 
 
+class NoSuchOffer(DomainError):
+    code = "no_such_offer"
+    status_code = 409
+
+
+async def answer_move(
+    db: AsyncSession, owner: User, session_id: uuid.UUID, *, after_turn_id: uuid.UUID, go: bool
+) -> SessionScene:
+    """The learner's answer to the open offer to go somewhere (ADR 023)."""
+    from app.services.sessions import _load
+
+    # The session lock orders this against the scene manager storing its next version.
+    session = await _load(db, owner, session_id, for_update=True)
+    try:
+        if session.status != "active":
+            raise SessionNotActive(f"session is {session.status}")
+        row = await latest(db, session.id)
+        state = SceneState.model_validate(row.state) if row else SceneState()
+        if row is None or not state.move_offer or state.move_offer.after_turn_id != str(after_turn_id):
+            raise NoSuchOffer("this offer is no longer open")
+        reply = await db.get(TurnRow, after_turn_id)
+        # Once someone has said something else, the line would appear out of order; and there is
+        # at most one line per reply.
+        spoken_since = reply is None or await db.scalar(
+            select(TurnRow.id)
+            .where(TurnRow.session_id == session.id, TurnRow.sequence_no > reply.sequence_no)
+            .limit(1)
+        )
+        row.state = scene_rules.answer_move(state, go=go, narrate=not spoken_since).model_dump(mode="json")
+        row.calls = [
+            *row.calls,
+            {"name": "learner_answer", "arguments": {"go": go}, "ok": True, "note": "by the learner"},
+        ]
+        await db.commit()
+    except BaseException:
+        await db.rollback()
+        raise
+    return await session_scene(db, owner, session_id)
+
+
 async def session_scene(db: AsyncSession, owner: User, session_id: uuid.UUID) -> SessionScene:
     from app.services.sessions import _load
 
@@ -284,6 +327,7 @@ async def session_scene(db: AsyncSession, owner: User, session_id: uuid.UUID) ->
             source_turn_id=None,
             restaurant=None,
             setting=None,
+            move_offer=None,
             wrap_up=None,
             narrations=[],
             manager=None,
@@ -298,6 +342,9 @@ async def session_scene(db: AsyncSession, owner: User, session_id: uuid.UUID) ->
         source_turn_id=row.source_turn_id,
         restaurant=_restaurant_out(state.restaurant) if state.restaurant else None,
         setting=_setting_out(state.setting),
+        move_offer=MoveOfferOut(place=place, after_turn_id=uuid.UUID(state.move_offer.after_turn_id))
+        if state.move_offer and (place := _place_out(state.move_offer.place))
+        else None,
         wrap_up=WrapUpOut(reason=state.wrap_up.reason, after_turn_id=uuid.UUID(state.wrap_up.after_turn_id))
         if state.wrap_up
         else None,

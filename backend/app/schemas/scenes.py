@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.domain.happenings import NarrationKind
 from app.domain.personas import Relationship
@@ -51,7 +51,8 @@ class NarrationOut(BaseModel):
     """Something the scene manager made happen (ADR 014)."""
 
     kind: NarrationKind = Field(
-        description="character: what the partner's character did; event: something from outside."
+        description="character: what the partner's character did; event: something from outside; "
+        "move: the learner chose to go somewhere (ADR 023)."
     )
     text: str = Field(description="One Japanese sentence. Shown, not spoken.")
     after_turn_id: uuid.UUID = Field(description="The AI reply it followed.")
@@ -100,6 +101,20 @@ class SettingOut(BaseModel):
     partner: PlaceOut | None = Field(description="Null if not known.")
 
 
+class MoveOfferOut(BaseModel):
+    """The two might be about to go somewhere (ADR 023): ask the learner whether to."""
+
+    place: PlaceOut
+    after_turn_id: uuid.UUID = Field(description="The AI reply it followed; names the offer.")
+
+
+class MoveAnswer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    after_turn_id: uuid.UUID = Field(description="``move_offer.after_turn_id``.")
+    go: bool = Field(description="false: stay where you are.")
+
+
 class PartnerOut(BaseModel):
     """What the learner knows about the AI partner (ADR 012)."""
 
@@ -126,6 +141,7 @@ class SessionScene(BaseModel):
     setting: SettingOut | None = Field(
         description="Null while it is being read from the learner's own scene, or if it is not known."
     )
+    move_offer: MoveOfferOut | None = Field(description="Null once answered or no longer current.")
     wrap_up: WrapUpOut | None
     narrations: list[NarrationOut] = Field(description="In order; at most one per AI reply.")
     manager: SceneManagerInfo | None

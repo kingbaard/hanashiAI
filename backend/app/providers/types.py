@@ -370,6 +370,7 @@ class SceneManagerInput(_Frozen):
     partner: str | None = None  # who the partner plays, for narrating what they do (ADR 014)
     narration: bool = False  # asks for something to happen instead of for a record (ADR 014)
     idea: str | None = None  # with ``narration``: what happens, for the manager to fit and phrase
+    moves: bool = False  # asks only about where the characters are (ADR 022, 023)
     locate: bool = False  # asks where the learner's own scene starts; no turns yet (ADR 022)
 
 

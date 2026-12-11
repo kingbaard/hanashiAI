@@ -317,7 +317,8 @@ class SceneStateRow(Base):
     Version 0 is the starting scene (no source turn); the manager completes it once if the learner
     described the scene, with where the characters are (ADR 022). Each later version records
     what the scene manager did after one AI reply: the tool calls it made, whether the server
-    accepted each, and the resulting state (``app.domain.scenes.SceneState`` as JSON).
+    accepted each, and the resulting state (``app.domain.scenes.SceneState`` as JSON). The learner's
+    answer to an offer to go somewhere is added to the version that made the offer (ADR 023).
     """
 
     __tablename__ = "scene_states"

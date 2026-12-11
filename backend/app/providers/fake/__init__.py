@@ -369,7 +369,8 @@ _GOODBYES = ("ごちそうさま", "さようなら", "また来ます", "失礼
 class FakeSceneManager(_FailureInjection):
     """Deterministic scene manager for tests and demos without a model (ADR 009). Fixed rules on
     the latest learner turn: menu item names are orders of one, お会計 moves to paying, a few
-    goodbye phrases end the conversation, …に着きました moves both characters. ``scripted``
+    goodbye phrases end the conversation, …に着きました moves both
+    characters and …に行きましょう suggests a move. ``scripted``
     replaces the rules with fixed calls. ``narration`` is the line it narrates when asked
     (default: nothing happens). Not a language judgement."""
 
@@ -389,6 +390,7 @@ class FakeSceneManager(_FailureInjection):
         self.narration = narration
         self.narration_inputs: list[SceneManagerInput] = []
         self.locate_inputs: list[SceneManagerInput] = []
+        self.move_inputs: list[SceneManagerInput] = []
         self.inputs: list[SceneManagerInput] = []
         self.objective_inputs: list[ObjectivesInput] = []
         self.casting_inputs: list[VoiceCastingInput] = []
@@ -421,6 +423,9 @@ class FakeSceneManager(_FailureInjection):
         if context.narration:
             self.narration_inputs.append(context)
             calls = [self.narration or ToolCall("nothing_happens", {})]
+        elif context.moves:
+            self.move_inputs.append(context)
+            calls = self._moves(context)
         elif context.locate:
             self.locate_inputs.append(context)
             ja, en = "テストの場所", "A test place"
@@ -437,6 +442,16 @@ class FakeSceneManager(_FailureInjection):
         )
 
     @staticmethod
+    def _moves(context: SceneManagerInput) -> list[ToolCall]:
+        """Fixture rules: the words before に着きました or に行きましょう are the place."""
+        said = next((t.text for t in reversed(context.turns) if t.speaker == "learner"), "")
+        for words, how in (("に着きました", "already_there"), ("に行きましょう", "agreed_to_go")):
+            if words in said:
+                place = {"place_ja": said.split(words)[0], "place_en": "A new place"}
+                return [ToolCall("set_setting", {"how": how, "who": "both", **place})]
+        return [ToolCall("nobody_moves", {})]
+
+    @staticmethod
     def _rules(context: SceneManagerInput) -> list[ToolCall]:
         said = next((t.text for t in reversed(context.turns) if t.speaker == "learner"), "")
         calls: list[ToolCall] = []
@@ -451,9 +466,6 @@ class FakeSceneManager(_FailureInjection):
                 calls.append(ToolCall("set_stage", {"stage": "ordering"}))
             if "お会計" in said:
                 calls.append(ToolCall("set_stage", {"stage": "paying"}))
-        if "に着きました" in said:  # a fixture rule: the words before it are the new place
-            place = {"who": "both", "place_ja": said.split("に着きました")[0], "place_en": "A new place"}
-            calls.append(ToolCall("set_setting", place))
         if any(g in said for g in _GOODBYES):
             calls.append(ToolCall("end_conversation", {"reason": "goodbye"}))
         met = context.state.met_ids()

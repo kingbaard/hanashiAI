@@ -81,7 +81,7 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
   const analyses = useSessionAnalyses(sessionId, replies);
   const summary = useSessionSummary(sessionId, ended, replies);
   useTitleRefresh(sessionId, titleExpected(session, turns), setSession);
-  const scene = useScene(sessionId, turns, session?.status === "active");
+  const [scene, setScene] = useScene(sessionId, turns, session?.status === "active");
   // The wrap-up offer the learner answered with "Keep talking" (by the reply it followed).
   const [keptTalking, setKeptTalking] = useState<string | null>(null);
   const wrap = scene?.wrap_up;
@@ -90,6 +90,7 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
     !!wrap &&
     turns?.at(-1)?.id === wrap.after_turn_id &&
     keptTalking !== wrap.after_turn_id;
+  const [moving, setMoving] = useState(false);
   const [deleted, setDeleted] = useState(false);
   const deletedRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -149,6 +150,10 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
     partner: scene?.partner,
     setting: scene ? scene.setting : undefined,
     situation: session?.setup?.situation,
+    move:
+      scene?.move_offer && !wrapUpOpen
+        ? { offer: scene.move_offer, onAnswer: (go) => void answerMove(go), busy: moving }
+        : null,
     wrapUp:
       wrapUpOpen && wrap
         ? {
@@ -179,6 +184,23 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
       cancelled = true;
     };
   }, [sessionId]);
+
+  /** The learner's answer to the offer to go somewhere (ADR 023). */
+  async function answerMove(go: boolean) {
+    const offer = scene?.move_offer;
+    if (!offer) return;
+    setMoving(true);
+    setActionError(null);
+    const { data, error, response } = await api.POST("/api/v1/sessions/{session_id}/scene/move", {
+      params: { path: { session_id: sessionId } },
+      body: { after_turn_id: offer.after_turn_id, go },
+    });
+    setMoving(false);
+    if (data) setScene(data);
+    // The conversation has moved on: the offer is gone, which is no error for the learner.
+    else if (response.status === 409) setScene((s) => s && { ...s, move_offer: null });
+    else setActionError(errorMessage(error, "Could not save your answer."));
+  }
 
   /** ``ask``: confirm before ending (not after the learner chose "End session" in the
    * partner's wrap-up offer, which is already an explicit choice). */

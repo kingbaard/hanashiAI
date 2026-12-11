@@ -13,7 +13,8 @@ import uuid
 from dataclasses import dataclass
 from typing import Literal
 
-NarrationKind = Literal["character", "event"]
+# move: the learner chose to go somewhere (ADR 023); never an idea.
+NarrationKind = Literal["character", "event", "move"]
 NARRATION_KINDS: tuple[NarrationKind, ...] = ("character", "event")
 
 
