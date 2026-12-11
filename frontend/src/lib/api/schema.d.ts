@@ -481,6 +481,32 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/turns/{turn_id}/regenerate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Answer the corrected text (new reply)
+     * @description ADR 016. Replaces the AI reply to a learner turn whose transcript was corrected since
+     *     (`answered_text` of the reply differs from the learner turn's `text`). Only the latest
+     *     learner turn of an active session. The old reply and its audio are deleted, with what the
+     *     scene manager recorded after it, and a reply to the current text is generated. Repeating
+     *     the call while it is being generated changes nothing. Returns the learner turn's events.
+     *     409 codes: `not_regenerable` (not the latest turn, or the reply already answers this
+     *     text), `revision_conflict`, `turn_in_progress`, `session_not_active`.
+     */
+    post: operations["regenerateReply"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/turns/{turn_id}/interrupt": {
     parameters: {
       query?: never;
@@ -919,6 +945,11 @@ export interface components {
        */
       confirmed: boolean | null;
       in_reply_to_turn_id: string | null;
+      /**
+       * @description Assistant turns - the learner's words as they were when this reply was written. Differs
+       *     from the learner turn's `text` if they corrected it since (ADR 016).
+       */
+      answered_text: string | null;
       error: components["schemas"]["TurnError"] | null;
       /** @description Assistant turns - the conversation model that wrote the reply. */
       model: components["schemas"]["ModelInfo"] | null;
@@ -940,6 +971,10 @@ export interface components {
       /** @description Sentences that had started playing; null when the whole reply was heard. */
       heard_chunks: number | null;
       heard_text: string;
+    };
+    RegenerateRequest: {
+      /** @description The current revision the client saw; a different one is a 409 conflict. */
+      expected_revision_no: number;
     };
     InterruptRequest: {
       /**
@@ -2932,6 +2967,37 @@ export interface operations {
     requestBody?: never;
     responses: {
       /** @description Turn progress after scheduling the retry */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TurnEvents"];
+        };
+      };
+      403: components["responses"]["OriginNotAllowed"];
+      404: components["responses"]["NotFound"];
+      409: components["responses"]["InvalidTransition"];
+      422: components["responses"]["ValidationFailed"];
+      503: components["responses"]["NotReady"];
+    };
+  };
+  regenerateReply: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        turn_id: components["parameters"]["TurnId"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RegenerateRequest"];
+      };
+    };
+    responses: {
+      /** @description Turn progress after scheduling the new reply */
       200: {
         headers: {
           [name: string]: unknown;

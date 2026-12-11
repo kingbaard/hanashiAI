@@ -6,7 +6,7 @@
  */
 
 export type RobotMood =
-  "idle" | "ready" | "listening" | "thinking" | "speaking" | "confused" | "sleeping";
+  "idle" | "ready" | "listening" | "thinking" | "speaking" | "laughing" | "confused" | "sleeping";
 
 const LABELS: Record<RobotMood, string> = {
   idle: "waiting",
@@ -14,19 +14,26 @@ const LABELS: Record<RobotMood, string> = {
   listening: "listening to you",
   thinking: "thinking",
   speaking: "speaking",
+  laughing: "laughing",
   confused: "something went wrong",
   sleeping: "session not active",
 };
 
-export function RobotAvatar({ mood }: { mood: RobotMood }) {
+export function RobotAvatar({
+  mood,
+  decorative = false,
+}: {
+  mood: RobotMood;
+  /** A picture that says nothing about a conversation (home page). */
+  decorative?: boolean;
+}) {
   return (
     <div className={`robot robot-${mood}`} data-mood={mood}>
       <svg
         viewBox="0 0 120 120"
-        width="88"
-        height="88"
-        role="img"
-        aria-label={`AI partner: ${LABELS[mood]}`}
+        role={decorative ? undefined : "img"}
+        aria-hidden={decorative || undefined}
+        aria-label={decorative ? undefined : `AI partner: ${LABELS[mood]}`}
       >
         {/* thought bubbles (thinking) and z's (sleeping) */}
         <g className="robot-thought">
@@ -64,7 +71,7 @@ export function RobotAvatar({ mood }: { mood: RobotMood }) {
           <rect x="24" y="30" width="72" height="60" rx="18" className="robot-head" />
           <rect x="32" y="40" width="56" height="40" rx="12" className="robot-face" />
 
-          {/* eyes: open, or closed (sleeping) */}
+          {/* eyes: open, closed (sleeping) or squeezed shut (laughing) */}
           <g className="robot-eyes">
             <g className="robot-eyes-open">
               <ellipse cx="48" cy="56" rx="5" ry="6" className="robot-eye" />
@@ -76,11 +83,16 @@ export function RobotAvatar({ mood }: { mood: RobotMood }) {
               <path d="M43 57 q5 4 10 0" />
               <path d="M67 57 q5 4 10 0" />
             </g>
+            <g className="robot-eyes-laugh robot-stroke-face">
+              <path d="M42 58 q6 -8 12 0" />
+              <path d="M66 58 q6 -8 12 0" />
+            </g>
           </g>
 
           {/* mouths: one is shown per mood */}
           <path d="M52 69 q8 6 16 0" className="robot-mouth robot-mouth-smile robot-stroke-face" />
           <ellipse cx="60" cy="70" rx="6" ry="4" className="robot-mouth robot-mouth-talk" />
+          <path d="M50 65 h20 q-1 11 -10 11 t-10 -11 z" className="robot-mouth robot-mouth-laugh" />
           <path d="M53 70 h14" className="robot-mouth robot-mouth-flat robot-stroke-face" />
           <path
             d="M51 71 q3 -3 6 0 t6 0 t6 0"

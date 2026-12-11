@@ -1,0 +1,314 @@
+/* The partner: every mood is a pose; motion is added only where it is welcome. */
+.robot {
+  flex: none;
+  width: 5.5rem;
+}
+
+.robot svg {
+  display: block;
+  overflow: visible;
+}
+
+.robot * {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.robot-head {
+  fill: var(--robot-shell);
+  stroke: var(--robot-line);
+  stroke-width: 2.5;
+}
+
+.robot-face {
+  fill: var(--robot-screen);
+}
+
+.robot-ear,
+.robot-body {
+  fill: var(--robot-part);
+  stroke: var(--robot-line);
+  stroke-width: 2;
+}
+
+.robot-stroke,
+.robot-stroke-thin {
+  stroke: var(--robot-line);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  fill: none;
+}
+
+.robot-stroke-thin {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.robot-stroke-face {
+  stroke: var(--robot-glow);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  fill: none;
+}
+
+.robot-eye {
+  fill: var(--robot-glow);
+}
+
+.robot-glint {
+  fill: var(--robot-glint);
+}
+
+.robot-mouth-talk,
+.robot-mouth-laugh {
+  fill: var(--robot-glow);
+}
+
+.robot-cheek {
+  fill: var(--primary);
+  opacity: 0.55;
+}
+
+.robot-bulb {
+  fill: var(--robot-part);
+  stroke: var(--robot-line);
+  stroke-width: 2;
+}
+
+.robot-heart {
+  fill: var(--primary);
+  opacity: 0.85;
+}
+
+.robot-thought circle {
+  fill: var(--robot-part);
+}
+
+.robot-zzz text {
+  font:
+    700 12px system-ui,
+    sans-serif;
+  fill: var(--muted);
+}
+
+/* What each mood shows. Default: open eyes and a smile; extras hidden. */
+.robot-thought,
+.robot-zzz,
+.robot-waves,
+.robot-eyes-closed,
+.robot-eyes-laugh,
+.robot-mouth {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.robot-mouth-smile,
+.robot-listening .robot-waves,
+.robot-thinking .robot-thought,
+.robot-sleeping .robot-zzz,
+.robot-sleeping .robot-eyes-closed,
+.robot-speaking .robot-mouth-talk,
+.robot-laughing .robot-eyes-laugh,
+.robot-laughing .robot-mouth-laugh,
+.robot-confused .robot-mouth-wavy,
+.robot-thinking .robot-mouth-flat,
+.robot-listening .robot-mouth-flat,
+.robot-sleeping .robot-mouth-flat {
+  opacity: 1;
+}
+
+.robot-speaking .robot-mouth-smile,
+.robot-laughing .robot-mouth-smile,
+.robot-laughing .robot-eyes-open,
+.robot-confused .robot-mouth-smile,
+.robot-thinking .robot-mouth-smile,
+.robot-listening .robot-mouth-smile,
+.robot-sleeping .robot-mouth-smile,
+.robot-sleeping .robot-eyes-open {
+  opacity: 0;
+}
+
+.robot-eyes-open {
+  transition:
+    transform 0.25s,
+    opacity 0.2s;
+}
+
+.robot-figure {
+  transition: transform 0.3s;
+}
+
+/* Antenna light per mood. */
+.robot-ready .robot-bulb,
+.robot-idle .robot-bulb {
+  fill: var(--accent);
+}
+.robot-listening .robot-bulb {
+  fill: var(--primary);
+}
+.robot-thinking .robot-bulb {
+  fill: var(--warning);
+}
+.robot-speaking .robot-bulb,
+.robot-laughing .robot-bulb {
+  fill: var(--accent);
+}
+.robot-confused .robot-bulb {
+  fill: var(--danger);
+}
+
+/* Poses (no motion needed). */
+.robot-listening .robot-figure {
+  transform: rotate(-6deg);
+}
+.robot-listening .robot-eyes-open {
+  transform: scale(1.15);
+}
+.robot-thinking .robot-eyes-open {
+  transform: translate(3px, -3px);
+}
+.robot-confused .robot-figure {
+  transform: rotate(7deg);
+}
+.robot-laughing .robot-figure {
+  transform: rotate(-5deg);
+}
+.robot-laughing .robot-cheek {
+  opacity: 0.9;
+}
+.robot-sleeping .robot-figure {
+  transform: translateY(3px);
+}
+
+/* Motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .robot-idle .robot-figure,
+  .robot-ready .robot-figure {
+    animation: robot-float 4s ease-in-out infinite;
+  }
+  .robot-idle .robot-eyes-open,
+  .robot-ready .robot-eyes-open,
+  .robot-speaking .robot-eyes-open {
+    animation: robot-blink 4.5s infinite;
+  }
+  .robot-listening .robot-waves path {
+    animation: robot-wave 1.2s ease-in-out infinite;
+  }
+  .robot-listening .robot-waves path:nth-child(even) {
+    animation-delay: 0.3s;
+  }
+  .robot-listening .robot-bulb {
+    animation: robot-glow 1.2s ease-in-out infinite;
+  }
+  .robot-thinking .robot-thought circle {
+    animation: robot-think 1.4s ease-in-out infinite;
+  }
+  .robot-thinking .robot-thought circle:nth-child(2) {
+    animation-delay: 0.2s;
+  }
+  .robot-thinking .robot-thought circle:nth-child(3) {
+    animation-delay: 0.4s;
+  }
+  .robot-thinking .robot-bulb {
+    animation: robot-glow 0.8s ease-in-out infinite;
+  }
+  .robot-speaking .robot-mouth-talk {
+    animation: robot-talk 0.32s ease-in-out infinite alternate;
+  }
+  .robot-speaking .robot-figure {
+    animation: robot-bob 0.64s ease-in-out infinite;
+  }
+  .robot-laughing .robot-figure {
+    animation: robot-laugh 0.36s ease-in-out infinite;
+  }
+  .robot-sleeping .robot-zzz text {
+    animation: robot-zzz 2.4s ease-in-out infinite;
+  }
+  .robot-sleeping .robot-zzz text:nth-child(2) {
+    animation-delay: 0.8s;
+  }
+}
+
+@keyframes robot-float {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes robot-bob {
+  50% {
+    transform: translateY(-2px) rotate(1deg);
+  }
+}
+
+@keyframes robot-laugh {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-5deg);
+  }
+  50% {
+    transform: translateY(-4px) rotate(-2deg);
+  }
+}
+
+@keyframes robot-blink {
+  0%,
+  94%,
+  100% {
+    transform: scaleY(1);
+  }
+  97% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes robot-wave {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes robot-glow {
+  50% {
+    filter: brightness(1.35);
+  }
+}
+
+@keyframes robot-think {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.5;
+  }
+  50% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}
+
+@keyframes robot-talk {
+  from {
+    transform: scaleY(0.3);
+  }
+  to {
+    transform: scaleY(1.1);
+  }
+}
+
+@keyframes robot-zzz {
+  0% {
+    opacity: 0;
+    transform: translate(0, 4px);
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(4px, -6px);
+  }
+}

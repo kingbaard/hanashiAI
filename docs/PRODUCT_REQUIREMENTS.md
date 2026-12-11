@@ -176,7 +176,7 @@ NEXT STEPS
 | FR-015 P1 | Allow optional text-only turns and on-demand English clarification. | Learner may type a turn without enabling microphone. |
 | FR-016 P1 | Support optional slower TTS playback without interpreting modified audio as a learner pronunciation score. | Playback speed alters listening only; assessment remains transcript-based. |
 | FR-017 P0 | Provide desktop-browser recording and playback controls for keyboard, mouse, and common headset use; microphone permission and selection states are visible. | A learner can record, submit, replay, and navigate without a touch screen. |
-| FR-018 P0 | Render a usable desktop session workspace with side-by-side transcript/conversation and analysis panels at standard laptop widths. | At 1280 × 720 and 1440 × 900, no critical control is clipped or overlapped. |
+| FR-018 P0 — *Amended (ADR 015)* | Render a usable desktop session workspace with side-by-side transcript/conversation and analysis panels at standard laptop widths. While talking, the analysis panel opens on request; an ended session opens with both. | At 1280 × 720 and 1440 × 900, no critical control is clipped or overlapped. |
 
 
 ## 4.3 Transcript accuracy and revision control

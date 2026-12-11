@@ -1,0 +1,530 @@
+/* Everything outside a session: the rail, home, practice setup, history, settings. */
+.shell {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.skip-link {
+  position: absolute;
+  left: 12px;
+  top: -60px;
+  z-index: 30;
+  padding: 10px 16px;
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+}
+
+.skip-link:focus {
+  top: 12px;
+}
+
+.shell-rail {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  padding: 24px 16px 20px;
+  border-right: 1px solid var(--border);
+}
+
+.brand {
+  align-self: flex-start;
+  margin: 0 8px 28px;
+  border-radius: var(--radius-small);
+  text-decoration: none;
+}
+
+.side-nav ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.side-nav a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  color: var(--text-muted);
+  font-weight: 520;
+  text-decoration: none;
+  transition: background-color var(--quick);
+}
+
+.side-nav a:hover {
+  background: var(--surface-muted);
+  color: var(--text);
+}
+
+.side-nav a[aria-current="page"] {
+  background: var(--primary-subtle);
+  color: var(--text);
+  font-weight: 620;
+}
+
+.side-nav a[aria-current="page"] svg {
+  color: var(--primary);
+}
+
+.rail-foot {
+  display: grid;
+  gap: 4px;
+  margin-top: auto;
+  padding: 0 12px;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+.rail-foot a {
+  color: inherit;
+}
+
+.shell-main {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  width: 100%;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 28px 40px 64px;
+}
+
+.page-head {
+  display: grid;
+  gap: 6px;
+}
+
+.page-head p {
+  margin: 0;
+}
+
+.brand-line {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.narrow {
+  max-width: 820px;
+}
+
+.settings {
+  display: grid;
+  gap: 20px;
+  max-width: 680px;
+}
+
+.settings .field select {
+  max-width: 320px;
+}
+
+.plain-page {
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+  max-width: 640px;
+  margin: 12vh auto 0;
+  padding: 0 24px;
+}
+
+.empty {
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+  padding: 28px;
+  border-radius: var(--radius-card);
+  background: var(--surface-muted);
+}
+
+/* --- Home --- */
+
+.feature {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 190px;
+  padding: 28px 48px 28px 32px;
+  border-radius: var(--radius-panel);
+  background: var(--scene-bg);
+}
+
+.feature-text {
+  display: grid;
+  gap: 6px;
+  align-self: center;
+}
+
+.feature-text p {
+  margin: 0;
+  max-width: 52ch;
+}
+
+/* On a tinted panel, quiet text needs the stronger colour. */
+.feature .muted {
+  color: color-mix(in srgb, var(--text) 82%, var(--scene-bg));
+}
+
+.feature .button {
+  white-space: nowrap;
+}
+
+.feature .actions {
+  margin-top: 12px;
+}
+
+.eyebrow {
+  color: var(--scene-fg);
+  font-weight: 600;
+}
+
+.feature-title {
+  font-size: 1.5rem;
+  font-weight: 640;
+  line-height: 1.3;
+}
+
+.feature .robot {
+  width: 9.5rem;
+  margin-bottom: -28px;
+}
+
+.scenario-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scenario-grid > li {
+  display: flex;
+}
+
+.scenario-card {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    border-color var(--quick),
+    box-shadow var(--move);
+}
+
+.scenario-card:hover {
+  border-color: var(--scene-fg);
+  box-shadow: var(--shadow);
+}
+
+.scenario-card .scenario-art {
+  height: 112px;
+}
+
+.scenario-text {
+  padding: 14px 16px 16px;
+}
+
+.scenario-title {
+  font-size: 1.0625rem;
+  font-weight: 620;
+}
+
+.scenario-title-ja {
+  display: block;
+  color: var(--scene-fg);
+  font-size: 0.875rem;
+}
+
+.scenario-goal {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-muted);
+}
+
+.session-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.session-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.session-list li:last-child {
+  border-bottom: 1px solid var(--border);
+}
+
+.session-list li > a {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  padding: 12px 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.session-thumb {
+  flex: none;
+  overflow: hidden;
+  width: 72px;
+  border-radius: var(--radius-small);
+}
+
+.session-thumb .scenario-art {
+  height: 44px;
+}
+
+.session-text {
+  display: grid;
+  min-width: 0;
+}
+
+.session-text .muted {
+  font-size: 0.875rem;
+}
+
+.session-title {
+  font-weight: 580;
+}
+
+.session-list a:hover .session-title {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.session-list .icon-button {
+  color: var(--text-muted);
+}
+
+.session-list .icon-button:hover:not(:disabled) {
+  background: var(--danger-subtle);
+  color: var(--danger);
+}
+
+/* --- Practice setup --- */
+
+.setup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
+  gap: 28px;
+  align-items: start;
+}
+
+.setup legend {
+  margin-bottom: 10px;
+  font-weight: 600;
+}
+
+.setup .scenario-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.setup .scenario-card .scenario-art {
+  height: clamp(96px, 17vh, 140px);
+}
+
+.scenario-card:has(:checked) {
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.scenario-card:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.chosen-mark {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.scenario-card:has(:checked) .chosen-mark {
+  display: grid;
+}
+
+.setup-panel {
+  display: grid;
+  gap: 14px;
+  padding: 16px 18px 18px;
+}
+
+.setup-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.style-option {
+  display: flex;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-small);
+  cursor: pointer;
+}
+
+.style-option input {
+  margin-top: 3px;
+}
+
+.style-option:has(:checked) {
+  background: var(--primary-subtle);
+}
+
+.style-option:has(:checked) .option-note {
+  color: var(--text);
+}
+
+.style-name {
+  font-weight: 550;
+}
+
+.option-disabled .option-note {
+  display: inline;
+  margin-left: 6px;
+}
+
+.setup select {
+  padding-inline: 8px;
+}
+
+.option-disabled {
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+@media (max-width: 1023px) {
+  .setup {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* --- Small screens: the rail becomes a bar at the bottom --- */
+
+@media (max-width: 767px) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+
+  .shell-rail {
+    position: static;
+    height: auto;
+    padding: 16px 20px 0;
+    border: 0;
+  }
+
+  .brand {
+    margin: 0;
+  }
+
+  .rail-foot {
+    display: none;
+  }
+
+  .side-nav {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 15;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .side-nav ul {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .side-nav a {
+    flex-direction: column;
+    gap: 2px;
+    justify-content: center;
+    min-height: 50px;
+    padding: 0;
+    font-size: 0.75rem;
+  }
+
+  .shell-main {
+    gap: 28px;
+    padding: 24px 20px 110px;
+  }
+
+  h1 {
+    font-size: 1.625rem;
+  }
+
+  .feature {
+    padding: 22px 20px;
+  }
+
+  .feature {
+    gap: 4px;
+  }
+
+  .feature .robot {
+    width: 4.5rem;
+    margin: 0 -8px -22px 0;
+  }
+
+  .scenario-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .setup .scenario-grid {
+    gap: 12px;
+  }
+
+  .session-list .badge {
+    display: none;
+  }
+
+  .session-thumb {
+    width: 52px;
+  }
+}
+
+@media (max-width: 479px) {
+  .setup .scenario-text {
+    padding: 10px 12px 12px;
+  }
+
+  .setup .scenario-goal {
+    font-size: 0.8125rem;
+  }
+}

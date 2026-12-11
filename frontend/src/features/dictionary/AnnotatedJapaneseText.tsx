@@ -105,16 +105,33 @@ export function AnnotatedJapaneseText({
   }
 
   const parts: React.ReactNode[] = [];
+  /** Adds what is not a word. Closing punctuation stays on the line of the word before it:
+   * the browser would otherwise break between a word's button and a lone "？". */
+  function addRest(key: string, rest: string, content: React.ReactNode = rest) {
+    const before = parts.at(-1);
+    if (!/^[、。，．？！?!,.…」』）)ー〜～]/.test(rest) || before === undefined) {
+      parts.push(content);
+      return;
+    }
+    parts[parts.length - 1] = (
+      <span key={key} className="nowrap">
+        {before}
+        {content}
+      </span>
+    );
+  }
   let cursor = 0;
   const placed = new Set<string>();
   tokens.words.forEach((word, index) => {
-    if (word.start_cp > cursor) parts.push(cpSlice(text, cursor, word.start_cp));
+    if (word.start_cp > cursor) addRest(`gap-${index}`, cpSlice(text, cursor, word.start_cp));
     cursor = word.end_cp;
     const over = highlights.filter((h) => h.start_cp < word.end_cp && h.end_cp > word.start_cp);
     const plain = <Furigana word={word} show={furigana} />;
     const content = over.length ? <mark className={markClass(over)}>{plain}</mark> : plain;
-    parts.push(
-      word.lookup ? (
+    if (!word.lookup) {
+      addRest(`rest-${index}`, word.surface, <Fragment key={index}>{content}</Fragment>);
+    } else {
+      parts.push(
         <button
           key={index}
           type="button"
@@ -129,11 +146,9 @@ export function AnnotatedJapaneseText({
           onClick={() => setOpen(open === index ? null : index)}
         >
           {content}
-        </button>
-      ) : (
-        <Fragment key={index}>{content}</Fragment>
-      ),
-    );
+        </button>,
+      );
+    }
     // A point's marker follows the last word it covers.
     for (const h of over) {
       if (h.end_cp <= word.end_cp && !placed.has(h.id)) {
@@ -142,7 +157,7 @@ export function AnnotatedJapaneseText({
       }
     }
   });
-  if (cursor < Array.from(text).length) parts.push(cpSlice(text, cursor));
+  if (cursor < Array.from(text).length) addRest("gap-end", cpSlice(text, cursor));
   highlights.filter((h) => !placed.has(h.id)).forEach((h) => parts.push(marker(h)));
 
   const word = open !== null ? tokens.words[open] : undefined;

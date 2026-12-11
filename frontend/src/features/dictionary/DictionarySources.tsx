@@ -40,7 +40,7 @@ export function DictionarySources() {
             </p>
           )}
           <blockquote className="attribution">{version.attribution}</blockquote>
-          <dl className="facts">
+          <dl className="facts sources-facts">
             <dt>Dataset</dt>
             <dd>{version.name}</dd>
             <dt>Release</dt>

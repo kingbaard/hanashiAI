@@ -5,7 +5,7 @@ import type { MicDevices } from "./useMicDevices";
 export function MicrophoneSelect({ mic }: { mic: MicDevices }) {
   if (mic.devices.length < 2) return null;
   return (
-    <label className="inline-field">
+    <label className="option-field">
       <span>Microphone</span>
       <select value={mic.deviceId} onChange={(e) => mic.setDeviceId(e.target.value)}>
         <option value="">System default</option>

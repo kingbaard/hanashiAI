@@ -1,5 +1,6 @@
 "use client";
 
+import { Check, Pencil, Undo2 } from "lucide-react";
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { api, errorMessage, type Transcript, type Turn } from "@/lib/api/client";
 
@@ -28,11 +29,14 @@ export function TranscriptEditor({
   turn,
   onChange,
   display,
+  leading,
 }: {
   turn: Turn;
   onChange: (transcript: Transcript) => void;
   /** How the current text is shown when not editing (e.g. with furigana); plain by default. */
   display?: ReactNode;
+  /** Shown first in the row of actions (e.g. replay). */
+  leading?: ReactNode;
 }) {
   const id = useId();
   const [editing, setEditing] = useState(false);
@@ -163,24 +167,35 @@ export function TranscriptEditor({
         </p>
       )}
       {error && <p role="alert">{error}</p>}
-      <div className="actions transcript-actions">
-        <button type="button" className="link-button" ref={editButton} onClick={startEditing}>
-          Edit transcript
+      <div className="transcript-actions">
+        {leading}
+        <button
+          type="button"
+          className="turn-action"
+          aria-label="Edit transcript"
+          ref={editButton}
+          onClick={startEditing}
+        >
+          <Pencil aria-hidden="true" size={14} />
+          Edit
         </button>
         {turn.input_mode === "voice" && !turn.confirmed && (
           <button
             type="button"
-            className="link-button"
+            className="turn-action"
+            aria-label="Confirm transcript"
+            title="This is what I said"
             disabled={saving}
             onClick={() => void send({ action: "confirm", expected_revision_no: revision })}
           >
-            Confirm transcript
+            <Check aria-hidden="true" size={15} />
+            Confirm
           </button>
         )}
         {changed && (
           <button
             type="button"
-            className="link-button"
+            className="turn-action"
             disabled={saving}
             onClick={() =>
               void send({
@@ -190,6 +205,7 @@ export function TranscriptEditor({
               })
             }
           >
+            <Undo2 aria-hidden="true" size={15} />
             Revert to what was heard
           </button>
         )}

@@ -18,6 +18,7 @@ from app.schemas.analysis import TurnAnalysis
 from app.schemas.dictionary import TurnTokens
 from app.schemas.turns import (
     InterruptRequest,
+    RegenerateRequest,
     TextTurnCreate,
     Transcript,
     TranscriptUpdate,
@@ -206,6 +207,32 @@ async def retry_turn(turn_id: uuid.UUID, request: Request, db: DbSession, user: 
 
 
 @router.post(
+    "/turns/{turn_id}/regenerate",
+    response_model=TurnEvents,
+    operation_id="regenerateReply",
+    responses=error_responses(403, 404, 409, 503),
+)
+async def regenerate_reply(
+    turn_id: uuid.UUID, body: RegenerateRequest, request: Request, db: DbSession, user: CurrentUser
+) -> TurnEvents:
+    """Replace the AI reply to a learner turn whose transcript was corrected since (ADR 016).
+
+    Only the latest learner turn of an active session. The old reply and its audio are deleted
+    and a new reply to the current text is generated. Repeating the call while it is being
+    generated changes nothing. 409 codes: ``not_regenerable`` (not the latest turn, or the reply
+    already answers this text), ``revision_conflict``, ``turn_in_progress``,
+    ``session_not_active``. Returns the learner turn's events; follow them as after a submission.
+    """
+    return await turns.regenerate_reply(
+        db,
+        user,
+        turn_id,
+        expected_revision_no=body.expected_revision_no,
+        store=request.app.state.audio_store,
+    )
+
+
+@router.post(
     "/turns/{turn_id}/interrupt",
     response_model=TurnEvents,
     operation_id="interruptReply",
@@ -250,7 +277,8 @@ async def update_transcript(
     ``expected_revision_no`` must be the current revision, otherwise 409 ``revision_conflict``
     (reload and reconcile). Edit and revert add a revision and queue analysis of it; earlier
     findings stop being current. Unchanged text only confirms. The original audio, ASR text
-    and AI replies never change. 422 ``unknown_revision`` for a revert target that does not exist.
+    and AI replies never change (the learner may ask for a
+    new reply, ``regenerateReply``). 422 ``unknown_revision`` for a revert target that does not exist.
     """
     return await transcripts.update_transcript(
         db, user, turn_id, body, max_attempts=request.app.state.settings.job_max_attempts

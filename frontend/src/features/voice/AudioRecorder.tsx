@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import { MicButton } from "./MicButton";
 import { MicrophoneSelect } from "./MicrophoneSelect";
 import { noticeAcknowledged, RecordingNotice } from "./RecordingNotice";
 import { failureMessage, useRecorder, type Recording } from "./useRecorder";
@@ -17,11 +18,14 @@ function clock(ms: number) {
  */
 export function AudioRecorder({
   disabled,
+  waiting,
   maxSeconds,
   onRecorded,
   onRecordingChange,
 }: {
   disabled: boolean;
+  /** Why recording is not possible right now, if it is not. */
+  waiting?: string | null;
   maxSeconds: number;
   onRecorded: (recording: Recording) => void;
   /** Told when recording starts and stops (the avatar listens). */
@@ -47,7 +51,9 @@ export function AudioRecorder({
   useEffect(() => {
     if (!recording) return;
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") {
+      // Already used by something open on the page (a menu, the dictionary, an edit). React listens
+      // on the document too, so its stopPropagation cannot keep the event from here.
+      if (event.key === "Escape" && !event.defaultPrevented) {
         event.preventDefault();
         recorder.stop(false);
         setAnnouncement("Recording cancelled.");
@@ -76,7 +82,7 @@ export function AudioRecorder({
   }
 
   return (
-    <div className="recorder stack" aria-labelledby={`${id}-label`} role="group">
+    <div className="recorder" aria-labelledby={`${id}-label`} role="group">
       <span id={`${id}-label`} className="visually-hidden">
         Voice reply
       </span>
@@ -88,27 +94,35 @@ export function AudioRecorder({
           onCancel={() => setShowNotice(false)}
         />
       )}
-
-      <div className="actions recorder-controls">
-        <button
-          type="button"
-          className={recording ? "record recording" : "record primary"}
+      {failure && <p role="alert">{failure}</p>}
+      <p id={`${id}-hint`} className="live-state">
+        {recording
+          ? "Recording… speak in Japanese. Esc cancels."
+          : (waiting ?? `Record your reply, up to ${maxSeconds} seconds.`)}
+      </p>
+      <div className="mic-row">
+        <MicButton
+          look={recording ? "hearing" : "ready"}
+          icon={recording ? "send" : "mic"}
           aria-pressed={recording}
           aria-describedby={`${id}-hint`}
           disabled={(disabled && !recording) || recorder.status === "requesting"}
           onClick={() => void toggle()}
         >
-          <span aria-hidden="true" className="record-dot" />
           {recording
             ? "Stop and send"
             : recorder.status === "requesting"
               ? "Waiting for microphone…"
               : "Record"}
-        </button>
+        </MicButton>
         {recording && (
-          <>
+          <span className="mic-side">
+            <span className="record-time" aria-hidden="true">
+              {clock(recorder.elapsedMs)} / {clock(maxSeconds * 1000)}
+            </span>
             <button
               type="button"
+              className="quiet"
               onClick={() => {
                 recorder.stop(false);
                 setAnnouncement("Recording cancelled.");
@@ -116,17 +130,10 @@ export function AudioRecorder({
             >
               Cancel
             </button>
-            <span className="record-time" aria-hidden="true">
-              {clock(recorder.elapsedMs)} / {clock(maxSeconds * 1000)}
-            </span>
-          </>
+          </span>
         )}
-        {!recording && <MicrophoneSelect mic={recorder.mic} />}
       </div>
-      <p id={`${id}-hint`} className="muted">
-        Speak in Japanese for up to {maxSeconds} seconds. Esc cancels a recording.
-      </p>
-      {failure && <p role="alert">{failure}</p>}
+      {!recording && <MicrophoneSelect mic={recorder.mic} />}
       <p role="status" className="visually-hidden">
         {recording ? "Recording. Speak now; press the button again to send." : announcement}
       </p>

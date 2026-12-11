@@ -366,7 +366,7 @@ describe("hands-free conversation", () => {
     await waitFor(() => expect(streams).toHaveLength(2));
     streams[1]!.emit("chunk", chunk(0));
     await waitFor(() => expect(sources).toHaveLength(3));
-    await user.click(screen.getByRole("button", { name: "End conversation" }));
+    await user.click(screen.getByRole("button", { name: "Stop conversation" }));
     await waitFor(() => expect(sources[2]!.stopped).toBe(true));
   });
 
@@ -620,6 +620,21 @@ describe("hands-free conversation", () => {
     expect(vad().listening).toBe(true);
   });
 
+  it("stops on Esc, but not when Esc closed something else on the page", async () => {
+    mockApi({ [LIST]: () => ({ status: 200, body: { items: [] } }) });
+    const user = userEvent.setup();
+    render(<ConversationPanel sessionId={SID} sessionStatus="active" />);
+    await startConversation(user);
+    // In the app React's own listener is on the document, so stopPropagation is not enough.
+    const closeMenu = (event: Event) => event.preventDefault();
+    document.addEventListener("keydown", closeMenu, { capture: true });
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "Stop conversation" })).toBeInTheDocument();
+    document.removeEventListener("keydown", closeMenu, { capture: true });
+    await user.keyboard("{Escape}");
+    expect(await screen.findByRole("button", { name: "Start conversation" })).toBeEnabled();
+  });
+
   it("mute releases the mic; ending the conversation destroys the detector", async () => {
     mockApi({ [LIST]: () => ({ status: 200, body: { items: [] } }) });
     const user = userEvent.setup();
@@ -635,7 +650,7 @@ describe("hands-free conversation", () => {
     await user.click(screen.getByRole("button", { name: "Unmute" }));
     await waitFor(() => expect(vad().listening).toBe(true));
 
-    await user.click(screen.getByRole("button", { name: "End conversation" }));
+    await user.click(screen.getByRole("button", { name: "Stop conversation" }));
     await waitFor(() => expect(vad().destroyed).toBe(true));
     expect(vad().micOpen).toBe(false);
     expect(closeContext).toHaveBeenCalled();

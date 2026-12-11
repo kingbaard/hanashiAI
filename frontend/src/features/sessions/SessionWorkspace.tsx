@@ -1,8 +1,17 @@
 "use client";
 
 import Link from "next/link";
+import { ArrowLeft, Ellipsis, MessageSquareText, Pause, Play } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, errorMessage, type Session, type Transcript, type Turn } from "@/lib/api/client";
+import { Popover } from "@/components/ui/Popover";
+import {
+  api,
+  errorMessage,
+  type Session,
+  type Transcript,
+  type Turn,
+  type TurnAnalysis,
+} from "@/lib/api/client";
 import {
   REGISTER_LABELS,
   SKILL_LABELS,
@@ -14,8 +23,10 @@ import {
   ConversationPanel,
   applyTranscript,
   useFuriganaPreference,
+  type FeedbackTone,
   type WorkspaceLink,
 } from "@/features/conversation/ConversationPanel";
+import { starterFor } from "@/features/conversation/starters";
 import { summarize } from "@/features/analysis/ReplyAnalysis";
 import { AnalysisPanel, type PanelState, type Target } from "@/features/workspace/AnalysisPanel";
 import { isCurrent, learnerReplies } from "@/features/workspace/aggregate";
@@ -56,13 +67,18 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
     span: null,
     focusPending: false,
   });
+  // While talking, the analysis is opened when wanted; an ended session is there to be reviewed.
+  const ended = session?.status === "ended";
+  const [panelOpen, setPanelOpen] = useState(false);
+  const showPanel = ended || panelOpen;
+  const panelToggle = useRef<HTMLButtonElement>(null);
   const replies = learnerReplies(turns);
   const selected =
     replies.find((r) => r.turn.id === chosen) ??
     (chosen === null ? replies.at(-1) : undefined) ??
     null;
   const analyses = useSessionAnalyses(sessionId, replies);
-  const summary = useSessionSummary(sessionId, session?.status === "ended", replies);
+  const summary = useSessionSummary(sessionId, ended, replies);
   useTitleRefresh(sessionId, titleExpected(session, turns), setSession);
   const scene = useScene(sessionId, turns, session?.status === "active");
   // The wrap-up offer the learner answered with "Keep talking" (by the reply it followed).
@@ -84,6 +100,7 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
     setPanel((p) => ({ ...p, itemId: null, span: null }));
   }, []);
   const open = useCallback((target: Target) => {
+    setPanelOpen(true);
     setChosen(target.turnId);
     setPanel((p) => ({
       ...p,
@@ -102,7 +119,7 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
     setTurns,
     furigana,
     setFurigana,
-    selectedTurnId: selected?.turn.id ?? null,
+    selectedTurnId: showPanel && panel.tab !== "conversation" ? (selected?.turn.id ?? null) : null,
     onOpenFeedback: (turnId) => open({ turnId }),
     feedbackLabel: (turn) => {
       const a = analyses.get(turn.id);
@@ -110,10 +127,17 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
       if (a.state === "completed") return summarize(a);
       return a.state === "failed" ? "Feedback not available" : "Feedback: checking…";
     },
-    scene: (
+    feedbackTone: (turn) => {
+      const a = analyses.get(turn.id);
+      return isCurrent(a, turn) ? tone(a) : "waiting";
+    },
+    scenario: session?.scenario,
+    starter: session ? starterFor(session.scenario, session.register) : undefined,
+    scene: (scene?.objectives || scene?.restaurant) && (
       <>
-        <ObjectivesCard objectives={scene?.objectives} />
-        <SceneCard scene={scene} />
+        {/* After the session the objectives are in Conversation Analysis. */}
+        {!ended && <ObjectivesCard objectives={scene.objectives} />}
+        <SceneCard scene={scene} open={!ended && !smallScreen()} />
       </>
     ),
     narrations: scene?.narrations,
@@ -133,8 +157,10 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
       .GET("/api/v1/sessions/{session_id}", { params: { path: { session_id: sessionId } } })
       .then(({ data, error, response }) => {
         if (cancelled) return;
-        if (data) setSession(data);
-        else
+        if (data) {
+          setSession(data);
+          if (data.status === "ended") setPanel((p) => ({ ...p, tab: "conversation" }));
+        } else
           setLoadError(
             response.status === 404 || response.status === 422
               ? "Session not found."
@@ -164,6 +190,7 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
     setBusy(false);
     if (data) {
       setSession(data);
+      if (data.status === "ended") setPanel((p) => ({ ...p, tab: "conversation" }));
       setAnnouncement(`Session ${STATUS_LABELS[data.status].toLowerCase()}.`);
       headingRef.current?.focus();
     } else {
@@ -184,28 +211,28 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
 
   if (deleted) {
     return (
-      <main id="main" className="workspace">
+      <main id="main" className="plain-page">
         <h1 ref={deletedRef} tabIndex={-1}>
           Session deleted
         </h1>
         <p>
           The session is gone from your history. Its recordings and stored data are being removed.
         </p>
-        <Link href="/">Back to sessions</Link>
+        <Link href="/">Back to home</Link>
       </main>
     );
   }
   if (loadError) {
     return (
-      <main id="main" className="workspace">
+      <main id="main" className="plain-page">
         <p role="alert">{loadError}</p>
-        <Link href="/">Back to sessions</Link>
+        <Link href="/">Back to home</Link>
       </main>
     );
   }
   if (!session) {
     return (
-      <main id="main" className="workspace">
+      <main id="main" className="plain-page">
         <p>Loading…</p>
       </main>
     );
@@ -213,116 +240,172 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
 
   const scenario = scenarios?.find((s) => s.id === session.scenario);
 
+  const place = scenario?.title ?? session.scenario;
+  const about = [
+    session.title && place,
+    short(REGISTER_LABELS[session.register]),
+    session.speaking_style !== "standard" && short(STYLE_LABELS[session.speaking_style]),
+    SKILL_LABELS[session.skill_level],
+  ].filter(Boolean);
+
+  function closePanel() {
+    setPanelOpen(false);
+    panelToggle.current?.focus();
+  }
+
   return (
-    <main id="main" className="workspace">
-      <div className="session-header">
-        <div>
+    <main id="main" className={`session${ended ? " session-review" : ""}`}>
+      <header className="session-bar">
+        <Link href="/" className="button quiet" aria-label="Back to home" title="Back to home">
+          <ArrowLeft aria-hidden="true" size={20} />
+        </Link>
+        <div className="session-name">
           <h1 ref={headingRef} tabIndex={-1}>
             {session.title ? (
               session.title.text
             ) : (
               <>
-                {scenario?.title ?? session.scenario}{" "}
-                {scenario && <span lang="ja">{scenario.title_ja}</span>}
+                {place} {scenario && <span lang="ja">{scenario.title_ja}</span>}
               </>
             )}
           </h1>
-          {session.title && (
-            <p className="muted session-subtitle">
-              {scenario?.title ?? session.scenario}{" "}
-              {scenario && <span lang="ja">{scenario.title_ja}</span>}
-              {" · "}
-              <span title={`Title written by ${session.title.model_id}`}>AI-written title</span>
-            </p>
-          )}
-          <dl className="meta">
-            <div>
-              <dt>Status</dt>
-              <dd>
-                <span className={`badge badge-${session.status}`}>
-                  {STATUS_LABELS[session.status]}
-                </span>
-              </dd>
-            </div>
-            <div>
-              <dt>Register</dt>
-              <dd>{REGISTER_LABELS[session.register]}</dd>
-            </div>
-            <div>
-              <dt>Speaking style</dt>
-              <dd>{STYLE_LABELS[session.speaking_style]}</dd>
-            </div>
-            <div>
-              <dt>Level</dt>
-              <dd>{SKILL_LABELS[session.skill_level]}</dd>
-            </div>
-            <div>
-              <dt>Started</dt>
-              <dd>{formatDateTime(session.created_at)}</dd>
-            </div>
-            {session.ended_at && (
-              <div>
-                <dt>Ended</dt>
-                <dd>{formatDateTime(session.ended_at)}</dd>
-              </div>
+          <p className="muted">
+            {session.status !== "active" && (
+              <span className={`badge badge-${session.status}`}>
+                {STATUS_LABELS[session.status]}
+              </span>
             )}
-          </dl>
+            {about.join(" · ")}
+          </p>
         </div>
-        <div className="actions" role="group" aria-label="Session controls">
+        {!ended && (
+          <button
+            type="button"
+            className="quiet panel-toggle"
+            ref={panelToggle}
+            aria-pressed={panelOpen}
+            onClick={() => setPanelOpen((v) => !v)}
+          >
+            <MessageSquareText aria-hidden="true" size={18} />
+            <span>Feedback</span>
+          </button>
+        )}
+        <div className="session-controls" role="group" aria-label="Session controls">
           {session.status === "active" && (
-            <button type="button" onClick={() => run("pause")} disabled={busy}>
-              Pause
+            <button type="button" className="quiet" onClick={() => run("pause")} disabled={busy}>
+              <Pause aria-hidden="true" size={18} />
+              <span>Pause</span>
             </button>
           )}
           {session.status === "paused" && (
             <button type="button" className="primary" onClick={() => run("resume")} disabled={busy}>
-              Resume
+              <Play aria-hidden="true" size={18} />
+              <span>Resume</span>
             </button>
           )}
-          {session.status !== "ended" && (
-            <button type="button" className="danger" onClick={() => run("end")} disabled={busy}>
+          {!ended && (
+            <button type="button" onClick={() => run("end")} disabled={busy}>
               End session
             </button>
           )}
-          <a
-            className="button"
-            href={`/api/v1/sessions/${sessionId}/export`}
-            download
-            title="Turns, every transcript version, AI replies and feedback with their sources (no audio)"
+          <Popover
+            label="More about this session"
+            hideLabel
+            icon={<Ellipsis aria-hidden="true" size={20} />}
           >
-            Export JSON
-          </a>
-          <button type="button" className="danger" onClick={remove} disabled={busy}>
-            Delete session
-          </button>
+            <dl className="meta">
+              <div>
+                <dt>Politeness</dt>
+                <dd>{REGISTER_LABELS[session.register]}</dd>
+              </div>
+              <div>
+                <dt>Speaking style</dt>
+                <dd>{STYLE_LABELS[session.speaking_style]}</dd>
+              </div>
+              <div>
+                <dt>Started</dt>
+                <dd>{formatDateTime(session.created_at)}</dd>
+              </div>
+              {session.ended_at && (
+                <div>
+                  <dt>Ended</dt>
+                  <dd>{formatDateTime(session.ended_at)}</dd>
+                </div>
+              )}
+              {session.title && (
+                <div>
+                  <dt>Name</dt>
+                  <dd>
+                    <span title={`Title written by ${session.title.model_id}`}>
+                      AI-written title
+                    </span>
+                  </dd>
+                </div>
+              )}
+            </dl>
+            <a
+              className="button"
+              href={`/api/v1/sessions/${sessionId}/export`}
+              download
+              title="Turns, every transcript version, AI replies and feedback with their sources (no audio)"
+            >
+              Export JSON
+            </a>
+            <button type="button" className="danger" onClick={remove} disabled={busy}>
+              Delete session
+            </button>
+          </Popover>
         </div>
-      </div>
-      {actionError && <p role="alert">{actionError}</p>}
+      </header>
+      {actionError && (
+        <p role="alert" className="session-alert">
+          {actionError}
+        </p>
+      )}
       <p role="status" className="visually-hidden">
         {announcement}
       </p>
 
-      <div className="session-grid">
+      <div className={`session-body${showPanel ? " with-panel" : ""}`}>
         <ConversationPanel sessionId={sessionId} sessionStatus={session.status} workspace={link} />
-        <AnalysisPanel
-          session={session}
-          turns={turns ?? []}
-          replies={replies}
-          selected={selected}
-          analyses={analyses}
-          summary={{ ...summary, objectives: scene?.objectives ?? null }}
-          state={panel}
-          furigana={furigana}
-          onSelectReply={selectReply}
-          onState={(change) => setPanel((p) => ({ ...p, ...change }))}
-          onOpen={open}
-          onTranscript={onTranscript}
-        />
+        {showPanel && (
+          <AnalysisPanel
+            session={session}
+            turns={turns ?? []}
+            replies={replies}
+            selected={selected}
+            analyses={analyses}
+            summary={{ ...summary, objectives: scene?.objectives ?? null }}
+            state={panel}
+            furigana={furigana}
+            onSelectReply={selectReply}
+            onState={(change) => setPanel((p) => ({ ...p, ...change }))}
+            onOpen={open}
+            onTranscript={onTranscript}
+            onClose={ended ? undefined : closePanel}
+          />
+        )}
       </div>
-
-      <p>
-        <Link href="/">← All sessions</Link>
-      </p>
     </main>
   );
+}
+
+/** Where the partner is a small header, the menu starts closed. */
+function smallScreen(): boolean {
+  return window.matchMedia?.("(max-width: 899px)").matches ?? false;
+}
+
+/** "Polite (です・ます)" → "Polite": the full label is under "More about this session". */
+function short(label: string): string {
+  return label.replace(/ \(.*\)$/, "");
+}
+
+function tone(analysis: TurnAnalysis): FeedbackTone {
+  if (analysis.state !== "completed") return "waiting";
+  const has = (d: string) => analysis.items.some((i) => i.disposition === d);
+  return has("correction")
+    ? "points"
+    : has("suggestion") || has("uncertain")
+      ? "suggestions"
+      : "clear";
 }

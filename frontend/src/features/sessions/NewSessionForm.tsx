@@ -1,41 +1,47 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState, type FormEvent } from "react";
+import { ArrowRight, Check } from "lucide-react";
+import { useEffect, useId, useState, type FormEvent } from "react";
+import { ScenarioArt } from "@/components/ui/ScenarioArt";
+import { ScenarioText } from "@/features/scenarios/ScenarioCard";
 import {
   api,
   errorMessage,
   type Register,
   type Scenario,
+  type SkillLevel,
   type SpeakingStyle,
   type SpeakingStyleId,
 } from "@/lib/api/client";
-import { REGISTER_LABELS } from "@/lib/labels";
+import { REGISTER_LABELS, SKILL_LABELS } from "@/lib/labels";
 import { useScenarios } from "./useScenarios";
 import { useSpeakingStyles } from "./useSpeakingStyles";
 
 /** Why a style cannot be chosen for this scenario, or null if it can. */
 function unavailable(style: SpeakingStyle, scenario: Scenario): string | null {
-  if (!style.available) return "No adapter set up on this server";
+  if (!style.available) return "Not set up yet";
   if (!scenario.registers.some((r) => style.registers.includes(r))) {
     return "Does not fit this scenario's politeness level";
   }
   return null;
 }
 
-export function NewSessionForm() {
+export function NewSessionForm({ initialScenario }: { initialScenario?: string }) {
   const id = useId();
   const router = useRouter();
   const { scenarios, error: loadError } = useScenarios();
   const { styles, error: stylesError } = useSpeakingStyles();
-  const [scenarioId, setScenarioId] = useState<string | null>(null);
+  const [scenarioId, setScenarioId] = useState(initialScenario ?? null);
   const [styleId, setStyleId] = useState<SpeakingStyleId>("standard");
   const [register, setRegister] = useState<Register | null>(null);
   const [objectives, setObjectives] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  // The server takes the level from the saved settings, so a change must arrive first.
+  const [savingLevel, setSavingLevel] = useState(false);
 
-  const selected = scenarios?.find((s) => s.id === (scenarioId ?? scenarios[0]?.id)) ?? null;
+  const selected = scenarios?.find((s) => s.id === scenarioId) ?? scenarios?.[0] ?? null;
   // A style that stops fitting (another scenario chosen) falls back to standard Japanese.
   const chosenStyle = styles?.find((s) => s.id === styleId);
   const style =
@@ -66,69 +72,38 @@ export function NewSessionForm() {
     }
   }
 
+  if (loadError) return <p role="alert">{loadError}</p>;
+  if (!scenarios || !selected) return <p className="muted">Loading scenarios…</p>;
   return (
-    <section className="panel" aria-labelledby={`${id}-h`}>
-      <h2 id={`${id}-h`}>Start a conversation</h2>
-      {loadError && <p role="alert">{loadError}</p>}
-      {!scenarios && !loadError && <p>Loading scenarios…</p>}
-      {scenarios && selected && (
-        <form onSubmit={onSubmit} className="stack">
-          <fieldset className="scenario-list">
-            <legend>Scenario</legend>
-            {scenarios.map((s) => (
-              <label key={s.id} className="scenario-option">
-                <input
-                  type="radio"
-                  name={`${id}-scenario`}
-                  value={s.id}
-                  checked={s.id === selected.id}
-                  onChange={() => setScenarioId(s.id)}
-                />
-                <span>
-                  <strong>{s.title}</strong> <span lang="ja">{s.title_ja}</span>
-                  <br />
-                  <span className="muted">{s.goal}</span>
-                </span>
-              </label>
-            ))}
-          </fieldset>
-          <fieldset className="scenario-list style-list">
-            <legend>Speaking style</legend>
-            {!styles && !stylesError && <p className="muted">Loading speaking styles…</p>}
-            {stylesError && (
-              <p className="muted">
-                Speaking styles could not be loaded; your partner will speak standard Japanese.
-              </p>
-            )}
-            {styles?.map((s) => {
-              const reason = unavailable(s, selected);
-              return (
-                <label key={s.id} className={`scenario-option${reason ? " option-disabled" : ""}`}>
-                  <input
-                    type="radio"
-                    name={`${id}-style`}
-                    value={s.id}
-                    checked={s.id === style?.id}
-                    disabled={reason !== null}
-                    onChange={() => setStyleId(s.id)}
-                  />
-                  <span>
-                    <strong>{s.title}</strong> <span lang="ja">{s.title_ja}</span>
-                    <br />
-                    <span className="muted">{s.description}</span>
-                    {reason && (
-                      <>
-                        <br />
-                        <span className="option-note">{reason}</span>
-                      </>
-                    )}
-                  </span>
-                </label>
-              );
-            })}
-          </fieldset>
+    <form onSubmit={onSubmit} className="setup">
+      <fieldset className="scenario-choice">
+        <legend>Scenario</legend>
+        <div className="scenario-grid">
+          {scenarios.map((s) => (
+            <label key={s.id} className="scenario-card" data-scenario={s.id}>
+              <input
+                type="radio"
+                className="visually-hidden"
+                name={`${id}-scenario`}
+                value={s.id}
+                checked={s.id === selected.id}
+                onChange={() => setScenarioId(s.id)}
+              />
+              <ScenarioArt scenario={s.id} />
+              <ScenarioText scenario={s} />
+              <span className="chosen-mark" aria-hidden="true">
+                <Check size={16} strokeWidth={3} />
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      <div className="setup-panel panel">
+        <div className="setup-row">
+          <LevelField onSaving={setSavingLevel} />
           <label className="field">
-            <span>Register</span>
+            <span>Politeness</span>
             <select
               value={effectiveRegister}
               onChange={(e) => setRegister(e.target.value as Register)}
@@ -141,29 +116,112 @@ export function NewSessionForm() {
               ))}
             </select>
           </label>
-          <label className="check-field">
-            <input
-              type="checkbox"
-              checked={objectives}
-              onChange={(e) => setObjectives(e.target.checked)}
-            />
-            <span>
-              Give me objectives
-              <br />
-              <span className="muted">
-                HanashiAI writes a few goals for this conversation and ticks them off as you reach
-                them. Your partner is not told them: steering toward them is up to you.
-              </span>
+        </div>
+        <fieldset className="style-choice">
+          <legend>Speaking style</legend>
+          {!styles && !stylesError && <p className="muted">Loading speaking styles…</p>}
+          {stylesError && (
+            <p className="muted">
+              Speaking styles could not be loaded; your partner will speak standard Japanese.
+            </p>
+          )}
+          {styles?.map((s) => {
+            const reason = unavailable(s, selected);
+            return (
+              <label key={s.id} className={`style-option${reason ? " option-disabled" : ""}`}>
+                <input
+                  type="radio"
+                  name={`${id}-style`}
+                  value={s.id}
+                  checked={s.id === style?.id}
+                  disabled={reason !== null}
+                  onChange={() => setStyleId(s.id)}
+                />
+                <span>
+                  <span className="style-name">{s.title}</span> <span lang="ja">{s.title_ja}</span>
+                  {reason ? (
+                    <span className="option-note">{reason}</span>
+                  ) : (
+                    s.id === style?.id && <span className="option-note">{describe(s)}</span>
+                  )}
+                </span>
+              </label>
+            );
+          })}
+        </fieldset>
+        <label className="check-field">
+          <input
+            type="checkbox"
+            checked={objectives}
+            onChange={(e) => setObjectives(e.target.checked)}
+          />
+          <span>
+            Give me objectives
+            <span className="option-note">
+              A few goals, ticked off as you reach them. Your partner is not told them.
             </span>
-          </label>
-          <div className="actions">
-            <button type="submit" className="primary" disabled={starting}>
-              {starting ? "Starting…" : "Start session"}
-            </button>
-          </div>
-          {error && <p role="alert">{error}</p>}
-        </form>
-      )}
-    </section>
+          </span>
+        </label>
+        {error && <p role="alert">{error}</p>}
+        <button type="submit" className="primary large" disabled={starting || savingLevel}>
+          {starting ? "Starting…" : "Start session"}
+          <ArrowRight aria-hidden="true" size={18} />
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** The catalog describes the standard style in technical terms; say what the learner hears. */
+function describe(style: SpeakingStyle): string {
+  return style.id === "standard"
+    ? "The Japanese of textbooks, news and most of the country."
+    : style.description;
+}
+
+/** The learner's level: a saved setting, changeable here because it shapes the partner. */
+function LevelField({ onSaving }: { onSaving: (saving: boolean) => void }) {
+  const [level, setLevel] = useState<SkillLevel | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .GET("/api/v1/me")
+      .then(({ data }) => !cancelled && data && setLevel(data.preferences.skill_level))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function change(next: SkillLevel) {
+    const previous = level;
+    setLevel(next);
+    setError(null);
+    onSaving(true);
+    const { data } = await api
+      .PATCH("/api/v1/me/preferences", { body: { skill_level: next } })
+      .catch(() => ({ data: undefined }));
+    onSaving(false);
+    if (!data) {
+      setLevel(previous);
+      setError("Your level could not be saved.");
+    }
+  }
+
+  if (!level) return null;
+  return (
+    <label className="field">
+      <span>Your level</span>
+      <select value={level} onChange={(e) => void change(e.target.value as SkillLevel)}>
+        {Object.entries(SKILL_LABELS).map(([value, label]) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
+      </select>
+      {error && <span role="alert">{error}</span>}
+    </label>
   );
 }

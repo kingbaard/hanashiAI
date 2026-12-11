@@ -45,7 +45,7 @@ export function PreferencesForm() {
 
   return (
     <section className="panel" aria-labelledby={`${id}-h`}>
-      <h2 id={`${id}-h`}>Preferences</h2>
+      <h2 id={`${id}-h`}>Learning</h2>
       {draft ? (
         <form onSubmit={onSubmit} className="stack">
           <label className="field">
@@ -98,7 +98,7 @@ export function PreferencesForm() {
             </span>
           </label>
           <div className="actions">
-            <button type="submit" disabled={!dirty || saving}>
+            <button type="submit" className="primary" disabled={!dirty || saving}>
               Save preferences
             </button>
           </div>

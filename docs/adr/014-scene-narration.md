@@ -25,7 +25,7 @@ gives the learner something unplanned to react to.
    it cannot catch a sentence about the learner that does not name them.
 4. **Never out of order.** If the learner has spoken again before the manager finishes, the line is
    dropped. A failed narration request is also only dropped. The record is stored either way.
-5. **Shown, not spoken.** It is an italic line after the reply it followed, read by screen
+5. **Shown, not spoken.** It is a centred line after the reply it followed, read by screen
    readers. It has no furigana or word lookup yet.
 6. **Both models are told.** The partner gets it as a system note at that point in the history.
    Reply analysis gets `just_happened`, so that reacting to the event is not marked as ignoring

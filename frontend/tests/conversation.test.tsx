@@ -143,17 +143,26 @@ describe("ConversationPanel", () => {
     expect(await screen.findByText(/Is the LLM server running\?/)).toBeInTheDocument();
   });
 
-  it.each([
-    ["paused", "Paused. Resume the session to continue."],
-    ["ended", "This session has ended."],
-  ] as const)("disables input when the session is %s", async (status, reason) => {
+  it("disables input while the session is paused", async () => {
     mockApi({ [LIST]: () => ({ status: 200, body: { items: [] } }) });
     const user = userEvent.setup();
-    render(<ConversationPanel sessionId={SID} sessionStatus={status} />);
-    expect(await screen.findByText(reason)).toBeInTheDocument();
+    render(<ConversationPanel sessionId={SID} sessionStatus="paused" />);
+    expect(await screen.findByText("Paused. Resume the session to continue.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start conversation" })).toBeDisabled();
     expect(await typedBox(user)).toBeDisabled();
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  });
+
+  it("replaces the input with a way to start again once the session has ended", async () => {
+    mockApi({ [LIST]: () => ({ status: 200, body: { items: [] } }) });
+    render(<ConversationPanel sessionId={SID} sessionStatus="ended" />);
+    expect(await screen.findByText("This session has ended.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Start conversation" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Type instead" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Start another conversation" })).toHaveAttribute(
+      "href",
+      "/practice",
+    );
   });
 
   it("shows server-side conflicts", async () => {

@@ -1,33 +1,32 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState } from "react";
-import { api, errorMessage, type Session } from "@/lib/api/client";
+import { Trash2 } from "lucide-react";
+import { useId, useRef, useState } from "react";
+import type { Scenario, Session } from "@/lib/api/client";
 import { REGISTER_LABELS, STATUS_LABELS, STYLE_LABELS, formatDateTime } from "@/lib/labels";
+import { ScenarioArt } from "@/components/ui/ScenarioArt";
 import { confirmDelete, deleteSession } from "./deleteSession";
-import { useScenarios } from "./useScenarios";
+import type { Sessions } from "./useSessions";
 
-export function SessionList() {
+/** Past conversations, each with its delete button. ``limit`` shows only the newest. */
+export function SessionList({
+  list,
+  scenarios,
+  heading,
+  limit,
+}: {
+  list: Sessions;
+  scenarios: Scenario[] | null;
+  heading: string;
+  limit?: number;
+}) {
   const id = useId();
-  const { scenarios } = useScenarios();
-  const [sessions, setSessions] = useState<Session[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { sessions, error, forget } = list;
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
-  const heading = useRef<HTMLHeadingElement>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    api.GET("/api/v1/sessions").then(({ data, error }) => {
-      if (cancelled) return;
-      if (data) setSessions(data.items);
-      else setError(errorMessage(error, "Could not load sessions."));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const headingRef = useRef<HTMLHeadingElement>(null);
 
   const title = (scenarioId: string) =>
     scenarios?.find((s) => s.id === scenarioId)?.title ?? scenarioId;
@@ -45,48 +44,68 @@ export function SessionList() {
       setDeleteError(failed);
       return;
     }
-    setSessions((list) => list?.filter((x) => x.id !== s.id) ?? null);
+    forget(s.id);
     setStatus("Session deleted.");
-    heading.current?.focus(); // the button that had the focus is gone
+    headingRef.current?.focus(); // the button that had the focus is gone
   }
 
+  const shown = sessions?.slice(0, limit);
   return (
-    <section className="panel" aria-labelledby={`${id}-h`}>
-      <h2 id={`${id}-h`} ref={heading} tabIndex={-1}>
-        Your sessions
-      </h2>
+    <section aria-labelledby={`${id}-h`}>
+      <div className="section-head">
+        <h2 id={`${id}-h`} ref={headingRef} tabIndex={-1}>
+          {heading}
+        </h2>
+        {limit !== undefined && sessions && sessions.length > limit && (
+          <Link href="/history">See all {sessions.length}</Link>
+        )}
+      </div>
       {error && <p role="alert">{error}</p>}
       {deleteError && <p role="alert">{deleteError}</p>}
       <p role="status" className="visually-hidden">
         {status}
       </p>
-      {!sessions && !error && <p>Loading…</p>}
-      {sessions?.length === 0 && <p className="muted">No sessions yet.</p>}
-      {sessions && sessions.length > 0 && (
+      {!sessions && !error && <p className="muted">Loading…</p>}
+      {sessions?.length === 0 && (
+        <div className="empty">
+          <p>
+            <strong>No conversations yet.</strong> Your conversations and their feedback will be
+            kept here.
+          </p>
+          <Link href="/practice" className="button">
+            Start your first conversation
+          </Link>
+        </div>
+      )}
+      {shown && shown.length > 0 && (
         <ul className="session-list">
-          {sessions.map((s) => (
+          {shown.map((s) => (
             <li key={s.id}>
               <Link href={`/sessions/${s.id}`}>
-                <span className="session-title">{name(s)}</span>
-                <span className="muted">
-                  {s.title && `${title(s.scenario)} · `}
-                  {s.speaking_style !== "standard" && `${STYLE_LABELS[s.speaking_style]} · `}
-                  {REGISTER_LABELS[s.register]} · {formatDateTime(s.created_at)} · {s.turn_count}{" "}
-                  turns
+                <span className="session-thumb" data-scenario={s.scenario}>
+                  <ScenarioArt scenario={s.scenario} />
+                </span>
+                <span className="session-text">
+                  <span className="session-title">{name(s)}</span>
+                  <span className="muted">
+                    {s.title && `${title(s.scenario)} · `}
+                    {s.speaking_style !== "standard" && `${STYLE_LABELS[s.speaking_style]} · `}
+                    {REGISTER_LABELS[s.register]} · {formatDateTime(s.created_at)} · {s.turn_count}{" "}
+                    turns
+                  </span>
                 </span>
               </Link>
-              <span className="session-actions">
-                <span className={`badge badge-${s.status}`}>{STATUS_LABELS[s.status]}</span>
-                <button
-                  type="button"
-                  className="danger small"
-                  aria-label={`Delete ${name(s)}, ${formatDateTime(s.created_at)}`}
-                  disabled={deletingId !== null}
-                  onClick={() => void remove(s)}
-                >
-                  {deletingId === s.id ? "Deleting…" : "Delete"}
-                </button>
-              </span>
+              <span className={`badge badge-${s.status}`}>{STATUS_LABELS[s.status]}</span>
+              <button
+                type="button"
+                className="quiet icon-button"
+                aria-label={`Delete ${name(s)}, ${formatDateTime(s.created_at)}`}
+                title="Delete"
+                disabled={deletingId !== null}
+                onClick={() => void remove(s)}
+              >
+                <Trash2 aria-hidden="true" size={18} />
+              </button>
             </li>
           ))}
         </ul>

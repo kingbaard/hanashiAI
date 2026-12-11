@@ -1,0 +1,46 @@
+/* Colours are in theme-colors.css; this file holds type, shape and motion. */
+:root {
+  --font-ui:
+    "Inter Variable", "Inter", "Noto Sans JP Variable", "Noto Sans JP", system-ui, -apple-system,
+    "Segoe UI", sans-serif;
+  --font-japanese:
+    "Noto Sans JP Variable", "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo,
+    sans-serif;
+
+  --radius-small: 8px;
+  --radius-control: 12px;
+  --radius-card: 16px;
+  --radius-panel: 22px;
+
+  --shadow: 0 4px 16px rgb(36 44 59 / 0.06);
+  --shadow-raised: 0 12px 36px rgb(20 24 34 / 0.18);
+
+  --quick: 120ms ease-out;
+  --move: 200ms ease-out;
+
+  /* The robot's screen stays dark in both themes, like a screen. */
+  --robot-shell: var(--surface-raised);
+  --robot-part: color-mix(in srgb, var(--accent) 28%, var(--surface-raised));
+  --robot-line: color-mix(in srgb, var(--accent) 80%, var(--text));
+  --robot-screen: #242c3b;
+  --robot-glow: #cfe0ff;
+  --robot-glint: #ffffff;
+}
+
+/* A scenario's own pair of colours, for anything marked with data-scenario. */
+[data-scenario] {
+  --scene-fg: var(--scenario-free-fg);
+  --scene-bg: var(--scenario-free-bg);
+}
+[data-scenario="restaurant"] {
+  --scene-fg: var(--scenario-cafe-fg);
+  --scene-bg: var(--scenario-cafe-bg);
+}
+[data-scenario="travel"] {
+  --scene-fg: var(--scenario-travel-fg);
+  --scene-bg: var(--scenario-travel-bg);
+}
+[data-scenario="work_school"] {
+  --scene-fg: var(--scenario-work-fg);
+  --scene-bg: var(--scenario-work-bg);
+}

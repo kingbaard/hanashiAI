@@ -748,6 +748,37 @@ paths:
         '409': {$ref: '#/components/responses/InvalidTransition'}
         '422': {$ref: '#/components/responses/ValidationFailed'}
         '503': {$ref: '#/components/responses/NotReady'}
+  /api/v1/turns/{turn_id}/regenerate:
+    post:
+      tags: [turns]
+      summary: Answer the corrected text (new reply)
+      description: |
+        ADR 016. Replaces the AI reply to a learner turn whose transcript was corrected since
+        (`answered_text` of the reply differs from the learner turn's `text`). Only the latest
+        learner turn of an active session. The old reply and its audio are deleted, with what the
+        scene manager recorded after it, and a reply to the current text is generated. Repeating
+        the call while it is being generated changes nothing. Returns the learner turn's events.
+        409 codes: `not_regenerable` (not the latest turn, or the reply already answers this
+        text), `revision_conflict`, `turn_in_progress`, `session_not_active`.
+      operationId: regenerateReply
+      parameters:
+        - {$ref: '#/components/parameters/TurnId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RegenerateRequest'}
+      responses:
+        '200':
+          description: Turn progress after scheduling the new reply
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TurnEvents'}
+        '403': {$ref: '#/components/responses/OriginNotAllowed'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/InvalidTransition'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+        '503': {$ref: '#/components/responses/NotReady'}
   /api/v1/turns/{turn_id}/interrupt:
     post:
       tags: [turns]
@@ -1466,6 +1497,11 @@ components:
             counts as confirmed). Null while there is no text yet, and for assistant turns.
         in_reply_to_turn_id:
           anyOf: [{type: string, format: uuid}, {type: 'null'}]
+        answered_text:
+          anyOf: [{type: string}, {type: 'null'}]
+          description: |
+            Assistant turns - the learner's words as they were when this reply was written. Differs
+            from the learner turn's `text` if they corrected it since (ADR 016).
         error:
           anyOf: [{$ref: '#/components/schemas/TurnError'}, {type: 'null'}]
         model:
@@ -1483,7 +1519,7 @@ components:
           type: boolean
           description: Whether `POST /api/v1/turns/{turn_id}/retry` can currently help.
         created_at: {type: string, format: date-time}
-      required: [id, session_id, sequence_no, speaker, status, stage, input_mode, text, revision_no, original_text, confirmed, in_reply_to_turn_id, error, model, asr, audio, interruption, retryable, created_at]
+      required: [id, session_id, sequence_no, speaker, status, stage, input_mode, text, revision_no, original_text, confirmed, in_reply_to_turn_id, answered_text, error, model, asr, audio, interruption, retryable, created_at]
     Interruption:
       type: object
       description: |
@@ -1495,6 +1531,15 @@ components:
           description: Sentences that had started playing; null when the whole reply was heard.
         heard_text: {type: string}
       required: [heard_chunks, heard_text]
+    RegenerateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        expected_revision_no:
+          type: integer
+          minimum: 1
+          description: The current revision the client saw; a different one is a 409 conflict.
+      required: [expected_revision_no]
     InterruptRequest:
       type: object
       additionalProperties: false

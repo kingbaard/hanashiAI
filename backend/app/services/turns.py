@@ -100,6 +100,11 @@ class NotRetryable(DomainError):
     status_code = 409
 
 
+class NotRegenerable(DomainError):
+    code = "not_regenerable"
+    status_code = 409
+
+
 class NotInterruptible(DomainError):
     code = "not_interruptible"
     status_code = 409
@@ -187,6 +192,18 @@ async def _revision_text(db: AsyncSession, turn: TurnRow) -> str | None:
     return revision.text if revision else None
 
 
+async def answered_text(db: AsyncSession, reply: TurnRow) -> str | None:
+    """The learner text a reply was written for (ADR 016); None if unknown."""
+    if reply.ai_answered_revision_no is None:
+        return None
+    return await db.scalar(
+        select(TranscriptRevision.text).where(
+            TranscriptRevision.turn_id == reply.in_reply_to_turn_id,
+            TranscriptRevision.revision_no == reply.ai_answered_revision_no,
+        )
+    )
+
+
 async def _latest_learner_seq(db: AsyncSession, session_id: uuid.UUID) -> int | None:
     return await db.scalar(
         select(func.max(TurnRow.sequence_no)).where(
@@ -269,6 +286,7 @@ async def to_schema(
         original_text=turn.raw_asr_text if learner else None,
         confirmed=is_confirmed(revision) if revision else None,
         in_reply_to_turn_id=turn.in_reply_to_turn_id,
+        answered_text=None if learner else await answered_text(db, turn),
         error=_error(turn.error_code, turn.error_stage),
         model=ModelInfo(
             provider=turn.ai_provider, model_id=turn.ai_model_id, prompt_version=turn.ai_prompt_version
@@ -575,6 +593,64 @@ async def retry_turn(db: AsyncSession, owner: User, turn_id: uuid.UUID, *, max_a
     turn.stage = "transcribing" if kind == KIND_TRANSCRIBE else "replying"
     turn.error_code = turn.error_stage = None
     await db.commit()
+    return await turn_events(db, owner, turn.id)
+
+
+async def regenerate_reply(
+    db: AsyncSession,
+    owner: User,
+    turn_id: uuid.UUID,
+    *,
+    expected_revision_no: int,
+    store: AudioStore,
+) -> TurnEvents:
+    """Replace the reply to a corrected learner turn with one to its current text (ADR 016).
+
+    Only the latest learner turn of an active session, and only if its text differs from what
+    the reply answered: a repeated request finds the turn pending (no-op) or already answered.
+    The old reply is deleted with its chunks, audio and what the scene manager recorded after
+    it, so the scene is again as it was before; the new reply is a new turn with a new id.
+    """
+    found = await _owned_turn(db, owner, turn_id)
+    session = await _owned_session(db, owner, found.session_id, for_update=True)
+    turn = await db.get(TurnRow, found.id, with_for_update=True, populate_existing=True)
+    try:
+        if turn is None or turn.speaker != "learner":
+            raise NotRegenerable("only the reply to a learner turn can be regenerated")
+        if turn.current_revision_no != expected_revision_no:
+            from app.services.transcripts import RevisionConflict
+
+            raise RevisionConflict("the transcript was changed; reload it and try again")
+        if session.status != "active":
+            raise SessionNotActive(f"session is {session.status}; resume it to continue")
+        if turn.status in PENDING:
+            await db.commit()
+            return await turn_events(db, owner, turn.id)
+        if turn.sequence_no != await _latest_learner_seq(db, session.id):
+            raise NotRegenerable("only the reply to your most recent turn can be regenerated")
+        reply = await db.scalar(select(TurnRow).where(TurnRow.in_reply_to_turn_id == turn.id))
+        if reply is None:
+            raise NotRegenerable("this turn has no reply")
+        if await answered_text(db, reply) == await _revision_text(db, turn):
+            raise NotRegenerable("the reply already answers this text")
+        if reply.status != "completed" or reply.ai_audio_status == "pending":
+            raise TurnInProgress("wait until the current reply is finished")
+        # The finished reply job runs again. It may still be closing, just after the audio.
+        if not await requeue(db, dedupe_key(KIND_CONVERSATION_REPLY, turn.id), succeeded=True):
+            raise TurnInProgress("wait until the current reply is finished")
+        chunk_keys = await db.scalars(
+            select(ReplyChunkRow.audio_key).where(ReplyChunkRow.turn_id == reply.id)
+        )
+        audio_keys = [k for k in (reply.ai_audio_key, *chunk_keys) if k]
+        await db.delete(reply)  # chunks and the scene version recorded after it cascade
+        turn.status, turn.stage = "queued", "replying"
+        turn.error_code = turn.error_stage = None
+        await db.commit()
+    except BaseException:
+        await db.rollback()
+        raise
+    for key in audio_keys:
+        await store.delete(key)
     return await turn_events(db, owner, turn.id)
 
 

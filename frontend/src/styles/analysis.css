@@ -1,0 +1,595 @@
+/* Feedback, vocabulary, grammar and the dictionary. */
+.analysis-panel {
+  min-width: 0;
+  min-height: 0;
+  padding: 0 24px 24px;
+  overflow-y: auto;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.analysis-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 10px;
+}
+
+.analysis-head h2 {
+  font-size: 1.0625rem;
+}
+
+.reply-selector {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.reply-selector button {
+  width: 36px;
+  min-height: 40px;
+  padding: 0;
+  border-color: transparent;
+  background: none;
+}
+
+.reply-selector select {
+  width: auto;
+  min-width: 0;
+  max-width: 19rem;
+  min-height: 40px;
+  padding-block: 4px;
+  text-overflow: ellipsis;
+}
+
+.tablist {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  gap: 14px;
+  margin: 4px -24px 0;
+  padding: 0 24px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.tablist [role="tab"] {
+  flex: none;
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 520;
+}
+
+.tablist [role="tab"]:hover:not(:disabled) {
+  background: none;
+  color: var(--text);
+}
+
+.tablist [role="tab"][aria-selected="true"] {
+  border-bottom-color: var(--primary);
+  color: var(--text);
+  font-weight: 620;
+}
+
+.tablist [role="tab"]:focus-visible {
+  outline-offset: -3px;
+}
+
+.tabpanel {
+  padding-top: 16px;
+}
+
+.analysis-panel h3 {
+  margin: 24px 0 8px;
+  font-size: 1.0625rem;
+  font-weight: 620;
+}
+
+.tabpanel > div > :first-child,
+.tabpanel .summary > h3 {
+  margin-top: 0;
+}
+
+.analysis-panel h4 {
+  margin: 18px 0 6px;
+  font-size: 0.9375rem;
+  font-weight: 620;
+}
+
+.reply-tab h3 .muted {
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.reply-tab .turn-text {
+  margin-top: 8px;
+  font-size: 1.375rem;
+}
+
+.turn-audio audio {
+  width: 100%;
+  max-width: 340px;
+  height: 40px;
+}
+
+.hint {
+  margin-top: 8px;
+  font-size: 0.8125rem;
+}
+
+.analysis-summary {
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.reply-analysis summary {
+  min-height: 32px;
+  cursor: pointer;
+}
+
+/* What the checks say, one line each; the reason under the verdict. */
+.assessments {
+  margin: 0 0 8px;
+}
+
+.assessment {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+
+.assessment dt {
+  font-weight: 550;
+}
+
+.assessment dd {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.assessment strong {
+  color: var(--text);
+}
+
+.assessment-ok strong {
+  color: var(--success);
+}
+
+.assessment-issues_found strong,
+.assessment-uncertain strong {
+  color: var(--warning);
+}
+
+.findings {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.finding {
+  padding: 12px 14px;
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+}
+
+.finding p {
+  margin: 4px 0 0;
+}
+
+.finding-correction {
+  background: var(--warning-subtle);
+}
+
+.finding-suggestion {
+  background: var(--accent-subtle);
+}
+
+.finding-correct {
+  background: var(--success-subtle);
+}
+
+.finding .muted {
+  color: color-mix(in srgb, var(--text) 78%, transparent);
+}
+
+.finding .badge {
+  padding-inline: 0;
+  background: none;
+  color: var(--text);
+  font-weight: 620;
+}
+
+.finding-selected {
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+
+button.finding-select {
+  min-height: 32px;
+  margin: -4px 0 0 -6px;
+  padding: 2px 6px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-weight: 450;
+}
+
+.finding-number {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.finding-selected .finding-number {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--surface);
+}
+
+.finding-text {
+  font-size: 1.125rem;
+  line-height: 1.7;
+}
+
+.finding mark {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--warning) 26%, transparent);
+  color: inherit;
+}
+
+.finding-suggestion mark {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+.withheld {
+  margin-top: 8px;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.withheld summary {
+  cursor: pointer;
+}
+
+/* Feedback points and linked places in the learner's own text. */
+mark.hl {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--warning) 26%, transparent);
+  color: inherit;
+}
+
+mark.hl-suggestion {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+mark.hl-uncertain,
+mark.hl-correct {
+  background: var(--surface-muted);
+}
+
+mark.hl-linked {
+  background: color-mix(in srgb, var(--success) 24%, transparent);
+}
+
+mark.hl-selected {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+button.hl-marker {
+  min-width: 24px;
+  min-height: 24px;
+  margin: 0 3px;
+  padding: 0 5px;
+  border-color: var(--warning);
+  border-radius: 12px;
+  color: var(--warning);
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  line-height: 1;
+  vertical-align: super;
+}
+
+button.hl-marker-suggestion {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+button.hl-marker[aria-pressed="true"] {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--surface);
+}
+
+/* --- Overview, vocabulary, grammar --- */
+
+.scope-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+  margin-bottom: 12px;
+}
+
+.scope-switch legend {
+  float: left;
+  margin-right: 12px;
+  font-weight: 600;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 12px 20px;
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+.facts dd {
+  margin: 0;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+
+.sources-facts {
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+
+.category-table,
+.vocab-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.category-table th,
+.category-table td,
+.vocab-table th,
+.vocab-table td {
+  padding: 8px 10px 8px 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.category-table thead th,
+.vocab-table thead th {
+  color: var(--text-muted);
+  font-weight: 520;
+}
+
+.category-table tbody th {
+  font-weight: 550;
+}
+
+.vocab-table th[scope="row"] {
+  font-weight: 450;
+}
+
+.vocab-word {
+  display: block;
+  font-size: 1.125rem;
+}
+
+.finding-links,
+.practice,
+.strengths {
+  margin: 4px 0 8px;
+  padding-left: 1.25rem;
+}
+
+.finding-links li,
+.practice li,
+.strengths li {
+  margin-top: 6px;
+}
+
+.use-links,
+.patterns {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pattern {
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+
+.pattern p {
+  margin: 0;
+}
+
+.pattern-head strong {
+  font-size: 1.0625rem;
+}
+
+.check-flagged {
+  color: var(--warning);
+}
+
+.summary {
+  padding: 16px 18px;
+  border-radius: var(--radius-card);
+  background: var(--success-subtle);
+}
+
+.summary:not(:has(h4)) {
+  background: var(--surface-muted);
+}
+
+.summary .muted {
+  color: color-mix(in srgb, var(--text) 78%, transparent);
+}
+
+.summary .link-button {
+  color: var(--text);
+}
+
+.cited-replies {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+}
+
+.tabpanel .objectives-card {
+  margin-top: 24px;
+}
+
+.tabpanel .objectives-card h3 {
+  margin: 0 0 8px;
+}
+
+/* --- Dictionary --- */
+
+button.word {
+  display: inline;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+}
+
+button.word:hover:not(:disabled),
+button.word-open {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+button.word:focus-visible {
+  outline-offset: 1px;
+}
+
+.word-lookup {
+  max-height: 22rem;
+  margin: 8px 0;
+  padding: 14px 16px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow);
+}
+
+.word-lookup .muted {
+  color: var(--text-muted);
+}
+
+.word-lookup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.word-lookup-head h3 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.word-lookup-head h3 .muted {
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.word-lookup-head button {
+  min-height: 36px;
+  padding: 4px 12px;
+}
+
+.candidates {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.candidate + .candidate {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.headword-main {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.senses {
+  margin: 2px 0 0;
+  padding-left: 1.6rem;
+}
+
+.pos {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+.components .link-button + .link-button {
+  margin-left: 10px;
+}
+
+.search-form {
+  flex-wrap: nowrap;
+}
+
+.attribution {
+  margin: 0;
+  padding: 14px 18px;
+  border-radius: var(--radius-control);
+  background: var(--accent-subtle);
+}
+
+@media (max-width: 899px) {
+  .session-review .analysis-panel {
+    border-left: 0;
+    border-top: 1px solid var(--border);
+    overflow: visible;
+  }
+}
+
+@media (max-width: 599px) {
+  .analysis-panel {
+    padding-inline: 16px;
+  }
+
+  .tablist {
+    margin-inline: -16px;
+    padding-inline: 16px;
+  }
+
+  .assessment {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .category-table,
+  .vocab-table {
+    display: block;
+    overflow-x: auto;
+  }
+}

@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import type { Session, Transcript, Turn, TurnAnalysis } from "@/lib/api/client";
 import type { Reply } from "./aggregate";
@@ -51,6 +52,7 @@ export function AnalysisPanel({
   onState,
   onOpen,
   onTranscript,
+  onClose,
 }: {
   session: Session;
   turns: Turn[];
@@ -64,6 +66,8 @@ export function AnalysisPanel({
   onState: (change: Partial<PanelState>) => void;
   onOpen: (target: Target) => void;
   onTranscript: (transcript: Transcript) => void;
+  /** While talking, the panel can be closed; in a review it is always there. */
+  onClose?: () => void;
 }) {
   const id = useId();
   const tabs = useRef(new Map<Tab, HTMLButtonElement>());
@@ -137,10 +141,30 @@ export function AnalysisPanel({
   }
 
   return (
-    <section className="panel analysis-panel" aria-labelledby={`${id}-h`}>
+    <section
+      className="analysis-panel"
+      aria-labelledby={`${id}-h`}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !onClose) return;
+        event.preventDefault();
+        event.stopPropagation(); // Esc here must not stop a hands-free conversation
+        onClose();
+      }}
+    >
       <div className="analysis-head">
         <h2 id={`${id}-h`}>Analysis</h2>
         <ReplySelector replies={replies} selected={selected} onSelect={onSelectReply} />
+        {onClose && (
+          <button
+            type="button"
+            className="quiet icon-button"
+            aria-label="Close analysis"
+            title="Close"
+            onClick={onClose}
+          >
+            <X aria-hidden="true" size={20} />
+          </button>
+        )}
       </div>
       <div role="tablist" aria-label="Analysis views" className="tablist">
         {TABS.map((t) => (
@@ -201,7 +225,7 @@ function ReplySelector({
         disabled={index <= 0}
         aria-label="Previous reply"
       >
-        ‹ Prev
+        <ChevronLeft aria-hidden="true" size={18} />
       </button>
       <label htmlFor={`${id}-select`} className="visually-hidden">
         Reply
@@ -223,7 +247,7 @@ function ReplySelector({
         disabled={index < 0 || index >= replies.length - 1}
         aria-label="Next reply"
       >
-        Next ›
+        <ChevronRight aria-hidden="true" size={18} />
       </button>
     </div>
   );

@@ -233,19 +233,20 @@ async def fail(
     return "queued" if retry else "failed"
 
 
-async def requeue(db: AsyncSession, dedupe_key: str) -> bool:
-    """Make a permanently failed job runnable again with a fresh attempt budget.
+async def requeue(db: AsyncSession, dedupe_key: str, *, succeeded: bool = False) -> bool:
+    """Make a permanently failed job runnable again with a fresh attempt budget; with
+    ``succeeded``, also one that finished (its result was discarded on request, ADR 016).
 
-    Used by learner-initiated retries. Only ``failed`` jobs change, so repeating the retry
+    Used by learner-initiated retries. Only finished jobs change, so repeating the retry
     while the job is queued/running/succeeded is a no-op (no duplicate work). Does not commit.
     """
     result = await db.execute(
         text(
             "UPDATE jobs SET state = 'queued', attempts = 0, run_after = now(), last_error = NULL, "
             "finished_at = NULL, lease_owner = NULL, lease_until = NULL, updated_at = now() "
-            "WHERE dedupe_key = :key AND state = 'failed'"
+            "WHERE dedupe_key = :key AND state = ANY(CAST(:states AS text[]))"
         ),
-        {"key": dedupe_key},
+        {"key": dedupe_key, "states": ["failed", "succeeded"] if succeeded else ["failed"]},
     )
     changed = bool(getattr(result, "rowcount", 0))
     if changed:

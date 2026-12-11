@@ -13,6 +13,9 @@ import {
   type SetStateAction,
   type ReactNode,
 } from "react";
+import { ArrowDown, Keyboard, MessageSquareText, RefreshCw, SlidersHorizontal } from "lucide-react";
+import Link from "next/link";
+import { Popover } from "@/components/ui/Popover";
 import { WrapUpBanner } from "@/features/scene/SceneCard";
 import {
   api,
@@ -24,13 +27,16 @@ import {
   type TurnEvents,
 } from "@/lib/api/client";
 import { AudioRecorder } from "@/features/voice/AudioRecorder";
-import { HandsFreeControls } from "@/features/voice/HandsFreeControls";
+import { HandsFreeControls, HandsFreeOptions } from "@/features/voice/HandsFreeControls";
 import { useHandsFree } from "@/features/voice/useHandsFree";
 import type { Recording } from "@/features/voice/useRecorder";
 import { DUCKED_VOLUME, ReplyPlayer } from "./replyPlayer";
 import { ReplyAnalysis } from "@/features/analysis/ReplyAnalysis";
 import { AnnotatedJapaneseText } from "@/features/dictionary/AnnotatedJapaneseText";
+import { PartnerStage } from "./PartnerStage";
 import { RobotAvatar, type RobotMood } from "./RobotAvatar";
+import type { Piece } from "./starters";
+import { TurnAudio } from "./TurnAudio";
 import { TranscriptEditor, transcriptLabel } from "./TranscriptEditor";
 import { openTurnStream } from "./turnStream";
 
@@ -44,6 +50,8 @@ const FURIGANA_KEY = "hanashi.furigana";
 const AVATAR_KEY = "hanashi.avatar";
 /** In hands-free, a soft sound plays if the reply has not started this long after the turn. */
 const THINKING_CUE_MS = 1500;
+/** Closer than this to the end of the transcript, new turns keep it scrolled to the end. */
+const NEAR_END_PX = 96;
 
 type InputMode = "hands-free" | "push-to-talk";
 
@@ -90,6 +98,16 @@ function withReply(turns: Turn[], learnerId: string, replyId: string | null) {
   );
 }
 
+/** The latest learner turn if its text is no longer what the partner's finished reply answered. */
+function outdatedTurn(turns: Turn[] | null): Turn | null {
+  const reply = turns?.at(-1);
+  if (reply?.speaker !== "assistant" || reply.status !== "completed" || !reply.answered_text) {
+    return null;
+  }
+  const learner = turns?.find((t) => t.id === reply.in_reply_to_turn_id);
+  return learner?.text && learner.text !== reply.answered_text ? learner : null;
+}
+
 /** Furigana on or off (FR-031): the profile's preference unless switched here (kept in the
  * browser). Shared by the conversation and the analysis tabs. */
 export function useFuriganaPreference(): [boolean, (on: boolean) => void] {
@@ -134,6 +152,8 @@ export function applyTranscript(turns: Turn[] | null, transcript: Transcript): T
   );
 }
 
+export type FeedbackTone = "waiting" | "points" | "suggestions" | "clear";
+
 /** Connects the conversation to the analysis workspace (M7). */
 export type WorkspaceLink = {
   turns: Turn[] | null;
@@ -146,7 +166,13 @@ export type WorkspaceLink = {
   onOpenFeedback: (turnId: string) => void;
   /** One line on the reply's feedback, for its button. */
   feedbackLabel: (turn: Turn) => string;
-  /** The scene card (ADR 009), shown above the turns. */
+  /** What the feedback found, for the button's colour (the label says it too). */
+  feedbackTone?: (turn: Turn) => FeedbackTone;
+  /** Where the conversation takes place: the partner's setting. */
+  scenario?: string;
+  /** A first line the learner could try, shown while there are no turns. */
+  starter?: readonly Piece[];
+  /** Objectives and the scene card (ADR 009, 011), shown beside the conversation. */
   scene?: ReactNode;
   /** Lines the scene manager narrated (ADR 014), each shown after the reply it followed. */
   narrations?: Narration[];
@@ -209,14 +235,20 @@ export function ConversationPanel({
   const [interrupted, setInterrupted] = useState<Set<string>>(() => new Set());
   const interruptedRef = useRef(new Set<string>());
   const [bargingIn, setBargingIn] = useState(false);
+  // The corrected turn (and revision) whose answer the learner chose to keep.
+  const [keptReply, setKeptReply] = useState<string | null>(null);
   const interruptSent = useRef<Promise<void> | null>(null);
   const panel = useRef<HTMLElement>(null);
   // Streamed reply sentences playing or about to play (Web Audio, ADR 005).
   const [speaking, setSpeaking] = useState(false);
-  const [player] = useState(() => new ReplyPlayer(setSpeaking));
+  const [laughing, setLaughing] = useState(false);
+  const [player] = useState(() => new ReplyPlayer(setSpeaking, undefined, undefined, setLaughing));
   const mounted = useRef(true);
-  const listEnd = useRef<HTMLDivElement>(null);
-  const compose = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  // Follow the conversation unless the learner has scrolled up to read (design.md §7.3).
+  const following = useRef(true);
+  const lastTop = useRef(0);
+  const [away, setAway] = useState(false);
   const announced = useRef(new Set<string>());
   const streams = useRef(new Set<() => void>());
   const playLive = useRef(false);
@@ -350,13 +382,37 @@ export function ConversationPanel({
     };
   }, [sessionId, follow, upsert]);
 
-  // Keep the newest turn in view just above the pinned input controls.
+  const toEnd = useCallback(() => {
+    const box = scroller.current;
+    if (box) box.scrollTop = box.scrollHeight;
+    following.current = true;
+    setAway(false);
+  }, []);
+
+  // Keep the newest turn in view, also when it grows (streaming, furigana loading). An ended
+  // conversation is read from the beginning instead.
+  const live = sessionStatus !== "ended";
   useEffect(() => {
-    const end = listEnd.current;
-    if (!end) return;
-    end.style.scrollMarginBottom = `${(compose.current?.offsetHeight ?? 0) + 16}px`;
-    end.scrollIntoView?.({ block: "nearest" });
-  }, [turns]);
+    const box = scroller.current;
+    if (!box || !live || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (following.current) box.scrollTop = box.scrollHeight;
+    });
+    observer.observe(box);
+    observer.observe(box.firstElementChild!);
+    return () => observer.disconnect();
+  }, [live]);
+
+  function onScroll() {
+    const box = scroller.current;
+    if (!box) return;
+    const movedUp = box.scrollTop < lastTop.current;
+    lastTop.current = box.scrollTop;
+    // Text that grows moves the end away too; only scrolling up means "let me read".
+    if (box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_END_PX) following.current = true;
+    else if (movedUp) following.current = false;
+    setAway(!following.current);
+  }
 
   const pending = turns?.some(isPending) || turns?.some((t) => isLiveReply(t, interrupted));
   const active = sessionStatus === "active";
@@ -449,11 +505,17 @@ export function ConversationPanel({
   // speaking yet (ADR 005 slice 4: thinking cue).
   const thinking = active && (sending || !!pending) && !aiSpeaking && !bargingIn;
   const lastTurn = turns?.at(-1);
+  // The learner corrected their latest turn after the partner had answered it (ADR 016).
+  const answered = active ? outdatedTurn(turns) : null;
+  const outdated =
+    answered && keptReply !== `${answered.id}:${answered.revision_no}` ? answered : null;
   // The robot avatar mirrors the conversation; the same states are given as text elsewhere.
   const mood: RobotMood = !active
     ? "sleeping"
     : aiSpeaking
-      ? "speaking"
+      ? laughing
+        ? "laughing"
+        : "speaking"
       : bargingIn || handsFree.state === "hearing" || pttRecording
         ? "listening"
         : thinking
@@ -485,6 +547,7 @@ export function ConversationPanel({
   ): Promise<"ok" | "rejected" | "network"> {
     setSending(true);
     setSubmitError(null);
+    toEnd(); // the learner spoke: show their turn and the reply
     try {
       for (let attempt = 0; attempt < NETWORK_RETRIES; attempt++) {
         try {
@@ -554,6 +617,31 @@ export function ConversationPanel({
     }
   }
 
+  /** Replaces the partner's answer to a turn the learner has corrected since (ADR 016). */
+  async function regenerate(turn: Turn) {
+    if (turn.revision_no === null) return;
+    setSending(true);
+    setSubmitError(null);
+    const { data, error } = await api
+      .POST("/api/v1/turns/{turn_id}/regenerate", {
+        params: { path: { turn_id: turn.id } },
+        body: { expected_revision_no: turn.revision_no },
+      })
+      .catch(() => ({ data: undefined, error: undefined }));
+    setSending(false);
+    if (data) {
+      player.stop(); // the old answer may still be playing
+      setAutoplayId(null);
+      toEnd();
+      applyEvents(data, { live: false });
+      follow(data.turn.id, true);
+    } else {
+      setSubmitError(
+        errorMessage(error, "Could not get a new reply. Check your connection and try again."),
+      );
+    }
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     // Enter alone confirms Japanese IME conversion; send only on Ctrl/⌘+Enter outside composition.
     if (
@@ -598,90 +686,126 @@ export function ConversationPanel({
             ? "Sending…"
             : null;
 
+  const credit = turns?.findLast((t) => t.audio?.credit)?.audio?.credit;
+  const scene = workspace?.scene;
+
   return (
     <section
       ref={panel}
-      className="panel conversation"
+      className={live ? "conversation" : "conversation conversation-ended"}
       aria-labelledby={`${id}-h`}
       // The learner's own click or key press lets the reply play (browser autoplay policy).
       onPointerDownCapture={() => player.unlock()}
       onKeyDownCapture={() => player.unlock()}
     >
-      <div className="conversation-head">
-        <h2 id={`${id}-h`}>Conversation</h2>
-        <label className="inline-field">
-          <input
-            type="checkbox"
-            checked={furigana}
-            onChange={(e) => setFurigana(e.target.checked)}
-          />
-          <span>Furigana</span>
-        </label>
-        <label className="inline-field">
-          <input
-            type="checkbox"
-            checked={avatar}
-            onChange={(e) => {
-              setAvatar(e.target.checked);
-              window.localStorage.setItem(AVATAR_KEY, e.target.checked ? "1" : "0");
-            }}
-          />
-          <span>Robot</span>
-        </label>
-        {mode === "push-to-talk" && (
+      {live && (
+        <PartnerStage scenario={workspace?.scenario} mood={mood} avatar={avatar}>
+          {scene}
+        </PartnerStage>
+      )}
+
+      <div className="transcript">
+        <div className="transcript-head">
+          <h2 id={`${id}-h`}>Conversation</h2>
+          {credit && <span className="muted credit">Voice: {credit}</span>}
           <label className="inline-field">
             <input
               type="checkbox"
-              checked={autoplay}
-              onChange={(e) => {
-                setAutoplay(e.target.checked);
-                window.localStorage.setItem(AUTOPLAY_KEY, e.target.checked ? "1" : "0");
-              }}
+              checked={furigana}
+              onChange={(e) => setFurigana(e.target.checked)}
             />
-            <span>Play replies automatically</span>
+            <span>Furigana</span>
           </label>
+        </div>
+        {/* Focusable so that the keyboard can scroll it. */}
+        <div
+          className="transcript-scroll"
+          ref={scroller}
+          onScroll={onScroll}
+          tabIndex={0}
+          role="group"
+          aria-label="Transcript"
+        >
+          <div className="transcript-body">
+            {!live && scene}
+            {loadError && <p role="alert">{loadError}</p>}
+            {!turns && !loadError && <p className="muted">Loading the conversation…</p>}
+            {turns && turns.length === 0 && (
+              <div className="empty-talk">
+                <p>No turns yet. Say something in Japanese to start the conversation.</p>
+                {live && workspace?.starter && (
+                  <>
+                    <p className="muted">You could begin with</p>
+                    <p className="starter" lang="ja">
+                      {workspace.starter.map((piece, i) =>
+                        typeof piece === "string" ? (
+                          piece
+                        ) : furigana ? (
+                          <ruby key={i}>
+                            {piece[0]}
+                            <rt>{piece[1]}</rt>
+                          </ruby>
+                        ) : (
+                          piece[0]
+                        ),
+                      )}
+                    </p>
+                  </>
+                )}
+              </div>
+            )}
+            {turns && turns.length > 0 && (
+              <ol className="turns" aria-label="Conversation turns">
+                {turns.map((t) => (
+                  <Fragment key={t.id}>
+                    <TurnItem
+                      turn={t}
+                      autoPlay={(autoplay || handsFree.on) && autoplayId === t.id}
+                      onAutoplay={() => {
+                        setPlayingAudioId(t.id);
+                        setAutoplayId(null);
+                      }}
+                      onPlaying={onTurnPlaying}
+                      onRetry={() => void retry(t)}
+                      notice={
+                        outdated?.id === t.id && (
+                          <NewReplyOffer
+                            busy={!!pending || sending || handsFree.state === "hearing"}
+                            onAccept={() => void regenerate(t)}
+                            onKeep={() => setKeptReply(`${t.id}:${t.revision_no}`)}
+                          />
+                        )
+                      }
+                      onTranscript={onTranscript}
+                      furigana={furigana}
+                      workspace={workspace}
+                    />
+                    {narrations
+                      .filter((n) => n.after_turn_id === t.id)
+                      .map((n) => (
+                        <li key={n.after_turn_id} className="narration" lang="ja">
+                          {n.text}
+                        </li>
+                      ))}
+                  </Fragment>
+                ))}
+                {thinking && lastTurn?.speaker === "learner" && (
+                  <li className="turn turn-assistant turn-thinking">
+                    <span className="turn-speaker">Partner</span>
+                    <ThinkingDots />
+                  </li>
+                )}
+              </ol>
+            )}
+          </div>
+        </div>
+        {away && live && (
+          <button type="button" className="jump" onClick={toEnd}>
+            <ArrowDown aria-hidden="true" size={16} />
+            Latest
+          </button>
         )}
       </div>
-      {workspace?.scene}
-      {loadError && <p role="alert">{loadError}</p>}
-      {turns && turns.length === 0 && (
-        <p className="muted">No turns yet. Say something in Japanese to start the conversation.</p>
-      )}
-      {turns && turns.length > 0 && (
-        <ol className="turns" aria-label="Conversation turns">
-          {turns.map((t) => (
-            <Fragment key={t.id}>
-              <TurnItem
-                turn={t}
-                autoPlay={(autoplay || handsFree.on) && autoplayId === t.id}
-                onAutoplay={() => {
-                  setPlayingAudioId(t.id);
-                  setAutoplayId(null);
-                }}
-                onPlaying={onTurnPlaying}
-                onRetry={() => void retry(t)}
-                onTranscript={onTranscript}
-                furigana={furigana}
-                workspace={workspace}
-              />
-              {narrations
-                .filter((n) => n.after_turn_id === t.id)
-                .map((n) => (
-                  <li key={n.after_turn_id} className="narration" lang="ja">
-                    {n.text}
-                  </li>
-                ))}
-            </Fragment>
-          ))}
-          {thinking && lastTurn?.speaker === "learner" && (
-            <li className="turn turn-assistant turn-thinking">
-              <span className="turn-speaker">AI</span>
-              <ThinkingDots />
-            </li>
-          )}
-        </ol>
-      )}
-      <div ref={listEnd} />
       <p role="status" className="visually-hidden">
         {announcement}
       </p>
@@ -689,17 +813,66 @@ export function ConversationPanel({
         {narrations.at(-1)?.text}
       </p>
 
-      {workspace?.wrapUp && active && (
-        <WrapUpBanner
-          onEnd={workspace.wrapUp.onEnd}
-          onKeepTalking={workspace.wrapUp.onKeepTalking}
-          busy={workspace.wrapUp.busy}
-        />
-      )}
-      <div className="compose" ref={compose}>
-        <div className="compose-row">
-          {avatar && <RobotAvatar mood={mood} />}
-          <div className="stack">
+      {live ? (
+        <div className="dock">
+          {workspace?.wrapUp && active && (
+            <WrapUpBanner
+              onEnd={workspace.wrapUp.onEnd}
+              onKeepTalking={workspace.wrapUp.onKeepTalking}
+              busy={workspace.wrapUp.busy}
+            />
+          )}
+          {submitError && <p role="alert">{submitError}</p>}
+          {failedVoice && (
+            <button type="button" onClick={() => void sendVoice(failedVoice)} disabled={sending}>
+              Retry sending the recording
+            </button>
+          )}
+          {typing && (
+            <form id={`${id}-typed`} onSubmit={sendText} className="typed">
+              <label htmlFor={`${id}-input`} className="visually-hidden">
+                Typed reply (text mode)
+              </label>
+              <textarea
+                id={`${id}-input`}
+                lang="ja"
+                rows={2}
+                autoFocus
+                maxLength={MAX_CHARS}
+                value={draft.text}
+                disabled={!active}
+                placeholder="日本語で入力"
+                aria-describedby={`${id}-hint`}
+                onChange={(e) => setDraft({ ...draft, text: e.target.value })}
+                onKeyDown={onKeyDown}
+              />
+              <div className="typed-send">
+                <button
+                  type="submit"
+                  className="primary"
+                  disabled={!canSend || draft.text.trim() === ""}
+                >
+                  {sending ? "Sending…" : "Send"}
+                </button>
+                <span id={`${id}-hint`} className="muted">
+                  Ctrl+Enter (⌘+Enter) to send
+                </span>
+              </div>
+            </form>
+          )}
+          <div className="dock-row">
+            <div className="dock-start">
+              <button
+                type="button"
+                className="quiet"
+                aria-expanded={typing}
+                aria-controls={typing ? `${id}-typed` : undefined}
+                onClick={() => setTyping((v) => !v)}
+              >
+                <Keyboard aria-hidden="true" size={20} />
+                <span>{typing ? "Hide typing" : "Type instead"}</span>
+              </button>
+            </div>
             {mode === "hands-free" ? (
               <HandsFreeControls
                 handsFree={handsFree}
@@ -707,83 +880,74 @@ export function ConversationPanel({
                 busyText={busyText}
                 maxSeconds={MAX_SECONDS}
                 onStart={() => setAutoplayId(null)}
-                thinkingSound={thinkingSound}
-                onThinkingSoundChange={(on) => {
-                  setThinkingSound(on);
-                  window.localStorage.setItem(THINKING_SOUND_KEY, on ? "1" : "0");
-                }}
               />
             ) : (
-              <>
-                <AudioRecorder
-                  disabled={!canSend}
-                  maxSeconds={MAX_SECONDS}
-                  onRecorded={(recording) => void sendVoice({ recording, ...newIds() })}
-                  onRecordingChange={setPttRecording}
-                />
-                <p className="muted" aria-live="polite">
-                  {disabledReason}
-                </p>
-              </>
+              <AudioRecorder
+                disabled={!canSend}
+                waiting={disabledReason}
+                maxSeconds={MAX_SECONDS}
+                onRecorded={(recording) => void sendVoice({ recording, ...newIds() })}
+                onRecordingChange={setPttRecording}
+              />
             )}
-            {failedVoice && (
-              <button type="button" onClick={() => void sendVoice(failedVoice)} disabled={sending}>
-                Retry sending the recording
-              </button>
-            )}
-            {submitError && <p role="alert">{submitError}</p>}
-
-            <div className="actions">
-              <button
-                type="button"
-                className="link-button"
-                onClick={() => switchMode(mode === "hands-free" ? "push-to-talk" : "hands-free")}
+            <div className="dock-end">
+              <Popover
+                label="Options"
+                side="up"
+                icon={<SlidersHorizontal aria-hidden="true" size={20} />}
               >
-                {mode === "hands-free" ? "Use push-to-talk instead" : "Use hands-free instead"}
-              </button>
-              <button
-                type="button"
-                className="link-button"
-                aria-expanded={typing}
-                aria-controls={`${id}-typed`}
-                onClick={() => setTyping((v) => !v)}
-              >
-                {typing ? "Hide typing" : "Type instead"}
-              </button>
-            </div>
-            {typing && (
-              <form id={`${id}-typed`} onSubmit={sendText} className="stack">
-                <label className="field" htmlFor={`${id}-input`}>
-                  <span>Typed reply (text mode)</span>
+                {mode === "hands-free" ? (
+                  <HandsFreeOptions
+                    handsFree={handsFree}
+                    thinkingSound={thinkingSound}
+                    onThinkingSoundChange={(on) => {
+                      setThinkingSound(on);
+                      window.localStorage.setItem(THINKING_SOUND_KEY, on ? "1" : "0");
+                    }}
+                  />
+                ) : (
+                  <label className="inline-field">
+                    <input
+                      type="checkbox"
+                      checked={autoplay}
+                      onChange={(e) => {
+                        setAutoplay(e.target.checked);
+                        window.localStorage.setItem(AUTOPLAY_KEY, e.target.checked ? "1" : "0");
+                      }}
+                    />
+                    <span>Play replies automatically</span>
+                  </label>
+                )}
+                <label className="inline-field">
+                  <input
+                    type="checkbox"
+                    checked={avatar}
+                    onChange={(e) => {
+                      setAvatar(e.target.checked);
+                      window.localStorage.setItem(AVATAR_KEY, e.target.checked ? "1" : "0");
+                    }}
+                  />
+                  <span>Robot</span>
                 </label>
-                <textarea
-                  id={`${id}-input`}
-                  lang="ja"
-                  rows={3}
-                  maxLength={MAX_CHARS}
-                  value={draft.text}
-                  disabled={!active}
-                  aria-describedby={`${id}-hint`}
-                  onChange={(e) => setDraft({ ...draft, text: e.target.value })}
-                  onKeyDown={onKeyDown}
-                />
-                <div className="actions compose-actions">
-                  <span id={`${id}-hint`} className="muted">
-                    Ctrl+Enter (⌘+Enter) to send
-                  </span>
-                  <button
-                    type="submit"
-                    className="primary"
-                    disabled={!canSend || draft.text.trim() === ""}
-                  >
-                    {sending ? "Sending…" : "Send"}
-                  </button>
-                </div>
-              </form>
-            )}
+                <button
+                  type="button"
+                  onClick={() => switchMode(mode === "hands-free" ? "push-to-talk" : "hands-free")}
+                >
+                  {mode === "hands-free" ? "Use push-to-talk instead" : "Use hands-free instead"}
+                </button>
+              </Popover>
+            </div>
           </div>
         </div>
-      </div>
+      ) : (
+        <div className="dock dock-ended">
+          {avatar && <RobotAvatar mood={mood} />}
+          <p className="live-state">{busyText}</p>
+          <Link href="/practice" className="button primary">
+            Start another conversation
+          </Link>
+        </div>
+      )}
     </section>
   );
 }
@@ -795,6 +959,7 @@ function TurnItem({
   onPlaying,
   onRetry,
   onTranscript,
+  notice,
   furigana,
   workspace,
 }: {
@@ -804,13 +969,15 @@ function TurnItem({
   onPlaying: (turnId: string, playing: boolean) => void;
   onRetry: () => void;
   onTranscript: (transcript: Transcript) => void;
+  /** Shown at the end of the turn (the offer of a new reply). */
+  notice?: ReactNode;
   furigana: boolean;
   workspace?: WorkspaceLink;
 }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const learner = turn.speaker === "learner";
   const selected = learner && workspace?.selectedTurnId === turn.id;
-  const who = learner ? "You" : "AI";
+  const who = learner ? "You" : "Partner";
   // Barge-in: the part of the reply the learner heard, and the rest they cut off.
   const cut = !learner ? turn.interruption : null;
   const heard = cut ? cut.heard_text : turn.text;
@@ -829,6 +996,19 @@ function TurnItem({
     void audio.play()?.catch(() => onPlaying(turn.id, false));
   }, [autoPlay, onAutoplay, onPlaying, turn.id]);
 
+  const audio = turn.audio?.status === "ready" && turn.audio.url && (
+    <TurnAudio
+      audioRef={audioRef}
+      src={turn.audio.url}
+      label={
+        learner
+          ? `Your recording, turn ${turn.sequence_no}`
+          : `AI reply audio, turn ${turn.sequence_no}`
+      }
+      onPlaying={(playing) => onPlaying(turn.id, playing)}
+    />
+  );
+
   return (
     <li
       className={`turn turn-${turn.speaker} turn-${turn.status}${selected ? " turn-selected" : ""}`}
@@ -842,6 +1022,7 @@ function TurnItem({
         <TranscriptEditor
           turn={turn}
           onChange={onTranscript}
+          leading={audio}
           display={
             <AnnotatedJapaneseText
               turnId={turn.id}
@@ -884,25 +1065,7 @@ function TurnItem({
         turn.status === "processing" &&
         (turn.text ? <span className="muted turn-state">Still replying…</span> : <ThinkingDots />)}
 
-      {turn.audio?.status === "ready" && turn.audio.url && (
-        <div className="turn-audio">
-          <audio
-            ref={audioRef}
-            controls
-            preload="none"
-            src={turn.audio.url}
-            onPlay={() => onPlaying(turn.id, true)}
-            onPause={() => onPlaying(turn.id, false)}
-            onEnded={() => onPlaying(turn.id, false)}
-            aria-label={
-              learner
-                ? `Your recording, turn ${turn.sequence_no}`
-                : `AI reply audio, turn ${turn.sequence_no}`
-            }
-          />
-          {turn.audio.credit && <span className="muted credit">Voice: {turn.audio.credit}</span>}
-        </div>
-      )}
+      {!(learner && turn.text) && audio}
       {!learner && turn.status !== "processing" && turn.audio?.status === "pending" && (
         <span className="muted turn-state">Generating speech…</span>
       )}
@@ -935,17 +1098,44 @@ function TurnItem({
         (workspace ? (
           <button
             type="button"
-            className="link-button feedback-link"
+            className={`turn-action feedback-link feedback-${workspace.feedbackTone?.(turn) ?? "waiting"}`}
             aria-pressed={selected}
             onClick={() => workspace.onOpenFeedback(turn.id)}
           >
+            <MessageSquareText aria-hidden="true" size={15} />
             {workspace.feedbackLabel(turn)}
-            {selected ? " (shown)" : ""}
           </button>
         ) : (
           <ReplyAnalysis turnId={turn.id} revisionNo={turn.revision_no} text={turn.text} />
         ))}
+      {notice}
     </li>
+  );
+}
+
+/** Offers a new reply after a correction; the old one stays unless the learner asks. */
+function NewReplyOffer({
+  busy,
+  onAccept,
+  onKeep,
+}: {
+  busy: boolean;
+  onAccept: () => void;
+  onKeep: () => void;
+}) {
+  return (
+    <div className="new-reply">
+      <p role="status">Your partner answered what was here before. Get a new reply?</p>
+      <div className="actions">
+        <button type="button" className="primary" disabled={busy} onClick={onAccept}>
+          <RefreshCw aria-hidden="true" size={15} />
+          Get a new reply
+        </button>
+        <button type="button" onClick={onKeep}>
+          Keep this one
+        </button>
+      </div>
+    </div>
   );
 }
 

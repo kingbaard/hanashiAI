@@ -44,6 +44,7 @@ from app.db.models import (
     Turn,
 )
 from app.domain.happenings import Idea, next_idea
+from app.domain.laughter import spoken_form
 from app.domain.objectives import Objective, clean_objectives, template_objectives
 from app.domain.personas import persona_for
 from app.domain.scenes import SceneState, apply_calls, narration_tools, tool_schemas
@@ -441,6 +442,7 @@ class ConversationReplyHandler:
                 sequence_no=(last or 0) + 1,
                 status="processing",
                 in_reply_to_turn_id=learner_id,
+                ai_answered_revision_no=learner.current_revision_no,
                 ai_provider=cfg.provider,
                 ai_model_id=planned_model_id(
                     ctx.settings, style=session.speaking_style, level=session.skill_level
@@ -596,7 +598,9 @@ class _ReplyStream:
             try:
                 audio, _ = await _timed(
                     self.ctx,
-                    self.ctx.providers.tts.synthesize(sentence, voice=self.ctx.providers.tts_voice),
+                    self.ctx.providers.tts.synthesize(
+                        spoken_form(sentence), voice=self.ctx.providers.tts_voice
+                    ),
                     stage="tts",
                     provider=cfg.provider,
                     model_id=cfg.model_id,
@@ -665,7 +669,9 @@ class _ReplyStream:
             try:
                 full, _ = await _timed(
                     self.ctx,
-                    self.ctx.providers.tts.synthesize(full_text, voice=self.ctx.providers.tts_voice),
+                    self.ctx.providers.tts.synthesize(
+                        spoken_form(full_text), voice=self.ctx.providers.tts_voice
+                    ),
                     stage="tts",
                     provider=cfg.provider,
                     model_id=cfg.model_id,
@@ -680,7 +686,8 @@ class _ReplyStream:
 
 
 class SynthesizeReplyHandler:
-    """assistant text -> TTS -> private audio object. Audio always belongs to exactly ``ai_text``."""
+    """assistant text -> TTS -> private audio object. Audio always belongs to exactly ``ai_text``
+    (laughter marks are laughed, not read: ``app.domain.laughter``)."""
 
     async def run(self, ctx: JobContext, job: ClaimedJob) -> None:
         turn_id = uuid.UUID(job.payload["turn_id"])
@@ -693,7 +700,7 @@ class SynthesizeReplyHandler:
         cfg = ctx.providers.tts_config
         audio, _ = await _timed(
             ctx,
-            ctx.providers.tts.synthesize(text, voice=ctx.providers.tts_voice),
+            ctx.providers.tts.synthesize(spoken_form(text), voice=ctx.providers.tts_voice),
             stage="tts",
             provider=cfg.provider,
             model_id=cfg.model_id,

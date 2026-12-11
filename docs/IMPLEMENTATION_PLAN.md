@@ -488,6 +488,34 @@ Reports: `.data/evals/analysis-20261210T*`. Median time per reply on Ollama fell
 missed. An analysis LoRA adapter was considered and not pursued: the remaining errors are few and
 varied. These are development signals, not the NFR-08 precision figure, which still needs native review.
 
+### Conversation-first interface (2026-12-10, ADR 015, FR-018)
+
+Frontend only; no API, migration or prompt change. New app shell with Home, Practice, History,
+Dictionary and Settings; light and dark themes; live screen with partner, transcript and one
+microphone button; ended sessions open as a review. Fixed along the way: in the running app, Esc
+in a menu, the dictionary popup or a transcript edit also stopped a hands-free conversation
+(React listens on the document there, so `stopPropagation` had no effect).
+
+Checked in headless Chromium against the real services: one spoken turn through a fake microphone
+(listening → hearing → thinking → speaking → listening), mute, options, typing, replay, feedback,
+dictionary, ending and the review; every page at 1280 × 720 and 1440 × 900 or smaller sizes down
+to 320 px without sideways scrolling; axe in both themes, with one known rule left
+(`label-content-name-mismatch`: a word's accessible name leaves out its furigana on purpose).
+**Not checked:** Firefox and Edge, a real screen reader, 200 % text zoom, high contrast mode, a
+Japanese input method in the new typing box, and phones.
+
+### Laughter (2026-12-10)
+
+VOICEVOX read 笑 as "warai" and w as "double-u". Laughter marks are now spoken as a laugh and the
+robot has a laughing pose (TDD §5). Backend speech text and frontend display only; no API,
+migration or prompt change. 草 is not treated as laughter, because it can also mean grass.
+
+### New reply after a correction (2026-12-10, ADR 016, FR-021)
+
+Correcting the latest turn after the partner has answered now offers "Get a new reply" or "Keep this
+one". Migration `0015_answered_revision`; new endpoint `regenerateReply`; `Turn.answered_text`.
+Earlier turns are not offered one, because the conversation has already gone on from that reply.
+
 ## Follow-on milestones (P1/P2, not MVP blockers)
 
 - **P1-A:** feedback disputes, independent recheck and dispute audit trail (FR-036/038, FR-091).

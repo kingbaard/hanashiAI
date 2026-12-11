@@ -1,14 +1,15 @@
-import { SiteHeader } from "@/components/SiteHeader";
+import { AppShell } from "@/components/layout/AppShell";
 import { DictionarySources } from "@/features/dictionary/DictionarySources";
 
 export const metadata = { title: "Sources and licences · hanashiAI" };
 
 export default function SourcesPage() {
   return (
-    <>
-      <SiteHeader />
-      <main id="main" className="narrow stack">
+    <AppShell>
+      <div className="page-head">
         <h1>Sources and licences</h1>
+      </div>
+      <div className="narrow stack">
         <DictionarySources />
         <section className="panel stack" aria-labelledby="tokenizer-h">
           <h2 id="tokenizer-h">Word splitting and readings</h2>
@@ -20,7 +21,7 @@ export default function SourcesPage() {
             not checked by a person, and can be wrong, especially for names and rare words.
           </p>
         </section>
-      </main>
-    </>
+      </div>
+    </AppShell>
   );
 }

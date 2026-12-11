@@ -243,6 +243,8 @@ class Turn(_Timestamps, Base):
     # ``ai_heard_chunks``: sentences that had started playing; NULL = the whole reply was heard.
     ai_interrupted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ai_heard_chunks: Mapped[int | None] = mapped_column(Integer)
+    # Assistant: the learner's transcript revision this reply answered (ADR 016).
+    ai_answered_revision_no: Mapped[int | None] = mapped_column(Integer)
 
 
 class ReplyChunk(_Timestamps, Base):

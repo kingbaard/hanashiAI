@@ -253,7 +253,10 @@ async function workspace(
   const calls = mockApi({ ...routes(o), ...extra });
   const user = userEvent.setup();
   const view = render(<SessionWorkspace sessionId={SID} />);
+  // While talking, the analysis is opened on request; an ended session shows it at once.
+  if (!o.ended) await user.click(await screen.findByRole("button", { name: "Feedback" }));
   const panel = await screen.findByRole("region", { name: "Analysis" });
+  if (o.ended) await user.click(tab("Reply Analysis"));
   await within(panel).findByRole("heading", { name: /Reply 2 of 2/ });
   return { user, panel, calls, ...view };
 }
@@ -276,6 +279,35 @@ describe("Analysis workspace (M7)", () => {
     expect(
       await within(turns).findByRole("button", { name: "Feedback: 1 correction" }),
     ).toBeInTheDocument();
+  });
+
+  it("keeps the analysis out of the way while talking, until it is asked for", async () => {
+    mockApi(routes());
+    const user = userEvent.setup();
+    render(<SessionWorkspace sessionId={SID} />);
+    const turns = await screen.findByRole("list", { name: "Conversation turns" });
+    const analysisRegion = () => screen.queryByRole("region", { name: "Analysis" });
+    expect(analysisRegion()).not.toBeInTheDocument();
+    expect(turns.querySelector("[aria-current]")).toBeNull();
+
+    // A reply's feedback opens the panel at that reply; Esc closes it and returns the focus.
+    await user.click(await within(turns).findByRole("button", { name: "Feedback: 1 correction" }));
+    expect(within(analysisRegion()!).getByRole("heading", { name: /Reply 1 of 2/ })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(analysisRegion()).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Feedback" })).toHaveFocus();
+
+    await user.click(screen.getByRole("button", { name: "Feedback" }));
+    await user.click(screen.getByRole("button", { name: "Close analysis" }));
+    expect(analysisRegion()).not.toBeInTheDocument();
+  });
+
+  it("opens an ended session as a review, starting with the conversation as a whole", async () => {
+    mockApi(routes({ ended: true }));
+    render(<SessionWorkspace sessionId={SID} />);
+    expect(await screen.findByRole("region", { name: "Analysis" })).toBeInTheDocument();
+    expect(tab("Conversation Analysis")).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("button", { name: "Close analysis" })).not.toBeInTheDocument();
   });
 
   it("a weakness in Conversation Analysis opens exactly its reply with the finding selected", async () => {
@@ -416,6 +448,7 @@ describe("Analysis workspace (M7)", () => {
     });
     const user = userEvent.setup();
     render(<SessionWorkspace sessionId={SID} />);
+    await user.click(await screen.findByRole("button", { name: "Feedback" }));
     const panel = await screen.findByRole("region", { name: "Analysis" });
     await user.click(await within(panel).findByRole("button", { name: "Previous reply" }));
     const ni = await within(panel).findByRole("button", { name: "に" });
@@ -639,7 +672,7 @@ describe("Conversation summary, export and deletion (M8)", () => {
     const heading = await screen.findByRole("heading", { name: "Session deleted" });
     await waitFor(() => expect(heading).toHaveFocus());
     expect(deleted).toEqual([SID]);
-    expect(screen.getByRole("link", { name: "Back to sessions" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "Back to home" })).toHaveAttribute("href", "/");
     confirm.mockRestore();
   });
 

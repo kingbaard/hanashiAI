@@ -161,6 +161,20 @@ async def test_reply_is_persisted_and_spoken_sentence_by_sentence(
     assert len(tts_events) == len(SENTENCES)
 
 
+async def test_laughter_marks_are_laughed_but_kept_in_the_transcript(
+    api: httpx.AsyncClient, job_ctx: Any
+) -> None:
+    tts = RecordingTts()
+    ctx = with_providers(
+        job_ctx, conversation=ScriptedConversation("それはすごいね（笑）。行こう！"), tts=tts
+    )
+    tid = await _say(api, await _session(api))
+    await drain(ctx)
+    events = (await api.get(f"/api/v1/turns/{tid}/events")).json()
+    assert events["reply"]["text"] == "それはすごいね（笑）。行こう！"
+    assert tts.texts == ["それはすごいね、あははっ。", "行こう！"]
+
+
 async def test_unpunctuated_reply_is_still_spoken(api: httpx.AsyncClient, job_ctx: Any) -> None:
     ctx = with_providers(job_ctx, conversation=ScriptedConversation("はい"), tts=RecordingTts())
     tid = await _say(api, await _session(api))

@@ -138,6 +138,7 @@ export function turn(overrides: Record<string, unknown> = {}) {
     original_text: null,
     confirmed: true,
     in_reply_to_turn_id: null,
+    answered_text: null,
     error: null,
     model: null,
     asr: null,
@@ -160,6 +161,7 @@ export function reply(overrides: Record<string, unknown> = {}) {
     revision_no: null,
     confirmed: null,
     in_reply_to_turn_id: "22222222-2222-4222-8222-222222222222",
+    answered_text: "メニューをください。",
     model: {
       provider: "openai_compatible",
       model_id: "qwen2.5:7b-instruct",

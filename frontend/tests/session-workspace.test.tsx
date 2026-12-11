@@ -60,7 +60,7 @@ describe("SessionWorkspace", () => {
         .map((b) => b.textContent),
     ).toEqual(["Delete session"]);
     expect(within(controls).getByRole("link", { name: "Export JSON" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Start conversation" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Start conversation" })).not.toBeInTheDocument();
     expect(calls.filter((c) => c.method === "POST").map((c) => c.path.split("/").pop())).toEqual([
       "pause",
       "resume",
@@ -77,6 +77,20 @@ describe("SessionWorkspace", () => {
     await user.click(await screen.findByRole("button", { name: "End session" }));
     expect(calls.some((c) => c.method === "POST")).toBe(false);
     confirm.mockRestore();
+  });
+
+  it("suggests a first line that fits the scenario, with readings", async () => {
+    mockApi(routes(session()));
+    const user = userEvent.setup();
+    render(<SessionWorkspace sessionId={ID} />);
+    const line = (await screen.findByText("You could begin with")).nextElementSibling!;
+    expect(line).toHaveAttribute("lang", "ja");
+    expect([...line.querySelectorAll("rt")].map((rt) => rt.textContent)).toEqual([
+      "ちゅうもん",
+      "ねが",
+    ]);
+    await user.click(screen.getByRole("checkbox", { name: "Furigana" }));
+    expect(line).toHaveTextContent("すみません、注文をお願いします。");
   });
 
   it("shows conflicts from the server", async () => {

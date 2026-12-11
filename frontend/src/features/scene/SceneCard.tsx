@@ -15,12 +15,12 @@ export const STAGE_LABELS: Record<Restaurant["stage"], { en: string; ja: string 
 const yen = (n: number) => `${n.toLocaleString("ja-JP")}円`;
 
 /** The restaurant as the partner knows it: menu, the order and bill as recorded, the stage. */
-export function SceneCard({ scene }: { scene: SessionScene | null }) {
+export function SceneCard({ scene, open = true }: { scene: SessionScene | null; open?: boolean }) {
   const r = scene?.restaurant;
   if (!r) return null;
   const stage = STAGE_LABELS[r.stage];
   return (
-    <details className="scene-card" open>
+    <details className="scene-card" open={open}>
       <summary>
         <span lang="ja">
           <ruby>
@@ -39,10 +39,14 @@ export function SceneCard({ scene }: { scene: SessionScene | null }) {
             {r.menu.map((item) => (
               <tr key={item.id}>
                 <th scope="row" lang="ja">
-                  <ruby>
-                    {item.name}
-                    <rt>{item.reading}</rt>
-                  </ruby>
+                  {item.reading === item.name ? (
+                    item.name
+                  ) : (
+                    <ruby>
+                      {item.name}
+                      <rt>{item.reading}</rt>
+                    </ruby>
+                  )}
                 </th>
                 <td lang="ja">{yen(item.price)}</td>
               </tr>

@@ -1,16 +1,17 @@
-import { SiteHeader } from "@/components/SiteHeader";
+import { AppShell } from "@/components/layout/AppShell";
 import { DictionarySearch } from "@/features/dictionary/DictionarySearch";
 
 export const metadata = { title: "Dictionary · hanashiAI" };
 
 export default function DictionaryPage() {
   return (
-    <>
-      <SiteHeader />
-      <main id="main" className="narrow stack">
+    <AppShell>
+      <div className="page-head">
         <h1>Dictionary</h1>
+      </div>
+      <div className="narrow stack">
         <DictionarySearch />
-      </main>
-    </>
+      </div>
+    </AppShell>
   );
 }

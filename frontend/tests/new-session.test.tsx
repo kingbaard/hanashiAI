@@ -1,8 +1,8 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import axe from "axe-core";
 import userEvent from "@testing-library/user-event";
 import { NewSessionForm } from "@/features/sessions/NewSessionForm";
-import { SCENARIOS, mockApi, session, styles } from "./apiMock";
+import { ME, SCENARIOS, mockApi, session, styles } from "./apiMock";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
@@ -15,7 +15,7 @@ describe("NewSessionForm", () => {
     const user = userEvent.setup();
     render(<NewSessionForm />);
 
-    const register = await screen.findByRole("combobox", { name: "Register" });
+    const register = await screen.findByRole("combobox", { name: "Politeness" });
     expect(screen.getByRole("radio", { name: /Free conversation/ })).toBeChecked();
     expect(register).toHaveValue("casual");
 
@@ -41,11 +41,11 @@ describe("NewSessionForm", () => {
     });
     const user = userEvent.setup();
     render(<NewSessionForm />);
-    await screen.findByRole("combobox", { name: "Register" });
+    await screen.findByRole("combobox", { name: "Politeness" });
 
     screen.getByRole("radio", { name: /Work \/ school/ }).focus();
     await user.keyboard(" ");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Register" }), "formal");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Politeness" }), "formal");
     screen.getByRole("button", { name: "Start session" }).focus();
     await user.keyboard("{Enter}");
 
@@ -75,6 +75,60 @@ describe("NewSessionForm", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
+  it("starts with the scenario it was opened for, or the first if there is no such one", async () => {
+    mockApi({ "GET /api/v1/scenarios": () => ({ status: 200, body: SCENARIOS }) });
+    const { unmount } = render(<NewSessionForm initialScenario="restaurant" />);
+    expect(await screen.findByRole("radio", { name: /Restaurant roleplay/ })).toBeChecked();
+    unmount();
+    render(<NewSessionForm initialScenario="nowhere" />);
+    expect(await screen.findByRole("radio", { name: /Free conversation/ })).toBeChecked();
+  });
+
+  it("saves a changed level before a session can be started", async () => {
+    let saved = () => {};
+    const calls = mockApi({
+      "GET /api/v1/scenarios": () => ({ status: 200, body: SCENARIOS }),
+      "GET /api/v1/me": () => ({ status: 200, body: ME }),
+      "PATCH /api/v1/me/preferences": (body) => ({
+        status: 200,
+        body: { ...ME, preferences: { ...ME.preferences, ...(body as object) } },
+      }),
+    });
+    const answer = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      const response = await answer(input, init);
+      if ((input as Request).method === "PATCH") await new Promise<void>((r) => (saved = r));
+      return response;
+    };
+    const user = userEvent.setup();
+    render(<NewSessionForm />);
+    const level = await screen.findByRole("combobox", { name: "Your level" });
+    expect(level).toHaveValue("beginner");
+    await user.selectOptions(level, "advanced");
+    const start = screen.getByRole("button", { name: "Start session" });
+    expect(start).toBeDisabled();
+    await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
+    expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ skill_level: "advanced" });
+    saved();
+    await waitFor(() => expect(start).toBeEnabled());
+    expect(level).toHaveValue("advanced");
+  });
+
+  it("puts the old level back if it could not be saved", async () => {
+    mockApi({
+      "GET /api/v1/scenarios": () => ({ status: 200, body: SCENARIOS }),
+      "GET /api/v1/me": () => ({ status: 200, body: ME }),
+      "PATCH /api/v1/me/preferences": () => ({ status: 503, body: {} }),
+    });
+    const user = userEvent.setup();
+    render(<NewSessionForm />);
+    const level = await screen.findByRole("combobox", { name: "Your level" });
+    await user.selectOptions(level, "advanced");
+    expect(await screen.findByRole("alert")).toHaveTextContent("could not be saved");
+    expect(level).toHaveValue("beginner");
+    expect(screen.getByRole("button", { name: "Start session" })).toBeEnabled();
+  });
+
   describe("speaking style (ADR 007)", () => {
     function setup() {
       const calls = mockApi({
@@ -95,7 +149,7 @@ describe("NewSessionForm", () => {
       expect(style(/Standard Japanese/)).toBeChecked();
       expect(style(/Kansai-ben/)).toBeEnabled();
       expect(style(/Business/)).toBeDisabled();
-      expect(style(/Business/)).toHaveAccessibleName(/No adapter set up on this server/);
+      expect(style(/Business/)).toHaveAccessibleName(/Not set up yet/);
       expect(style(/Close friend/)).toBeEnabled();
       expect(
         (await axe.run(container, { rules: { "color-contrast": { enabled: false } } })).violations,
@@ -105,7 +159,7 @@ describe("NewSessionForm", () => {
     it("limits registers to the style and sends the chosen style", async () => {
       const { user, calls } = setup();
       await user.click(await screen.findByRole("radio", { name: /Close friend/ }));
-      const register = screen.getByRole("combobox", { name: "Register" });
+      const register = screen.getByRole("combobox", { name: "Politeness" });
       expect(register).toHaveValue("casual");
       expect(register).toBeDisabled(); // close friend is casual only
 
@@ -131,7 +185,7 @@ describe("NewSessionForm", () => {
       expect(style(/Close friend/)).toBeDisabled();
       expect(style(/Close friend/)).toHaveAccessibleName(/Does not fit this scenario/);
       expect(style(/Standard Japanese/)).toBeChecked();
-      expect(screen.getByRole("combobox", { name: "Register" })).toHaveValue("polite");
+      expect(screen.getByRole("combobox", { name: "Politeness" })).toHaveValue("polite");
     });
   });
 });

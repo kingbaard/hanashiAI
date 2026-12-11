@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import { PhoneOff } from "lucide-react";
+import { MicButton, type MicLook } from "./MicButton";
 import { MicrophoneSelect } from "./MicrophoneSelect";
 import { noticeAcknowledged, RecordingNotice } from "./RecordingNotice";
 import { PAUSE_OPTIONS, type HandsFree, type HandsFreeFailure } from "./useHandsFree";
@@ -14,7 +16,7 @@ function failureText(failure: HandsFreeFailure, maxSeconds: number) {
 
 /**
  * Start / mute / end controls for hands-free conversation. The microphone state is always shown
- * in text (not colour alone) in a polite live region. Esc ends the conversation.
+ * in text (not colour alone) in a polite live region. Esc stops it.
  */
 export function HandsFreeControls({
   handsFree,
@@ -22,8 +24,6 @@ export function HandsFreeControls({
   busyText,
   maxSeconds,
   onStart,
-  thinkingSound,
-  onThinkingSoundChange,
 }: {
   handsFree: HandsFree;
   /** The session is not active. */
@@ -33,9 +33,6 @@ export function HandsFreeControls({
   busyText: string;
   maxSeconds: number;
   onStart: () => void;
-  /** Play a soft sound when a reply is slow to start. */
-  thinkingSound: boolean;
-  onThinkingSoundChange: (on: boolean) => void;
 }) {
   const id = useId();
   const [showNotice, setShowNotice] = useState(false);
@@ -44,7 +41,9 @@ export function HandsFreeControls({
   useEffect(() => {
     if (!on) return;
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") {
+      // Already used by something open on the page (a menu, the dictionary, an edit). React listens
+      // on the document too, so its stopPropagation cannot keep the event from here.
+      if (event.key === "Escape" && !event.defaultPrevented) {
         event.preventDefault();
         void stop();
       }
@@ -60,9 +59,7 @@ export function HandsFreeControls({
   }
 
   const statusText = {
-    off: disabled
-      ? busyText
-      : "Start the conversation, then just speak. Your turn is sent when you pause. Esc ends it.",
+    off: disabled ? busyText : "Press start, then just speak. Your turn is sent when you pause.",
     starting: "Starting the microphone…",
     muted: "Microphone muted. Unmute to keep talking.",
     suspended: busyText,
@@ -70,10 +67,19 @@ export function HandsFreeControls({
     listening: "Listening — speak when you're ready.",
     interruptible: "Speaking… talk to interrupt.",
   }[state];
-  const micOpen = state === "listening" || state === "hearing" || state === "interruptible";
+  const look: MicLook =
+    state === "off"
+      ? "ready"
+      : state === "muted"
+        ? "muted"
+        : state === "hearing"
+          ? "hearing"
+          : state === "listening" || state === "interruptible"
+            ? "live"
+            : "waiting";
 
   return (
-    <div className="recorder stack" role="group" aria-labelledby={`${id}-label`}>
+    <div className="recorder" role="group" aria-labelledby={`${id}-label`}>
       <span id={`${id}-label`} className="visually-hidden">
         Hands-free conversation
       </span>
@@ -84,46 +90,74 @@ export function HandsFreeControls({
           onCancel={() => setShowNotice(false)}
         />
       )}
-
+      {failure && <p role="alert">{failureText(failure, maxSeconds)}</p>}
       <p className={`live-state live-${state}`} role="status">
-        <span aria-hidden="true" className={micOpen ? "mic-dot mic-open" : "mic-dot"} />
         {statusText}
       </p>
-      <div className="actions recorder-controls">
+      <div className="mic-row">
         {on ? (
           <>
-            <button type="button" aria-pressed={handsFree.muted} onClick={handsFree.toggleMute}>
+            <MicButton
+              look={look}
+              icon={handsFree.muted ? "mic-off" : "mic"}
+              aria-pressed={handsFree.muted}
+              onClick={handsFree.toggleMute}
+            >
               {handsFree.muted ? "Unmute" : "Mute"}
-            </button>
-            <button type="button" onClick={() => void stop()}>
-              End conversation
+            </MicButton>
+            <button
+              type="button"
+              className="quiet mic-side"
+              aria-label="Stop conversation"
+              onClick={() => void stop()}
+            >
+              <PhoneOff aria-hidden="true" size={18} />
+              Stop
             </button>
           </>
         ) : (
-          <button
-            type="button"
-            className="record primary"
+          <MicButton
+            look="ready"
             disabled={disabled}
             onClick={() => (noticeAcknowledged() ? begin() : setShowNotice(true))}
           >
-            <span aria-hidden="true" className="record-dot" />
             Start conversation
-          </button>
+          </MicButton>
         )}
-        <label className="inline-field">
-          <span>End my turn after a pause of</span>
-          <select
-            value={handsFree.pauseMs}
-            onChange={(e) => handsFree.setPauseMs(Number(e.target.value))}
-          >
-            {PAUSE_OPTIONS.map((o) => (
-              <option key={o.ms} value={o.ms}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {!on && <MicrophoneSelect mic={handsFree.mic} />}
+      </div>
+    </div>
+  );
+}
+
+/** Choices that rarely change, kept out of the way under "Options". */
+export function HandsFreeOptions({
+  handsFree,
+  thinkingSound,
+  onThinkingSoundChange,
+}: {
+  handsFree: HandsFree;
+  /** Play a soft sound when a reply is slow to start. */
+  thinkingSound: boolean;
+  onThinkingSoundChange: (on: boolean) => void;
+}) {
+  const id = useId();
+  return (
+    <>
+      <label className="option-field">
+        <span>End my turn after a pause of</span>
+        <select
+          value={handsFree.pauseMs}
+          onChange={(e) => handsFree.setPauseMs(Number(e.target.value))}
+        >
+          {PAUSE_OPTIONS.map((o) => (
+            <option key={o.ms} value={o.ms}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {!handsFree.on && <MicrophoneSelect mic={handsFree.mic} />}
+      <div>
         <label className="inline-field">
           <input
             type="checkbox"
@@ -133,20 +167,18 @@ export function HandsFreeControls({
           />
           <span>Let me interrupt the AI by speaking</span>
         </label>
-        <span id={`${id}-interrupt-hint`} className="muted">
+        <span id={`${id}-interrupt-hint`} className="option-note">
           Headphones work best: with speakers the AI may hear itself.
         </span>
-        <label className="inline-field">
-          <input
-            type="checkbox"
-            checked={thinkingSound}
-            onChange={(e) => onThinkingSoundChange(e.target.checked)}
-          />
-          <span>Play a soft sound while the AI is thinking</span>
-        </label>
       </div>
-
-      {failure && <p role="alert">{failureText(failure, maxSeconds)}</p>}
-    </div>
+      <label className="inline-field">
+        <input
+          type="checkbox"
+          checked={thinkingSound}
+          onChange={(e) => onThinkingSoundChange(e.target.checked)}
+        />
+        <span>Play a soft sound while the AI is thinking</span>
+      </label>
+    </>
   );
 }

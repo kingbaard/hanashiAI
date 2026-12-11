@@ -8,7 +8,17 @@
  * `unlock()` is called from the conversation's own click/key handlers.
  */
 
-export type PlayableChunk = { reply_id: string; seq: number; url?: string | null };
+import { laughterAt } from "./laughter";
+
+export type PlayableChunk = {
+  reply_id: string;
+  seq: number;
+  url?: string | null;
+  text?: string;
+};
+
+/** How long the partner is shown laughing. */
+export const LAUGH_MS = 1600;
 
 type Fetcher = (url: string) => Promise<ArrayBuffer>;
 
@@ -50,11 +60,14 @@ export class ReplyPlayer {
   private ducked = false;
   /** When each scheduled sentence starts, to tell how much of the reply has been heard. */
   private starts: { seq: number; at: number }[] = [];
+  private laughTimers = new Set<ReturnType<typeof setTimeout>>();
+  private laughEnd: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly onBusyChange: (busy: boolean) => void,
     private readonly createContext: () => AudioContext | null = defaultContext,
     private readonly fetchAudio: Fetcher = defaultFetch,
+    private readonly onLaugh: (laughing: boolean) => void = () => {},
   ) {}
 
   /** Call from a user gesture. Safe to call repeatedly. */
@@ -118,7 +131,7 @@ export class ReplyPlayer {
     this.chain = this.chain
       .then(async () => {
         const buffer = await decoded.catch(() => null); // a broken sentence is skipped
-        if (buffer && generation === this.generation) this.schedule(ctx, buffer, chunk.seq);
+        if (buffer && generation === this.generation) this.schedule(ctx, buffer, chunk);
       })
       .finally(() => {
         if (generation !== this.generation) return;
@@ -169,6 +182,10 @@ export class ReplyPlayer {
     this.loading = 0;
     this.scheduled = 0;
     this.starts = [];
+    for (const timer of this.laughTimers) clearTimeout(timer);
+    this.laughTimers.clear();
+    if (this.laughEnd) clearTimeout(this.laughEnd);
+    this.onLaugh(false);
     this.endAt = 0;
     this.replyId = null;
     this.chain = Promise.resolve();
@@ -183,7 +200,7 @@ export class ReplyPlayer {
     this.gain = null;
   }
 
-  private schedule(ctx: AudioContext, buffer: AudioBuffer, seq: number) {
+  private schedule(ctx: AudioContext, buffer: AudioBuffer, { seq, text }: PlayableChunk) {
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     source.connect(this.output(ctx));
@@ -192,6 +209,11 @@ export class ReplyPlayer {
     this.endAt = startAt + buffer.duration;
     this.scheduled++;
     this.starts.push({ seq, at: startAt });
+    // Where in the audio the laugh falls is estimated from its place in the text.
+    const laugh = text ? laughterAt(text) : null;
+    if (laugh !== null) {
+      this.laughIn((startAt - ctx.currentTime + laugh * buffer.duration) * 1000);
+    }
     this.sources.add(source);
     if (seq === 0 && typeof performance !== "undefined") {
       // For end-to-end latency measurement: when the first sentence becomes audible.
@@ -205,6 +227,16 @@ export class ReplyPlayer {
       this.sources.delete(source);
       this.update();
     };
+  }
+
+  private laughIn(delayMs: number) {
+    const start = setTimeout(() => {
+      this.laughTimers.delete(start);
+      this.onLaugh(true);
+      if (this.laughEnd) clearTimeout(this.laughEnd); // a second laugh prolongs the first
+      this.laughEnd = setTimeout(() => this.onLaugh(false), LAUGH_MS);
+    }, delayMs);
+    this.laughTimers.add(start);
   }
 
   /** All sentences go through one gain node, so the whole reply can be ducked at once. */

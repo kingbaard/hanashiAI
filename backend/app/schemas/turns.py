@@ -84,6 +84,16 @@ class InterruptRequest(BaseModel):
     )
 
 
+class RegenerateRequest(BaseModel):
+    """The learner corrected their turn and wants the partner to answer the new text (ADR 016)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    expected_revision_no: int = Field(
+        ge=1, description="The current revision the client saw; a different one is a 409 conflict."
+    )
+
+
 class Turn(BaseModel):
     id: uuid.UUID
     session_id: uuid.UUID
@@ -104,6 +114,12 @@ class Turn(BaseModel):
         )
     )
     in_reply_to_turn_id: uuid.UUID | None
+    answered_text: str | None = Field(
+        description=(
+            "Assistant turns: the learner's words as they were when this reply was written. "
+            "Differs from the learner turn's `text` if they corrected it since (ADR 016)."
+        )
+    )
     error: TurnError | None
     model: ModelInfo | None
     asr: ModelInfo | None
