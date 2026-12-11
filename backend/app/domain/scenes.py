@@ -474,6 +474,35 @@ def narration_tools() -> list[dict[str, Any]]:
     ]
 
 
+def action_tools() -> list[dict[str, Any]]:
+    """The tools of the separate request about what the partner does (ADR 024)."""
+    return [
+        _fn(
+            "act",
+            "Show what the partner visibly does while saying the reply.",
+            {
+                "text": {
+                    "type": "string",
+                    "description": "The action: one short Japanese sentence without a subject.",
+                },
+            },
+            ["text"],
+        ),
+        _fn("no_action", "The partner only talks.", {}, []),
+    ]
+
+
+_SUBJECT = re.compile("^(?:彼女?|相手|店員(?:さん)?|パートナー)[はが、]")
+
+
+def _action_text(text: str, subject: str | None) -> str:
+    """The action with who does it, as far as the learner knows them."""
+    text = _SUBJECT.sub("", text.strip()).rstrip("。") + "。"
+    if subject is None:
+        return text
+    return f"{subject}が{text.removeprefix(f'{subject}は').removeprefix(f'{subject}が')}"
+
+
 def tool_schemas(state: SceneState, objectives: tuple[Objective, ...] = ()) -> list[dict[str, Any]]:
     """The tools offered to the manager for this scene (OpenAI function-tool format)."""
     tools = [
@@ -542,6 +571,7 @@ def _apply_one(
     reply_turn_id: str,
     objectives: tuple[Objective, ...],
     narration: NarrationKind | None,
+    actor: str | None,
 ) -> tuple[SceneState, AppliedCall]:
     args = call.arguments
 
@@ -551,7 +581,7 @@ def _apply_one(
     def accepted(new: SceneState, note: str = "") -> tuple[SceneState, AppliedCall]:
         return new, AppliedCall(call.name, args, ok=True, note=note)
 
-    if call.name in ("continue_conversation", "nothing_happens", "nobody_moves"):
+    if call.name in ("continue_conversation", "nothing_happens", "nobody_moves", "no_action"):
         return accepted(state)
     if call.name == "end_conversation":
         reason = args.get("reason")
@@ -560,8 +590,12 @@ def _apply_one(
         return accepted(
             state.model_copy(update={"wrap_up": WrapUp(reason=reason, after_turn_id=reply_turn_id)})
         )
-    if call.name == "narrate":
+    if call.name in ("narrate", "act"):
         text = str(args.get("text") or "").strip()
+        if text and call.name == "act":
+            text = _action_text(text, actor)
+        if (narration == "character") != (call.name == "act"):
+            return rejected("not asked for")
         if narration is None or any(n.after_turn_id == reply_turn_id for n in state.narrations):
             return rejected("not now")
         problem = narration_problem(state, text)
@@ -652,6 +686,7 @@ def apply_calls(
     reply_turn_id: str,
     objectives: tuple[Objective, ...] = (),
     narration: NarrationKind | None = None,
+    actor: str | None = None,
 ) -> tuple[SceneState, list[AppliedCall]]:
     """Apply the manager's calls for one exchange, checking each against the scene. Invalid calls
     are rejected and recorded, never applied. An offer to end or to go somewhere belongs to the
@@ -664,6 +699,6 @@ def apply_calls(
         if n >= MAX_CALLS:
             applied.append(AppliedCall(call.name, call.arguments, ok=False, note="too many calls"))
             continue
-        current, result = _apply_one(current, call, reply_turn_id, objectives, narration)
+        current, result = _apply_one(current, call, reply_turn_id, objectives, narration, actor)
         applied.append(result)
     return current, applied

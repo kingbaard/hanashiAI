@@ -124,8 +124,10 @@ class Settings(BaseSettings):
     scene_manager_timeout_seconds: float = Field(default=20.0, gt=0)
     scene_manager_temperature: float = Field(default=0.0, ge=0, le=2)
     scene_manager_reasoning_effort: str | None = None
-    # Narration (ADR 014): at least this many AI replies between narrated lines; 0 = never.
+    # At least this many AI replies between outside events (ADR 014), and between any narrated line and
+    # something the partner does (ADR 024); 0 = never.
     scene_narration_min_replies: int = Field(default=3, ge=0, le=50)
+    scene_action_min_replies: int = Field(default=2, ge=0, le=50)
     # Recent turns the manager sees (the latest exchange is always included).
     scene_manager_history_turns: int = Field(default=8, ge=2, le=40)
     tts_provider: str = FAKE_PROVIDER

@@ -117,7 +117,7 @@ async def _run_case(case: dict[str, Any], manager: SceneManager, narration: bool
         turns=tuple(ConversationTurn(speaker=t["speaker"], text=t["text"]) for t in case["turns"]),
         objectives=objectives,
         narration=narration,
-        idea=idea.text,
+        idea=idea,
         partner=f"{persona.name}, {persona.who}" if persona else None,
     )
     started = time.monotonic()
@@ -135,7 +135,7 @@ async def _run_case(case: dict[str, Any], manager: SceneManager, narration: bool
         calls,
         reply_turn_id=str(uuid.uuid4()),
         objectives=objectives,
-        narration=idea.kind if narration else None,
+        narration="event" if narration else None,
     )
     order = {line.item_id: line.quantity for line in new.restaurant.order} if new.restaurant else {}
     checks = {"end": (new.wrap_up is not None) == case["expect_end"]}
@@ -156,7 +156,7 @@ async def _run_case(case: dict[str, Any], manager: SceneManager, narration: bool
         )
     return {
         "id": case["id"],
-        "idea": idea.text,
+        "idea": idea,
         "seconds": seconds,
         "ok": all(checks.values()),
         "checks": checks,

@@ -20,7 +20,7 @@ import uuid
 from collections.abc import Awaitable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -43,12 +43,13 @@ from app.db.models import (
     TranscriptRevision,
     Turn,
 )
-from app.domain.happenings import Idea, next_idea
+from app.domain.happenings import NarrationKind, next_idea
 from app.domain.laughter import spoken_form
 from app.domain.objectives import Objective, clean_objectives, template_objectives
 from app.domain.personas import persona_for
 from app.domain.scenes import (
     SceneState,
+    action_tools,
     apply_calls,
     locate_tools,
     move_tools,
@@ -1209,8 +1210,13 @@ class ManageSceneHandler:
                 return  # nothing heard of this reply
             objectives = await scenes.objectives(db, session_id)
             narration = await scenes.narration_due(
-                db, session_id, state, gap=ctx.settings.scene_narration_min_replies
+                db,
+                session_id,
+                state,
+                events=ctx.settings.scene_narration_min_replies,
+                actions=ctx.settings.scene_action_min_replies,
             )
+            actor = await scenes.partner_subject(db, session) if narration == "character" else None
             setup = load_setup(session.setup)
             persona = persona_for(session.scenario, session_id, setup)
             context = SceneManagerInput(
@@ -1244,10 +1250,13 @@ class ManageSceneHandler:
                 calls += moved.calls
                 versions.append(moved.prompt_version)
         new_state, applied = apply_calls(state, calls, reply_turn_id=str(reply_id), objectives=objectives)
-        idea = next_idea(context.scenario, session_id, len(new_state.narrations))
+        apart = new_state.setting is not None and new_state.setting.together is None
         happened = (
-            await self._narrate(ctx, context, new_state, reply_id, idea)
-            if narration and new_state.wrap_up is None and new_state.move_offer is None
+            await self._narrate(ctx, context, new_state, reply_id, narration)
+            if narration
+            and new_state.wrap_up is None
+            and new_state.move_offer is None
+            and not (narration == "character" and apart)  # nobody sees them, as on the phone
             else None
         )
 
@@ -1276,7 +1285,8 @@ class ManageSceneHandler:
                     new_state,
                     happened.calls,
                     reply_turn_id=str(reply_id),
-                    narration=idea.kind if spoken_since is None else None,
+                    narration=narration if spoken_since is None else None,
+                    actor=actor,
                 )
                 applied += narrated
             db.add(
@@ -1298,18 +1308,22 @@ class ManageSceneHandler:
         )
 
     async def _narrate(
-        self, ctx: JobContext, context: SceneManagerInput, state: SceneState, reply_id: uuid.UUID, idea: Idea
+        self,
+        ctx: JobContext,
+        context: SceneManagerInput,
+        state: SceneState,
+        reply_id: uuid.UUID,
+        kind: NarrationKind,
     ) -> SceneManagerOutput | None:
-        """Asks for something to happen (ADR 014)."""
-        request = context.model_copy(
-            update={
-                "state": state,
-                "tools": tuple(narration_tools()),
-                "narration": True,
-                "idea": idea.text,
-            }
-        )
-        return await self._ask(ctx, request, reply_id)
+        """Asks for something to happen (ADR 014) or for what the partner does (ADR 024)."""
+        update: dict[str, Any] = {"state": state}
+        if kind == "character":
+            update |= {"tools": tuple(action_tools()), "action": True}
+        else:
+            events = sum(n.kind == "event" for n in state.narrations)
+            idea = next_idea(context.scenario, uuid.UUID(context.session_id), events)
+            update |= {"tools": tuple(narration_tools()), "narration": True, "idea": idea}
+        return await self._ask(ctx, context.model_copy(update=update), reply_id)
 
     @staticmethod
     async def _ask(
@@ -1318,7 +1332,9 @@ class ManageSceneHandler:
         """A further request about the same exchange. If it fails, nothing happens or nobody
         moves; the record of the exchange is kept."""
         cfg = ctx.providers.scene_manager_config
-        stage = "scene_narration" if request.narration else "scene_moves"
+        stage = (
+            "scene_narration" if request.narration else "scene_action" if request.action else "scene_moves"
+        )
         try:
             output, _ = await _timed(
                 ctx,

@@ -878,7 +878,7 @@ async def build_context(
     from app.services.scenes import latest_state
 
     scene = await latest_state(db, session.id)
-    narrated = {n.after_turn_id: n.text for n in scene.narrations} if scene else {}
+    narrated = {n.after_turn_id: n for n in scene.narrations} if scene else {}
     history = []
     for t in reversed(rows):
         if t.speaker == "learner":
@@ -893,7 +893,8 @@ async def build_context(
                     speaker=t.speaker,
                     text=text,
                     interrupted=t.ai_interrupted_at is not None,
-                    narration=narrated.get(str(t.id)),
+                    narration=line.text if (line := narrated.get(str(t.id))) else None,
+                    by_partner=line is not None and line.kind == "character",
                 )
             )
     if is_opening(learner):

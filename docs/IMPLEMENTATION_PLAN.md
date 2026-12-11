@@ -557,6 +557,11 @@ No migration.
 
 The scene manager notices a suggestion to go somewhere; the learner chooses "Go there" or "Stay here". No migration.
 
+### Partner actions (2026-12-10, ADR 024)
+
+What the partner does is written from what they just said and shown where events are; events have 16 ideas per
+scenario. No migration.
+
 ## Follow-on milestones (P1/P2, not MVP blockers)
 
 - **P1-A:** feedback disputes, independent recheck and dispute audit trail (FR-036/038, FR-091).

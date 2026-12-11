@@ -9,6 +9,7 @@ latest version. Nothing here is on the reply path except one read of the latest 
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,9 +17,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import ConversationSession, SceneStateRow, SessionObjectivesRow, User
 from app.db.models import Turn as TurnRow
 from app.domain import scenes as scene_rules
+from app.domain.happenings import NarrationKind
 from app.domain.objectives import Objective
 from app.domain.personas import persona_for, relationship, says_own_name
-from app.domain.scenes import Place, RestaurantScene, SceneState, Setting, needs_locating, new_scene
+from app.domain.scenes import (
+    Narration,
+    Place,
+    RestaurantScene,
+    SceneState,
+    Setting,
+    needs_locating,
+    new_scene,
+)
 from app.domain.setup import load_setup
 from app.jobs.queue import enqueue
 from app.providers.fake import PROVIDER as FAKE_PROVIDER
@@ -116,14 +126,25 @@ async def enqueue_manage(
     )
 
 
-async def narration_due(db: AsyncSession, session_id: uuid.UUID, state: SceneState, *, gap: int) -> bool:
-    """Whether something may happen after the latest reply: ``gap`` AI replies since the session
-    started or since the last narrated line. Counting here, not in the model, keeps it occasional."""
-    if gap <= 0:
-        return False
+async def narration_due(
+    db: AsyncSession, session_id: uuid.UUID, state: SceneState, *, events: int, actions: int
+) -> NarrationKind | None:
+    """What may be narrated after the latest reply: an outside event after ``events`` AI replies
+    without one, else something the partner does after ``actions`` replies without any line.
+    Counting here, not in the model, keeps both occasional."""
+    happened = [n for n in state.narrations if n.kind == "event"]
+    if events > 0 and await _replies_since(db, session_id, happened) >= events:
+        return "event"
+    if actions > 0 and await _replies_since(db, session_id, state.narrations) >= actions:
+        return "character"
+    return None
+
+
+async def _replies_since(db: AsyncSession, session_id: uuid.UUID, lines: Sequence[Narration]) -> int:
+    """AI replies since the one the last of ``lines`` followed, or since the session started."""
     after = -1
-    if state.narrations:
-        last = await db.get(TurnRow, uuid.UUID(state.narrations[-1].after_turn_id))
+    if lines:
+        last = await db.get(TurnRow, uuid.UUID(lines[-1].after_turn_id))
         after = last.sequence_no if last else -1
     replies = await db.scalar(
         select(func.count())
@@ -135,7 +156,22 @@ async def narration_due(db: AsyncSession, session_id: uuid.UUID, state: SceneSta
             TurnRow.sequence_no > after,
         )
     )
-    return (replies or 0) >= gap
+    return replies or 0
+
+
+_HONORIFICS = ("さん", "様", "先生", "くん", "君", "ちゃん")
+
+
+async def partner_subject(db: AsyncSession, session: ConversationSession) -> str | None:
+    """What the learner would call the partner in a line about them; None if nothing fits."""
+    partner = await partner_out(db, session)
+    if partner.name is None:
+        return "店員さん" if session.scenario == "restaurant" else None
+    if partner.relationship == "friend" or partner.name.endswith(
+        ("さん", "様", "先生", "くん", "君", "ちゃん")
+    ):
+        return partner.name
+    return f"{partner.name}さん"
 
 
 async def load_turns(

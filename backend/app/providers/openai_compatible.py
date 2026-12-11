@@ -605,7 +605,9 @@ class OpenAICompatibleSceneManager:
             "model": self.model_id,
             "messages": scene_prompt.build_messages(context),
             "tools": list(context.tools),
-            "temperature": scene_prompt.NARRATION_TEMPERATURE if context.narration else self._temperature,
+            "temperature": scene_prompt.NARRATION_TEMPERATURE
+            if context.narration or context.action
+            else self._temperature,
             "max_tokens": 400,
             "stream": False,
             **({"reasoning_effort": self._reasoning_effort} if self._reasoning_effort else {}),
@@ -642,6 +644,8 @@ class OpenAICompatibleSceneManager:
             if context.narration
             else scene_prompt.LOCATE_PROMPT_VERSION
             if context.locate
+            else scene_prompt.ACTION_PROMPT_VERSION
+            if context.action
             else scene_prompt.MOVES_PROMPT_VERSION
             if context.moves
             else scene_prompt.PROMPT_VERSION,

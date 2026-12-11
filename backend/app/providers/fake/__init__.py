@@ -382,14 +382,17 @@ class FakeSceneManager(_FailureInjection):
         *,
         scripted: list[ToolCall] | None = None,
         narration: ToolCall | None = None,
+        action: ToolCall | None = None,
         **kw: Any,
     ) -> None:
         super().__init__(**kw)
         self.model_id = model_id
         self.scripted = scripted
         self.narration = narration
+        self.action = action
         self.narration_inputs: list[SceneManagerInput] = []
         self.locate_inputs: list[SceneManagerInput] = []
+        self.action_inputs: list[SceneManagerInput] = []
         self.move_inputs: list[SceneManagerInput] = []
         self.inputs: list[SceneManagerInput] = []
         self.objective_inputs: list[ObjectivesInput] = []
@@ -423,6 +426,9 @@ class FakeSceneManager(_FailureInjection):
         if context.narration:
             self.narration_inputs.append(context)
             calls = [self.narration or ToolCall("nothing_happens", {})]
+        elif context.action:
+            self.action_inputs.append(context)
+            calls = [self.action or ToolCall("no_action", {})]
         elif context.moves:
             self.move_inputs.append(context)
             calls = self._moves(context)

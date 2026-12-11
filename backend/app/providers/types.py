@@ -68,6 +68,8 @@ class ConversationTurn(_Frozen):
     interrupted: bool = False
     # Assistant: what the scene manager narrated right after this reply (ADR 014).
     narration: str | None = None
+    # ``narration`` is what the partner did while saying it (ADR 024).
+    by_partner: bool = False
 
 
 class ConversationContext(_Frozen):
@@ -367,8 +369,9 @@ class SceneManagerInput(_Frozen):
     objectives: tuple[Objective, ...] = ()  # ADR 011; met ones are in ``state.objectives_met``
     skill_level: str = "beginner"
     situation: str | None = None  # as the learner described it (ADR 017)
-    partner: str | None = None  # who the partner plays, for narrating what they do (ADR 014)
+    partner: str | None = None  # who the partner plays, for what they do (ADR 024)
     narration: bool = False  # asks for something to happen instead of for a record (ADR 014)
+    action: bool = False  # asks what the partner does while saying the reply (ADR 024)
     idea: str | None = None  # with ``narration``: what happens, for the manager to fit and phrase
     moves: bool = False  # asks only about where the characters are (ADR 022, 023)
     locate: bool = False  # asks where the learner's own scene starts; no turns yet (ADR 022)

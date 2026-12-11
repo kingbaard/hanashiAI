@@ -27,8 +27,9 @@ from app.providers.types import (
 )
 
 # 2: speaking style (ADR 007); 3: responsiveness (ADR 008); 4: fewer false flags (TDD §6.4);
-# 5: unpunctuated speech; 6: the same, plus one rule when something was narrated (ADR 014)
-PROMPT_VERSION = "reply-analysis-prompt-7"  # 7: the learner's own situation as data (ADR 017)
+# 5: unpunctuated speech; 6: the same, plus one rule when something was narrated (ADR 014);
+# 7: the learner's own situation as data (ADR 017)
+PROMPT_VERSION = "reply-analysis-prompt-8"  # 8: what the partner did (ADR 024)
 MAX_SENSES = 5  # per dictionary entry shown to the model
 
 SYSTEM = """\
@@ -245,7 +246,10 @@ def style_context(style_id: str) -> dict[str, str]:
 
 
 def _just_happened(context: ReplyAnalysisInput) -> str | None:
-    return context.nearby_turns[-1].narration if context.nearby_turns else None
+    last = context.nearby_turns[-1] if context.nearby_turns else None
+    if last is None or not last.narration:
+        return None
+    return f"(done by the partner) {last.narration}" if last.by_partner else last.narration
 
 
 def _data(context: ReplyAnalysisInput) -> dict[str, Any]:

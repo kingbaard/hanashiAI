@@ -15,11 +15,12 @@ from app.domain.scenes import SceneState
 from app.domain.styles import STYLES_BY_ID
 from app.providers.types import ConversationContext
 
-PROMPT_VERSION = "conversation-14+personas-1"  # 14: offers to go somewhere (ADR 023)
+PROMPT_VERSION = "conversation-15+personas-1"  # 15: what the partner did (ADR 024)
 # 5: speaking style line (ADR 007); 6: scene facts (ADR 009); 7: persona and examples (ADR 012);
 # 8: scene notes (ADR 014); 9: how well they know each other (ADR 012);
 # 10: own scene, opening line (ADR 017, 018); 11: business Japanese (ADR 020);
-# 12: close friend (ADR 021); 13: where they are (ADR 022).
+# 12: close friend (ADR 021); 13: where they are (ADR 022);
+# 14: offers to go somewhere (ADR 023).
 # The suffix is app.domain.personas.PERSONAS_VERSION: the persona pools are part of the prompt.
 
 INTERRUPTED_NOTE = "Note: the learner interrupted you at this point and did not hear the rest."
@@ -363,7 +364,9 @@ def system_prompt(context: ConversationContext, *, examples: bool = True) -> str
     )
 
 
-def narration_note(text: str) -> str:
+def narration_note(text: str, *, by_partner: bool = False) -> str:
+    if by_partner:
+        return f"While saying that you did this, and the learner saw it: {text} Don't describe it yourself."
     return (
         f"Scene note (both of you notice this; nobody says it): {text} Take it into account if it"
         " fits; do not repeat or describe it."
@@ -385,6 +388,8 @@ def build_messages(context: ConversationContext, *, examples: bool = True) -> li
             # A separate note rather than a marker in the reply text, which models imitate.
             messages.append({"role": "system", "content": INTERRUPTED_NOTE})
         if turn.narration:
-            messages.append({"role": "system", "content": narration_note(turn.narration)})
+            messages.append(
+                {"role": "system", "content": narration_note(turn.narration, by_partner=turn.by_partner)}
+            )
     messages.append({"role": "user", "content": OPENING_NOTE if context.opening else context.learner_text})
     return messages

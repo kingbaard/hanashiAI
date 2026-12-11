@@ -1,6 +1,6 @@
 # ADR 014: The scene manager can make something happen
 
-**Status:** Accepted (requested 2026-12-10) · **Date:** 2026-12-10 · **Amends:** ADR 009 (the manager "never speaks to the learner"); PRD §4.1 (adds FR-019); TDD §5.4; API spec (`SessionScene.narrations`, `NarrationOut`); prompts `narration-prompt-1` (new), `conversation-8`, `reply-analysis-prompt-6`
+**Status:** Accepted (requested 2026-12-10) · **Date:** 2026-12-10 · **Amended by:** [ADR 024](024-partner-actions.md) (partner actions are not from the list) · **Amends:** ADR 009 (the manager "never speaks to the learner"); PRD §4.1 (adds FR-019); TDD §5.4; API spec (`SessionScene.narrations`, `NarrationOut`); prompts `narration-prompt-1` (new), `conversation-8`, `reply-analysis-prompt-6`
 
 ## Context
 

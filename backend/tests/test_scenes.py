@@ -488,7 +488,9 @@ def test_narration_is_a_request_of_its_own() -> None:
     off = manager_prompt.build_messages(base)
     on = manager_prompt.build_messages(base.model_copy(update={"narration": True}))
     assert "narrat" not in off[0]["content"] and "美咲" not in off[1]["content"]
-    assert "Never narrate the learner" in on[0]["content"] and "美咲" in on[1]["content"]
+    assert "Never narrate the learner" in on[0]["content"] and "美咲" not in on[1]["content"]
+    acting = manager_prompt.build_messages(base.model_copy(update={"action": True}))
+    assert "body language" in acting[0]["content"] and "美咲" in acting[1]["content"]
 
 
 @pytest.mark.db
@@ -504,11 +506,11 @@ async def test_something_happens_now_and_then_and_the_partner_notices(
     # The server asks for it only after the third reply.
     assert (len(manager.inputs), len(manager.narration_inputs)) == (3, 1)
     first = next_idea("free_conversation", uuid.UUID(sid), 0)
-    assert manager.narration_inputs[0].idea == first.text
+    assert manager.narration_inputs[0].idea == first
     assert (await _scene_api(api, sid))["narrations"] == [
-        {"kind": first.kind, "text": "外で雨が降り始める。", "after_turn_id": replies[2]}
+        {"kind": "event", "text": "外で雨が降り始める。", "after_turn_id": replies[2]}
     ]
-    manager.narration = ToolCall("narrate", {"text": "美咲が窓を閉める。"})
+    manager.narration = ToolCall("narrate", {"text": "猫が歩いてくる。"})
     later = [await _exchange(api, ctx, sid, f"雨ですね{n}。") for n in range(3)]
     assert partner.inputs[3].history[-1].narration == "外で雨が降り始める。"
     await drain(ctx, "analysis")
@@ -595,5 +597,88 @@ def test_every_scenario_deals_its_own_ideas_without_repeats() -> None:
     assert set(IDEAS) == set(SCENARIOS_BY_ID)
     for scenario, ideas in IDEAS.items():
         dealt = [next_idea(scenario, SID, n) for n in range(len(ideas))]
-        assert sorted(i.text for i in dealt) == sorted(i.text for i in ideas)
-        assert len({i.text for i in ideas}) == len(ideas)
+        assert sorted(dealt) == sorted(ideas)
+        assert len(set(ideas)) == len(ideas) >= 16
+
+
+# ------------------------------------------------------------------ what the partner does (ADR 024)
+
+WAVES = ToolCall("act", {"text": "手を横に振ります"})
+
+
+def _act(text: str, actor: str | None = None, narration: Any = "character") -> tuple[str | None, str]:
+    call = ToolCall("act", {"text": text})
+    new, [applied] = apply_calls(SceneState(), (call,), reply_turn_id=REPLY, narration=narration, actor=actor)
+    return (new.narrations[0].text if new.narrations else None), applied.note
+
+
+def test_an_action_names_the_partner_as_the_learner_knows_them() -> None:
+    assert _act("手を横に振ります", "健太")[0] == "健太が手を横に振ります。"
+    assert _act("健太は手を横に振ります。", "健太")[0] == "健太が手を横に振ります。"
+    assert _act("彼女は地図をひろげます。")[0] == "地図をひろげます。"  # a stranger: no name yet
+    assert _act("お客さんに水を渡します。", "店員さん") == (None, "narrates the learner")
+    assert _act("「はい」と言います。")[0] is None and _act("")[0] is None
+    assert _act("手を振ります。", narration="event") == (None, "not asked for")
+    _, [applied] = apply_calls(SceneState(), (RAIN,), reply_turn_id=REPLY, narration="character")
+    assert not applied.ok  # no outside event in place of an action
+
+
+def test_the_models_are_told_who_did_it() -> None:
+    did = ConversationTurn(
+        speaker="assistant", text="無理！", narration="手を横に振ります。", by_partner=True
+    )
+    context = ConversationContext(
+        scenario="free_conversation",
+        target_register="casual",
+        skill_level="beginner",
+        history=(did,),
+        learner_text="どうして？",
+        learner_text_source="confirmed",
+    )
+    assert "While saying that you did this" in partner_prompt.build_messages(context)[-2]["content"]
+    data = ReplyAnalysisInput(
+        turn_id="t",
+        revision_no=1,
+        text="どうして？",
+        scenario="free_conversation",
+        target_register="casual",
+        nearby_turns=(did,),
+    )
+    assert "(done by the partner) 手を横に振ります。" in analysis_prompt.build_messages(data)[1]["content"]
+
+
+@pytest.mark.db
+async def test_the_partner_does_things_between_events(api: httpx.AsyncClient, job_ctx: Any) -> None:
+    partner = FakeConversationModel("fake-conversation")
+    manager = FakeSceneManager("fake", narration=RAIN, action=WAVES)
+    ctx = with_providers(job_ctx, conversation=partner, scene_manager=manager)
+    sid = await _session(api, "restaurant")
+    for n in range(4):
+        await _exchange(api, ctx, sid, f"こんにちは{n}。")
+    lines = (await _scene_api(api, sid))["narrations"]
+    # The second reply, then the event due after three; the waiter's name is not known.
+    assert [(n["kind"], n["text"]) for n in lines] == [
+        ("character", "店員さんが手を横に振ります。"),
+        ("event", "外で雨が降り始める。"),
+    ]
+    told = partner.inputs[2].history[-1]
+    assert (told.narration, told.by_partner) == ("店員さんが手を横に振ります。", True)
+    assert partner.inputs[3].history[-1].by_partner is False
+
+
+@pytest.mark.db
+async def test_nobody_sees_the_partner_from_elsewhere(api: httpx.AsyncClient, job_ctx: Any) -> None:
+    class Phone(FakeSceneManager):
+        async def manage(self, context: SceneManagerInput) -> SceneManagerOutput:
+            output = await super().manage(context)
+            if not context.moves:
+                return output
+            home = {"how": "already_there", "who": "learner", "place_ja": "家", "place_en": "Home"}
+            return output.model_copy(update={"calls": (ToolCall("set_setting", home),)})
+
+    manager = Phone("fake", action=WAVES)
+    ctx = with_providers(job_ctx, scene_manager=manager)
+    sid = await _session(api)
+    for n in range(2):
+        await _exchange(api, ctx, sid, f"もしもし{n}。")
+    assert not manager.action_inputs and (await _scene_api(api, sid))["narrations"] == []
