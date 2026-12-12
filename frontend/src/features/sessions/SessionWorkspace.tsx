@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, Ellipsis, MessageSquareText, Pause, Play } from "lucide-react";
+import { ArrowLeft, BookOpen, Ellipsis, MessageSquareText, Pause, Play } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Popover } from "@/components/ui/Popover";
 import {
@@ -28,6 +28,7 @@ import {
 } from "@/features/conversation/ConversationPanel";
 import { starterFor } from "@/features/conversation/starters";
 import { summarize } from "@/features/analysis/ReplyAnalysis";
+import { DictionaryPanel } from "@/features/dictionary/DictionaryPanel";
 import { AnalysisPanel, type PanelState, type Target } from "@/features/workspace/AnalysisPanel";
 import { isCurrent, learnerReplies } from "@/features/workspace/aggregate";
 import { titleExpected, useTitleRefresh } from "./useTitleRefresh";
@@ -71,6 +72,8 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
   // While talking, the analysis is opened when wanted; an ended session is there to be reviewed.
   const ended = session?.status === "ended";
   const [panelOpen, setPanelOpen] = useState(false);
+  const [dictionaryOpen, setDictionaryOpen] = useState(false);
+  const dictionaryToggle = useRef<HTMLButtonElement>(null);
   const showPanel = ended || panelOpen;
   const panelToggle = useRef<HTMLButtonElement>(null);
   const replies = learnerReplies(turns);
@@ -103,6 +106,7 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
   }, []);
   const open = useCallback((target: Target) => {
     setPanelOpen(true);
+    setDictionaryOpen(false);
     setChosen(target.turnId);
     setPanel((p) => ({
       ...p,
@@ -121,6 +125,10 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
     setTurns,
     furigana,
     setFurigana,
+    beginner: session?.skill_level === "beginner",
+    group: session?.setup?.group ?? false,
+    onScene: setScene,
+    onEndSession: () => void run("end"),
     selectedTurnId: showPanel && panel.tab !== "conversation" ? (selected?.turn.id ?? null) : null,
     onOpenFeedback: (turnId) => open({ turnId }),
     feedbackLabel: (turn) => {
@@ -147,6 +155,7 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
       </>
     ),
     narrations: scene?.narrations,
+    feeling: scene?.feeling?.feeling,
     partner: scene?.partner,
     setting: scene ? scene.setting : undefined,
     situation: session?.setup?.situation,
@@ -283,6 +292,11 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
     panelToggle.current?.focus();
   }
 
+  function closeDictionary() {
+    setDictionaryOpen(false);
+    dictionaryToggle.current?.focus();
+  }
+
   const choosingVoice = session.choosing_voice;
 
   return (
@@ -316,10 +330,28 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
             className="quiet panel-toggle"
             ref={panelToggle}
             aria-pressed={panelOpen}
-            onClick={() => setPanelOpen((v) => !v)}
+            onClick={() => {
+              setDictionaryOpen(false);
+              setPanelOpen((v) => !v);
+            }}
           >
             <MessageSquareText aria-hidden="true" size={18} />
             <span>Feedback</span>
+          </button>
+        )}
+        {!ended && !choosingVoice && (
+          <button
+            type="button"
+            className="quiet panel-toggle"
+            ref={dictionaryToggle}
+            aria-pressed={dictionaryOpen}
+            onClick={() => {
+              setPanelOpen(false);
+              setDictionaryOpen((v) => !v);
+            }}
+          >
+            <BookOpen aria-hidden="true" size={18} />
+            <span>Dictionary</span>
           </button>
         )}
         <div className="session-controls" role="group" aria-label="Session controls">
@@ -409,7 +441,9 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
           }}
         />
       ) : (
-        <div className={`session-body${showPanel ? " with-panel" : ""}`}>
+        <div
+          className={`session-body${showPanel || (dictionaryOpen && !ended) ? " with-panel" : ""}`}
+        >
           <ConversationPanel
             sessionId={sessionId}
             sessionStatus={session.status}
@@ -432,6 +466,7 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
               onClose={ended ? undefined : closePanel}
             />
           )}
+          {!ended && <DictionaryPanel open={dictionaryOpen} onClose={closeDictionary} />}
         </div>
       )}
     </main>

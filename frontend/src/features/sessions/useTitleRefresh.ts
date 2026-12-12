@@ -3,9 +3,10 @@
 import { useEffect } from "react";
 import { api, type Session, type Turn } from "@/lib/api/client";
 
-/** The server makes a title after this many AI replies, and again when the session ends if the
- * conversation grew since; it reads at most `TITLE_MAX_TURNS` turns. */
+/** The server makes a title after this many AI replies, again after this many turns (learner and
+ * AI), and when the session ends if the conversation grew since; it reads at most `TITLE_MAX_TURNS` turns. */
 export const TITLE_AFTER_REPLIES = 2;
+export const RETITLE_AFTER_TURNS = 10;
 export const TITLE_MAX_TURNS = 30;
 const POLL_MS = 3000;
 const MAX_POLLS = 40; // two minutes: titles come from the analysis queue
@@ -23,7 +24,9 @@ export function titleExpected(session: Session | null, turns: Turn[] | null): bo
     const covered = session.title?.source_turns ?? 0;
     return said && covered < Math.min(titled, TITLE_MAX_TURNS);
   }
-  return session.title === null && replies >= TITLE_AFTER_REPLIES;
+  if (session.title === null) return replies >= TITLE_AFTER_REPLIES;
+  const completed = turns.filter((t) => t.status === "completed").length;
+  return completed >= RETITLE_AFTER_TURNS && session.title.source_turns < RETITLE_AFTER_TURNS;
 }
 
 /** Re-reads the session while a title is expected, so it appears without a reload. */

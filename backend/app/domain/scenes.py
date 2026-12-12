@@ -14,7 +14,7 @@ import random
 import re
 import uuid
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -192,6 +192,18 @@ class WrapUp(_Model):
     after_turn_id: str
 
 
+Feeling = Literal["neutral", "happy", "excited", "surprised", "sad", "embarrassed", "annoyed", "worried"]
+FEELINGS: tuple[str, ...] = get_args(Feeling)
+
+
+class PartnerFeeling(_Model):
+    """How the partner feels after a reply, for the robot's face (ADR 030)."""
+
+    feeling: Feeling
+    after_turn_id: str
+    prompt_version: str | None = None  # kept here: the row's prompt_version column is full
+
+
 class Narration(_Model):
     """One line about something that happened after an AI reply: what the partner's character did,
     or an outside event. Shown to the learner as text and told to the partner."""
@@ -199,6 +211,7 @@ class Narration(_Model):
     kind: NarrationKind
     text: str
     after_turn_id: str
+    en: str | None = None  # the same line in English, for beginners who choose it
 
 
 class Place(_Model):
@@ -236,6 +249,7 @@ class SceneState(_Model):
     narrations: tuple[Narration, ...] = ()
     # Objectives reached so far (ADR 011); the objectives themselves are stored per session.
     objectives_met: tuple[ObjectiveMet, ...] = ()
+    feeling: PartnerFeeling | None = None  # ADR 030
 
     def met_ids(self) -> set[str]:
         return {m.objective_id for m in self.objectives_met}
@@ -448,7 +462,12 @@ def answer_move(state: SceneState, *, go: bool, narrate: bool) -> SceneState:
         return state
     if not go:
         return state.model_copy(update={"move_offer": None, "declined_move": offer.place})
-    line = Narration(kind="move", text=move_text(offer.place), after_turn_id=offer.after_turn_id)
+    line = Narration(
+        kind="move",
+        text=move_text(offer.place),
+        after_turn_id=offer.after_turn_id,
+        en=move_english(offer.place),
+    )
     return state.model_copy(
         update={
             "setting": Setting(learner=offer.place, partner=offer.place),
@@ -459,6 +478,23 @@ def answer_move(state: SceneState, *, go: bool, narrate: bool) -> SceneState:
     )
 
 
+_EN = "The same line translated into plain English, adding nothing."
+_LEARNER = re.compile(r"\bthe (?:learner|customer|user)\b", re.IGNORECASE)
+
+
+def _english(raw: object) -> str | None:
+    """The English version, or None if it is not one short English line."""
+    text = _LEARNER.sub("you", " ".join(str(raw or "").split()))
+    if not text or len(text) > 120 or not text.isascii() or not any(c.isalpha() for c in text):
+        return None
+    text = text[0].upper() + text[1:]
+    return text if text[-1] in ".!?" else text + "."
+
+
+def move_english(place: Place) -> str:
+    return f"You went to {place.en}."
+
+
 def narration_tools() -> list[dict[str, Any]]:
     """The tools of the separate narration request (ADR 014)."""
     return [
@@ -467,10 +503,33 @@ def narration_tools() -> list[dict[str, Any]]:
             "Show one short line about something that happens now.",
             {
                 "text": {"type": "string", "description": "One short Japanese sentence."},
+                "en": {"type": "string", "description": _EN},
             },
-            ["text"],
+            ["text", "en"],
         ),
         _fn("nothing_happens", "An event would be out of place at this moment.", {}, []),
+    ]
+
+
+def direction_tools() -> list[dict[str, Any]]:
+    """The tools of a learner's /scene direction (ADR 029)."""
+    return [
+        _fn(
+            "narrate",
+            "Show one short line about what now happens.",
+            {
+                "text": {"type": "string", "description": "One short Japanese sentence."},
+                "en": {"type": "string", "description": _EN},
+            },
+            ["text", "en"],
+        ),
+        setting_tool("The direction takes them, or one of them, somewhere else now."),
+        _fn(
+            "cannot_do",
+            "The direction cannot happen in this scene at all.",
+            {"reason": {"type": "string", "description": "Why, in a few English words."}},
+            ["reason"],
+        ),
     ]
 
 
@@ -485,8 +544,9 @@ def action_tools() -> list[dict[str, Any]]:
                     "type": "string",
                     "description": "The action: one short Japanese sentence without a subject.",
                 },
+                "en": {"type": "string", "description": _EN},
             },
-            ["text"],
+            ["text", "en"],
         ),
         _fn("no_action", "The partner only talks.", {}, []),
     ]
@@ -581,7 +641,7 @@ def _apply_one(
     def accepted(new: SceneState, note: str = "") -> tuple[SceneState, AppliedCall]:
         return new, AppliedCall(call.name, args, ok=True, note=note)
 
-    if call.name in ("continue_conversation", "nothing_happens", "nobody_moves", "no_action"):
+    if call.name in ("continue_conversation", "nothing_happens", "nobody_moves", "no_action", "cannot_do"):
         return accepted(state)
     if call.name == "end_conversation":
         reason = args.get("reason")
@@ -596,12 +656,14 @@ def _apply_one(
             text = _action_text(text, actor)
         if (narration == "character") != (call.name == "act"):
             return rejected("not asked for")
-        if narration is None or any(n.after_turn_id == reply_turn_id for n in state.narrations):
+        if narration is None or (
+            narration != "direction" and any(n.after_turn_id == reply_turn_id for n in state.narrations)
+        ):
             return rejected("not now")
         problem = narration_problem(state, text)
         if problem:
             return rejected(problem)
-        line = Narration(kind=narration, text=text, after_turn_id=reply_turn_id)
+        line = Narration(kind=narration, text=text, after_turn_id=reply_turn_id, en=_english(args.get("en")))
         return accepted(state.model_copy(update={"narrations": (*state.narrations, line)}))
     if call.name == "complete_objective":
         objective_id = str(args.get("objective_id", ""))

@@ -477,6 +477,39 @@ describe("Analysis workspace (M7)", () => {
     expect(tab("Conversation Analysis")).toHaveAttribute("aria-selected", "true");
   });
 
+  it("opens the dictionary in its own panel and keeps a search", async () => {
+    const { user } = await workspace(
+      {},
+      {
+        "GET /api/v1/dictionary/search": () => ({
+          status: 200,
+          body: {
+            query: "猫",
+            language: "ja",
+            candidates: [],
+            provenance: { source: "JMdict", version: "test", license: "CC BY-SA 4.0" },
+          },
+        }),
+      },
+    );
+    const button = screen.getByRole("button", { name: "Dictionary" });
+    await user.click(button);
+    expect(screen.queryByRole("region", { name: "Analysis" })).not.toBeInTheDocument();
+    const dictionary = screen.getByRole("region", { name: "Dictionary" });
+    expect(within(dictionary).queryByRole("tab")).not.toBeInTheDocument();
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    await user.type(within(dictionary).getByRole("searchbox"), "猫{Enter}");
+    await user.click(screen.getByRole("button", { name: "Feedback" }));
+    expect(screen.getByRole("region", { name: "Analysis" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Dictionary" })).not.toBeInTheDocument();
+    await user.click(button);
+    expect(screen.getByRole("searchbox")).toHaveValue("猫");
+    await user.click(screen.getByRole("searchbox"));
+    await user.keyboard("{Escape}");
+    expect(button).toHaveFocus();
+    expect(screen.queryByRole("region", { name: "Dictionary" })).not.toBeInTheDocument();
+  });
+
   it("previous/next move through the replies in order", async () => {
     const { user, panel } = await workspace();
     const next = within(panel).getByRole("button", { name: "Next reply" });

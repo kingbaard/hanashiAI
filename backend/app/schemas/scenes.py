@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.domain.happenings import NarrationKind
 from app.domain.personas import Relationship
-from app.domain.scenes import Stage, WrapUpReason
+from app.domain.scenes import Feeling, Stage, WrapUpReason
 from app.schemas.dictionary import Ruby
 
 
@@ -55,7 +55,11 @@ class NarrationOut(BaseModel):
         "move: the learner chose to go somewhere (ADR 023)."
     )
     text: str = Field(description="One Japanese sentence. Shown, not spoken.")
+    ruby: list[Ruby] = Field(description="Furigana for ``text``; the texts join to it.")
     after_turn_id: uuid.UUID = Field(description="The AI reply it followed.")
+    en: str | None = Field(
+        default=None, description="The same line in English, if the scene manager gave one (ADR 025)."
+    )
 
 
 class SceneManagerInfo(BaseModel):
@@ -108,6 +112,14 @@ class MoveOfferOut(BaseModel):
     after_turn_id: uuid.UUID = Field(description="The AI reply it followed; names the offer.")
 
 
+class SceneDirection(BaseModel):
+    """The learner's /scene wish (ADR 029)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    wish: str = Field(min_length=1, max_length=200, description="What should happen, in any language.")
+
+
 class MoveAnswer(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -127,6 +139,14 @@ class PartnerOut(BaseModel):
     about: str = Field(description="Short, in English: what they do, or who they seem to be.")
 
 
+class PartnerFeelingOut(BaseModel):
+    """How the partner feels after a reply, judged by the scene manager for the robot's face
+    (ADR 030). A guess from the words, not a measurement."""
+
+    feeling: Feeling
+    after_turn_id: uuid.UUID
+
+
 class SessionScene(BaseModel):
     """The latest version of the scene. ``version`` is null when the session has no scene record
     yet (sessions from before ADR 022, until their first reply)."""
@@ -143,9 +163,17 @@ class SessionScene(BaseModel):
     )
     move_offer: MoveOfferOut | None = Field(description="Null once answered or no longer current.")
     wrap_up: WrapUpOut | None
-    narrations: list[NarrationOut] = Field(description="In order; at most one per AI reply.")
+    narrations: list[NarrationOut] = Field(
+        description=(
+            "In order; at most one from the scene manager per AI reply, plus the learner's "
+            "directions (ADR 029)."
+        )
+    )
     manager: SceneManagerInfo | None
     updated_at: datetime | None
     objectives: SessionObjectives | None = Field(
         default=None, description="Null unless the learner asked for objectives (ADR 011)."
+    )
+    feeling: PartnerFeelingOut | None = Field(
+        default=None, description="Null until the manager has judged a reply (ADR 030)."
     )

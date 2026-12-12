@@ -10,11 +10,21 @@ from app.api.errors import error_responses
 from app.providers.protocols import DictionaryProvider
 from app.schemas.export import SessionExport
 from app.schemas.insights import SessionAnalyses, SessionGrammar, SessionVocabulary
-from app.schemas.scenes import MoveAnswer, SessionScene
+from app.schemas.scenes import MoveAnswer, SceneDirection, SessionScene
 from app.schemas.sessions import Session, SessionCreate, SessionList
 from app.schemas.summary import SessionSummary
+from app.schemas.turns import SuggestionRequest, Suggestions
 from app.schemas.voices import SessionVoices, VoiceChoice
-from app.services import deletion, export, scenes, session_insights, session_summary, sessions, voices
+from app.services import (
+    deletion,
+    export,
+    scenes,
+    session_insights,
+    session_summary,
+    sessions,
+    suggestions,
+    voices,
+)
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
@@ -195,6 +205,44 @@ async def answer_move_offer(
     """Go where the scene's ``move_offer`` names, or stay (ADR 023). 409 ``no_such_offer`` once
     it was answered or the conversation has moved on."""
     return await scenes.answer_move(db, user, session_id, after_turn_id=body.after_turn_id, go=body.go)
+
+
+@router.post(
+    "/{session_id}/scene/direct",
+    response_model=SessionScene,
+    operation_id="directScene",
+    responses=error_responses(403, 404, 409, 503),
+)
+async def direct_scene(
+    session_id: uuid.UUID, body: SceneDirection, request: Request, db: DbSession, user: CurrentUser
+) -> SessionScene:
+    """The learner's /scene wish (ADR 029): the scene manager makes it happen after the latest
+    reply. 409 ``nothing_to_direct`` before the partner has replied, or ``cannot_direct`` with
+    the manager's reason; 503 ``direction_unavailable``."""
+    return await scenes.direct(
+        db, user, session_id, body.wish.strip(), request.app.state.providers.scene_manager
+    )
+
+
+@router.post(
+    "/{session_id}/suggestions",
+    response_model=Suggestions,
+    operation_id="suggestReplies",
+    responses=error_responses(403, 404, 409, 503),
+)
+async def suggest_replies(
+    session_id: uuid.UUID,
+    request: Request,
+    db: DbSession,
+    user: CurrentUser,
+    body: SuggestionRequest | None = None,
+) -> Suggestions:
+    """Three things the learner could say now (/suggest), or three ways to say ``want_to_say``
+    (/say), ADR 029. Made by the analysis model on request; nothing is stored."""
+    want = ((body.want_to_say if body else None) or "").strip() or None
+    return await suggestions.suggest(
+        db, user, session_id, request.app.state.providers.analysis, want_to_say=want
+    )
 
 
 @router.get(

@@ -254,6 +254,8 @@ class Turn(_Timestamps, Base):
     ai_heard_chunks: Mapped[int | None] = mapped_column(Integer)
     # Assistant: the learner's transcript revision this reply answered (ADR 016).
     ai_answered_revision_no: Mapped[int | None] = mapped_column(Integer)
+    # Assistant: an English translation of ``ai_text``, made when the learner asked (ADR 028).
+    ai_translation: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
 
 
 class ReplyChunk(_Timestamps, Base):

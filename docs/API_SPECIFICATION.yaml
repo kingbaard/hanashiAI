@@ -412,6 +412,70 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sessions/{session_id}/scene/direct:
+    post:
+      tags:
+      - sessions
+      summary: Direct Scene
+      description: 'The learner''s /scene wish (ADR 029): the scene manager makes it
+        happen after the latest
+  
+        reply. 409 ``nothing_to_direct`` before the partner has replied, or ``cannot_direct``
+        with
+  
+        the manager''s reason; 503 ``direction_unavailable``.'
+      operationId: directScene
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Session Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SceneDirection'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionScene'
+        '403':
+          description: Origin not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/sessions/{session_id}/scene/move:
     post:
       tags:
@@ -501,6 +565,69 @@ paths:
                 $ref: '#/components/schemas/SessionScene'
         '404':
           description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sessions/{session_id}/suggestions:
+    post:
+      tags:
+      - sessions
+      summary: Suggest Replies
+      description: 'Three things the learner could say now (/suggest), or three ways
+        to say ``want_to_say``
+  
+        (/say), ADR 029. Made by the analysis model on request; nothing is stored.'
+      operationId: suggestReplies
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Session Id
+      requestBody:
+        content:
+          application/json:
+            schema:
+              anyOf:
+              - $ref: '#/components/schemas/SuggestionRequest'
+              - type: 'null'
+              title: Body
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Suggestions'
+        '403':
+          description: Origin not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
           content:
             application/json:
               schema:
@@ -840,6 +967,64 @@ paths:
         '409': {$ref: '#/components/responses/InvalidTransition'}
         '422': {$ref: '#/components/responses/ValidationFailed'}
         '503': {$ref: '#/components/responses/NotReady'}
+  /api/v1/turns/{turn_id}/translation:
+    post:
+      tags:
+      - turns
+      summary: Translate Reply
+      description: 'An English translation of a finished AI reply (ADR 028), made by
+        the analysis model on the
+  
+        first request and kept while the reply''s text is unchanged. 409 ``not_translatable``:
+        not a
+  
+        finished AI reply; 503 ``translation_unavailable``: the model failed, try again.'
+      operationId: translateReply
+      parameters:
+      - name: turn_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Turn Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReplyTranslation'
+        '403':
+          description: Origin not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/turns/{turn_id}/interrupt:
     post:
       tags: [turns]
@@ -1612,24 +1797,188 @@ components:
       required:
       - voice
       title: VoiceChoice
-    SessionSetup:
+    ReplyTranslation:
+      properties:
+        text:
+          type: string
+          title: Text
+          description: The reply in English; group replies keep one line per speaker.
+        language:
+          type: string
+          const: en
+          title: Language
+          default: en
+        model_id:
+          type: string
+          title: Model Id
+        prompt_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Prompt Version
+        generated_at:
+          type: string
+          format: date-time
+          title: Generated At
       type: object
+      required:
+      - text
+      - model_id
+      - generated_at
+      title: ReplyTranslation
+      description: An English translation of an AI reply, made when the learner asked
+        (ADR 028).
+    SceneDirection:
+      properties:
+        wish:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Wish
+          description: What should happen, in any language.
       additionalProperties: false
-      description: |
-        The learner's own scene (ADR 017). Anything left out is chosen by the app. Texts are
-        descriptions of fiction for the AI partner to play, in any language.
+      type: object
+      required:
+      - wish
+      title: SceneDirection
+      description: The learner's /scene wish (ADR 029).
+    SuggestionRequest:
+      properties:
+        want_to_say:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Want To Say
+          description: What the learner wants to say, in any language.
+      additionalProperties: false
+      type: object
+      title: SuggestionRequest
+      description: /suggest (empty) or /say (``want_to_say``), ADR 029.
+    SuggestedLine:
+      properties:
+        ja:
+          type: string
+          title: Ja
+        en:
+          type: string
+          title: En
+        ruby:
+          items:
+            $ref: '#/components/schemas/Ruby'
+          type: array
+          title: Ruby
+          description: Furigana for ``ja``; the texts join to it.
+      type: object
+      required:
+      - ja
+      - en
+      - ruby
+      title: SuggestedLine
+    Suggestions:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/SuggestedLine'
+          type: array
+          title: Items
+        model_id:
+          type: string
+          title: Model Id
+        prompt_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Prompt Version
+      type: object
+      required:
+      - items
+      - model_id
+      title: Suggestions
+      description: 'Things the learner could say now. Help only: not stored, not counted,
+        not analysed.'
+    PartnerFeelingOut:
+      properties:
+        feeling:
+          type: string
+          enum:
+          - neutral
+          - happy
+          - excited
+          - surprised
+          - sad
+          - embarrassed
+          - annoyed
+          - worried
+          title: Feeling
+        after_turn_id:
+          type: string
+          format: uuid
+          title: After Turn Id
+      type: object
+      required:
+      - feeling
+      - after_turn_id
+      title: PartnerFeelingOut
+      description: 'How the partner feels after a reply, judged by the scene manager for
+        the robot''s face
+    
+        (ADR 030). A guess from the words, not a measurement.'
+    SessionSetup:
       properties:
         situation:
-          anyOf: [{type: string, maxLength: 300}, {type: 'null'}]
-          description: What is going on.
+          anyOf:
+          - type: string
+            maxLength: 300
+          - type: 'null'
+          title: Situation
+          description: What is going on, in any language.
         partner:
-          anyOf: [{type: string, maxLength: 300}, {type: 'null'}]
-          description: Who the partner is and what they are like.
+          anyOf:
+          - type: string
+            maxLength: 300
+          - type: 'null'
+          title: Partner
+          description: Who the partner is and what they are like, in any language.
         partner_name:
-          anyOf: [{type: string, maxLength: 20}, {type: 'null'}]
+          anyOf:
+          - type: string
+            maxLength: 20
+          - type: 'null'
+          title: Partner Name
         acquainted:
-          anyOf: [{type: boolean}, {type: 'null'}]
-          description: Whether the two already know each other; null - decided by scenario and register.
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Acquainted
+          description: 'Whether the two already know each other; null: decided by scenario
+            and register.'
+        learner_name:
+          anyOf:
+          - type: string
+            maxLength: 20
+          - type: 'null'
+          title: Learner Name
+          description: What the partner calls the learner (ADR 026).
+        learner:
+          anyOf:
+          - type: string
+            maxLength: 300
+          - type: 'null'
+          title: Learner
+          description: Who the learner is in this conversation (job, where from, ...),
+            in any language.
+        group:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Group
+          description: 'Experimental: the learner''s friend joins the conversation (ADR
+            027).'
+      additionalProperties: false
+      type: object
+      title: SessionSetup
+      description: The learner's own scene. Anything left out is chosen by the app.
     SessionCreate:
       properties:
         scenario:
@@ -3467,7 +3816,7 @@ components:
       title: SessionTitle
       description: 'AI-written title for the session list (not feedback). Shown in place of the scenario
 
-        title once it exists; refreshed at the end if the conversation grew since.'
+        title once it exists; refreshed after ten turns, and at the end if the conversation grew since.'
     ExportSceneVersion:
       properties:
         version:
@@ -3567,6 +3916,7 @@ components:
           - character
           - event
           - move
+          - direction
           title: Kind
           description: 'character: what the partner''s character did; event: something
             from outside; move: the learner chose to go somewhere (ADR 023).'
@@ -3574,15 +3924,28 @@ components:
           type: string
           title: Text
           description: One Japanese sentence. Shown, not spoken.
+        ruby:
+          items:
+            $ref: '#/components/schemas/Ruby'
+          type: array
+          title: Ruby
+          description: Furigana for ``text``; the texts join to it.
         after_turn_id:
           type: string
           format: uuid
           title: After Turn Id
           description: The AI reply it followed.
+        en:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: En
+          description: The same line in English, if the scene manager gave one (ADR 025).
       type: object
       required:
       - kind
       - text
+      - ruby
       - after_turn_id
       title: NarrationOut
       description: Something the scene manager made happen (ADR 014).
@@ -3815,7 +4178,8 @@ components:
             $ref: '#/components/schemas/NarrationOut'
           type: array
           title: Narrations
-          description: In order; at most one per AI reply.
+          description: In order; at most one from the scene manager per AI reply, plus
+            the learner's directions (ADR 029).
         manager:
           anyOf:
           - $ref: '#/components/schemas/SceneManagerInfo'
@@ -3831,6 +4195,11 @@ components:
           - $ref: '#/components/schemas/SessionObjectives'
           - type: 'null'
           description: Null unless the learner asked for objectives (ADR 011).
+        feeling:
+          anyOf:
+          - $ref: '#/components/schemas/PartnerFeelingOut'
+          - type: 'null'
+          description: Null until the manager has judged a reply (ADR 030).
       type: object
       required:
       - session_id

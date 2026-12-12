@@ -1,3 +1,4 @@
+import { RubyText } from "@/components/ui/RubyText";
 import type { SessionScene } from "@/lib/api/client";
 
 type Setting = NonNullable<SessionScene["setting"]>;
@@ -39,16 +40,7 @@ export function PlaceName({ place, furigana }: { place: Place | null; furigana: 
   return (
     <p>
       <span className="place-ja" lang="ja">
-        {place.ruby.map((r, i) =>
-          furigana && r.reading ? (
-            <ruby key={i}>
-              {r.text}
-              <rt>{r.reading}</rt>
-            </ruby>
-          ) : (
-            r.text
-          ),
-        )}
+        <RubyText ruby={place.ruby} furigana={furigana} />
       </span>{" "}
       <span className="place-en muted">{place.en}</span>
     </p>

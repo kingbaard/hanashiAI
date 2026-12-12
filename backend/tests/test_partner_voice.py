@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import io
 import json
 import uuid
+import wave
 from typing import Any
 
 import httpx
@@ -169,6 +171,9 @@ async def test_an_ended_session_offers_no_choice(api: httpx.AsyncClient) -> None
 
 @pytest.mark.db
 async def test_samples_are_only_made_for_offered_voices(api: httpx.AsyncClient) -> None:
-    r = await api.get("/api/v1/voices/fake-voice-ja/sample")
+    r = await api.get("/api/v1/voices/fake-voice-ja/sample?v=2")
     assert r.status_code == 200 and r.headers["content-type"] == "audio/wav"
+    with wave.open(io.BytesIO(r.content)) as w:  # ends in half a second of silence
+        rate, frames = w.getframerate(), w.readframes(w.getnframes())
+    assert len(frames) > rate and set(frames[-rate:]) == {0}
     assert (await api.get("/api/v1/voices/0/sample")).status_code == 404

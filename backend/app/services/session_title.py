@@ -1,10 +1,11 @@
 """AI-written conversation titles for the session list.
 
 A title is generated in the background (analysis lane, never on the reply path) once the session
-has ``TITLE_AFTER_REPLIES`` completed AI replies, and once more when the session ends, from the
-whole conversation. It is a label, not feedback: it is not invalidated by transcript edits, and a
-session without one is shown by its scenario. Each title records the number of turns it was made
-from; a job made from fewer turns never replaces a newer title.
+has ``TITLE_AFTER_REPLIES`` completed AI replies, again after ``RETITLE_AFTER_TURNS`` turns, when
+there is more to name, and once more when the session ends, from the whole conversation. It is a
+label, not feedback: it is not invalidated by transcript edits, and a session without one is shown
+by its scenario. Each title records the number of turns it was made from; a job made from fewer
+turns never replaces a newer title.
 """
 
 from __future__ import annotations
@@ -24,13 +25,15 @@ from app.services.turns import current_revision, heard_text
 KIND_TITLE_SESSION = "title_session"
 # A first title after this many completed AI replies: enough to know the topic.
 TITLE_AFTER_REPLIES = 2
+# A more specific title once this many turns (learner and AI together) are completed.
+RETITLE_AFTER_TURNS = 10
 # Bounds on what is sent: the topic is set early, and titles need no long context.
 MAX_TITLE_TURNS = 30
 MAX_TURN_CHARS = 300
 # Ahead of queued reply analyses (priority 0): a title is one short request.
 TITLE_PRIORITY = 5
 
-TitleReason = Literal["early", "final"]
+TitleReason = Literal["early", "later", "final"]
 
 
 def title_dedupe_key(session_id: uuid.UUID, reason: TitleReason) -> str:
@@ -54,19 +57,19 @@ async def enqueue_title(
 
 async def after_reply(db: AsyncSession, session: ConversationSession, *, max_attempts: int) -> None:
     """Call when an AI reply has just been completed (before commit): queues the first title once
-    the session has enough replies."""
-    if session.title is not None:
+    the session has enough replies, and a new one once it has enough turns."""
+    made_from = session.title_source_turns or 0
+    if made_from >= RETITLE_AFTER_TURNS:
         return
-    replies = await db.scalar(
-        select(func.count())
-        .select_from(TurnRow)
-        .where(
-            TurnRow.session_id == session.id,
-            TurnRow.speaker == "assistant",
-            TurnRow.status == "completed",
-        )
+    counts = await db.execute(
+        select(TurnRow.speaker, func.count())
+        .where(TurnRow.session_id == session.id, TurnRow.status == "completed")
+        .group_by(TurnRow.speaker)
     )
-    if (replies or 0) >= TITLE_AFTER_REPLIES:
+    completed = {speaker: n for speaker, n in counts.all()}
+    if sum(completed.values()) >= RETITLE_AFTER_TURNS:
+        await enqueue_title(db, session.id, "later", max_attempts=max_attempts)
+    elif session.title is None and completed.get("assistant", 0) >= TITLE_AFTER_REPLIES:
         await enqueue_title(db, session.id, "early", max_attempts=max_attempts)
 
 

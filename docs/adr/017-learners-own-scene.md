@@ -1,6 +1,6 @@
 # ADR 017: The learner's own scene
 
-**Status:** Accepted (requested 2026-12-10) · **Date:** 2026-12-10 · **Amends:** ADR 012 (the app no longer always picks the partner); ADR 011 (objectives may be written from learner text); PRD §4.1 (adds FR-019a); API spec (`SessionCreate.setup`, `Session.setup`)
+**Status:** Accepted (requested 2026-12-10), amended by [ADR 026](026-about-the-learner.md) · **Date:** 2026-12-10 · **Amends:** ADR 012 (the app no longer always picks the partner); ADR 011 (objectives may be written from learner text); PRD §4.1 (adds FR-019a); API spec (`SessionCreate.setup`, `Session.setup`)
 
 ## Context
 

@@ -197,11 +197,11 @@ describe("NewSessionForm", () => {
         "GET /api/v1/scenarios": () => ({ status: 200, body: SCENARIOS }),
         "POST /api/v1/sessions": () => ({ status, body: session() }),
       });
-      const { container } = render(<NewSessionForm />);
+      const { container, unmount } = render(<NewSessionForm />);
       await screen.findByRole("combobox", { name: "Politeness" });
       const sent = () =>
         (calls.find((c) => c.method === "POST")?.body as { setup?: unknown } | undefined)?.setup;
-      return { sent, container, user: userEvent.setup() };
+      return { sent, container, unmount, user: userEvent.setup() };
     }
     const start = () => screen.getByRole("button", { name: "Start session" });
 
@@ -219,6 +219,28 @@ describe("NewSessionForm", () => {
         partner_name: "太郎",
         acquainted: false,
       });
+    });
+
+    it("sends who the learner is, and remembers it for the next session (ADR 026)", async () => {
+      window.localStorage.clear();
+      const first = await open();
+      expect(first.container.querySelector(".about-you")).not.toHaveAttribute("open");
+      await first.user.click(screen.getByText("About you", { selector: "summary" }));
+      await first.user.type(screen.getByLabelText("Your name"), " Alex ");
+      await first.user.type(screen.getByLabelText("About you"), "A nurse from Leeds.");
+      await first.user.click(screen.getByRole("button", { name: "Night train" }));
+      expect(screen.getByLabelText("Your name")).toHaveValue(" Alex "); // ideas leave it alone
+      await first.user.click(start());
+      expect(first.sent()).toMatchObject({ learner_name: "Alex", learner: "A nurse from Leeds." });
+      first.unmount();
+
+      const second = await open();
+      expect(second.container.querySelector(".about-you")).toHaveAttribute("open");
+      expect(screen.getByLabelText("About you")).toHaveValue("A nurse from Leeds.");
+      await second.user.click(screen.getByRole("radio", { name: /Restaurant/ }));
+      await second.user.click(start());
+      expect(second.sent()).toEqual({ learner_name: "Alex", learner: "A nurse from Leeds." });
+      window.localStorage.clear();
     });
 
     it("follows the politeness level until the learner chooses", async () => {
@@ -259,6 +281,20 @@ describe("NewSessionForm", () => {
     await user.click(await screen.findByRole("radio", { name: "Have never met" }));
     await user.click(await screen.findByRole("radio", { name: /Close friend/ }));
     expect(screen.queryByText("You two")).not.toBeInTheDocument();
+  });
+
+  it("can bring a friend along (ADR 027)", async () => {
+    window.localStorage.clear();
+    const calls = mockApi({
+      "GET /api/v1/scenarios": () => ({ status: 200, body: SCENARIOS }),
+      "POST /api/v1/sessions": () => ({ status: 201, body: session() }),
+    });
+    render(<NewSessionForm />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("checkbox", { name: /Bring a friend/ }));
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    const body = calls.find((c) => c.method === "POST")?.body as { setup?: unknown };
+    expect(body.setup).toEqual({ group: true });
   });
 
   it("lets the partner speak first (ADR 018)", async () => {

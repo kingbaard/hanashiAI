@@ -3,7 +3,9 @@ before the conversation begins."""
 
 from __future__ import annotations
 
+import io
 import uuid
+import wave
 from collections.abc import Sequence
 
 from sqlalchemy import select
@@ -25,6 +27,25 @@ from app.services.turns import KIND_SYNTHESIZE, SessionNotActive, dedupe_key
 
 KIND_CAST_VOICE = "cast_voice"
 SAMPLE_TEXT = "こんにちは。今日は、どんな一日でしたか。"
+# VOICEVOX stops about 0.1 s after the last sound; browsers may cut that short and swallow the end
+# of the word. Bumped with the sample's audio so that browsers do not keep an old copy.
+SAMPLE_PADDING_SECONDS = 0.5
+SAMPLE_VERSION = 2
+
+
+def with_silence(audio: bytes, seconds: float) -> bytes:
+    """A WAV file with ``seconds`` of silence added at the end; anything else unchanged."""
+    try:
+        with wave.open(io.BytesIO(audio)) as source:
+            params, frames = source.getparams(), source.readframes(source.getnframes())
+    except (wave.Error, EOFError):
+        return audio
+    silence = b"\0" * (int(params.framerate * seconds) * params.sampwidth * params.nchannels)
+    out = io.BytesIO()
+    with wave.open(out, "wb") as target:
+        target.setparams(params)
+        target.writeframes(frames + silence)
+    return out.getvalue()
 
 
 class UnknownVoice(DomainError):
@@ -92,7 +113,7 @@ async def session_voices(
                 description=v.description,
                 gender=v.gender,
                 credit=v.credit,
-                sample_url=f"/api/v1/voices/{v.id}/sample",
+                sample_url=f"/api/v1/voices/{v.id}/sample?v={SAMPLE_VERSION}",
             )
             for v in voices
         ],
@@ -160,7 +181,8 @@ async def sample(
         raise NotFound("voice not found")
     if voice not in cache:
         try:
-            cache[voice] = await tts.synthesize(SAMPLE_TEXT, voice=voice)
+            made = await tts.synthesize(SAMPLE_TEXT, voice=voice)
+            cache[voice] = made.model_copy(update={"audio": with_silence(made.audio, SAMPLE_PADDING_SECONDS)})
         except ProviderError as exc:
             raise SampleUnavailable("the voice sample could not be produced") from exc
     return cache[voice]

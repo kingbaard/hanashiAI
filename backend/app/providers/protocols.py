@@ -12,6 +12,7 @@ from app.providers.types import (
     DictionaryCandidate,
     DictionaryEntry,
     DictionaryProvenance,
+    FeelingOutput,
     ObjectivesInput,
     ObjectivesOutput,
     ReplyAnalysisInput,
@@ -22,7 +23,11 @@ from app.providers.types import (
     SessionAnalysisOutput,
     SessionTitleInput,
     SessionTitleOutput,
+    SuggestionInput,
+    SuggestionOutput,
     SynthesizedAudio,
+    TranslationInput,
+    TranslationOutput,
     VoiceCastingInput,
     VoiceCastingOutput,
 )
@@ -54,6 +59,10 @@ class AnalysisModel(Protocol):
 
     async def title_session(self, context: SessionTitleInput) -> SessionTitleOutput: ...
 
+    async def translate(self, context: TranslationInput) -> TranslationOutput: ...
+
+    async def suggest(self, context: SuggestionInput) -> SuggestionOutput: ...
+
 
 @runtime_checkable
 class SceneManager(Protocol):
@@ -69,6 +78,10 @@ class SceneManager(Protocol):
 
     async def generate_objectives(self, context: ObjectivesInput) -> ObjectivesOutput:
         """A few objectives for a new session (ADR 011), checked by the caller."""
+        ...
+
+    async def feel(self, context: SceneManagerInput) -> FeelingOutput:
+        """How the partner feels after their latest reply (ADR 030), checked by the caller."""
         ...
 
 

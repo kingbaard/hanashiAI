@@ -98,7 +98,7 @@ class SessionCreate(BaseModel):
 
 class SessionTitle(BaseModel):
     """AI-written title for the session list (not feedback). Shown in place of the scenario
-    title once it exists; refreshed at the end if the conversation grew since."""
+    title once it exists; refreshed after ten turns, and at the end if the conversation grew since."""
 
     text: str
     provider: str

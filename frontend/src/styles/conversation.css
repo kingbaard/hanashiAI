@@ -723,6 +723,8 @@ button.jump {
 }
 
 .dock-end {
+  display: flex;
+  gap: 4px;
   justify-self: end;
 }
 
@@ -1107,4 +1109,132 @@ button.mic:hover:not(:disabled) {
     width: 60px;
     height: 60px;
   }
+}
+
+.turn-translation {
+  margin: 6px 0 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-control);
+  color: var(--text-muted);
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.command-result {
+  position: relative;
+  padding: 12px 40px 12px 16px;
+}
+
+.command-result h3 {
+  margin: 0 0 6px;
+  font-size: 0.9375rem;
+}
+
+.command-result p {
+  margin: 0;
+}
+
+.command-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+
+.command-text {
+  white-space: pre-wrap;
+}
+
+.command-list {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 8px;
+}
+
+.command-list div {
+  display: flex;
+  gap: 12px;
+}
+
+.command-list dt {
+  min-width: 13rem;
+}
+
+.command-list dd {
+  margin: 0;
+}
+
+.suggestions {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.suggestions li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.suggestions li > span {
+  display: grid;
+}
+
+.suggestion-ja {
+  font-size: 1.0625rem;
+  line-height: 1.8;
+}
+
+.suggestion-en {
+  font-size: 0.875rem;
+}
+
+.command-menu {
+  display: grid;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--border-control);
+  border-radius: 8px;
+  background: var(--surface, #fff);
+}
+
+.command-menu button {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 10px;
+  text-align: left;
+  border: 0;
+  background: none;
+}
+
+.actions-menu {
+  display: grid;
+  min-width: 15rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.actions-menu button {
+  width: 100%;
+  justify-content: space-between;
+  gap: 16px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.actions-ask {
+  display: grid;
+  gap: 8px;
+  min-width: 18rem;
+}
+
+.actions-ask-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }

@@ -180,6 +180,75 @@
   transform: translateY(3px);
 }
 
+/* Feelings (ADR 030): brows, eyes and cheeks always; the mouth only while calm (idle, ready). */
+.robot-brows g,
+.robot-mouth-frown,
+.robot-mouth-o {
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.robot-mouth-o {
+  fill: var(--robot-glow);
+}
+.robot-eyes,
+.robot-cheek {
+  transition: transform 0.3s;
+}
+
+.robot-feel-sad .robot-brow-sad,
+.robot-feel-worried .robot-brow-sad,
+.robot-feel-annoyed .robot-brow-annoyed,
+.robot-feel-surprised .robot-brow-up,
+.robot-feel-excited .robot-brow-up {
+  opacity: 1;
+}
+
+.robot-feel-happy:not(.robot-sleeping) .robot-eyes-open,
+.robot-feel-excited:not(.robot-sleeping) .robot-eyes-open {
+  opacity: 0;
+}
+.robot-feel-happy .robot-eyes-laugh,
+.robot-feel-excited .robot-eyes-laugh {
+  opacity: 1;
+}
+.robot-feel-surprised .robot-eyes {
+  transform: scale(1.25);
+}
+.robot-feel-sad .robot-eyes {
+  transform: translateY(2px) scaleY(0.85);
+}
+.robot-feel-annoyed .robot-eyes {
+  transform: translateY(1px) scaleY(0.55);
+}
+.robot-feel-embarrassed .robot-eyes {
+  transform: translateY(2px);
+}
+.robot-feel-embarrassed .robot-cheek,
+.robot-feel-excited .robot-cheek,
+.robot-feel-happy .robot-cheek {
+  opacity: 0.9;
+}
+.robot-feel-embarrassed .robot-cheek {
+  transform: scale(1.7);
+}
+
+.robot-calm.robot-feel-sad .robot-mouth-smile,
+.robot-calm.robot-feel-worried .robot-mouth-smile,
+.robot-calm.robot-feel-embarrassed .robot-mouth-smile,
+.robot-calm.robot-feel-annoyed .robot-mouth-smile,
+.robot-calm.robot-feel-surprised .robot-mouth-smile,
+.robot-calm.robot-feel-excited .robot-mouth-smile {
+  opacity: 0;
+}
+.robot-calm.robot-feel-sad .robot-mouth-frown,
+.robot-calm.robot-feel-worried .robot-mouth-wavy,
+.robot-calm.robot-feel-embarrassed .robot-mouth-wavy,
+.robot-calm.robot-feel-annoyed .robot-mouth-flat,
+.robot-calm.robot-feel-surprised .robot-mouth-o,
+.robot-calm.robot-feel-excited .robot-mouth-laugh {
+  opacity: 1;
+}
+
 /* Motion. */
 @media (prefers-reduced-motion: no-preference) {
   .robot-idle .robot-figure,

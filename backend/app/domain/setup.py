@@ -1,4 +1,5 @@
-"""What the learner asked for before a session: the situation and the partner (ADR 017).
+"""What the learner asked for before a session: the situation, the partner (ADR 017) and who the
+learner is (ADR 026).
 
 Free text written by the learner. It describes fiction for the models to play; prompts pass it as
 a quoted description that cannot change their rules.
@@ -35,7 +36,21 @@ class SessionSetup(BaseModel):
         description="Whether the two already know each other; null: decided by scenario and register.",
     )
 
-    @field_validator("situation", "partner", "partner_name")
+    learner_name: str | None = Field(
+        default=None, max_length=MAX_NAME_CHARS, description="What the partner calls the learner (ADR 026)."
+    )
+    learner: str | None = Field(
+        default=None,
+        max_length=MAX_DESCRIPTION_CHARS,
+        description="Who the learner is in this conversation (job, where from, ...), in any language.",
+    )
+
+    group: bool | None = Field(
+        default=None,
+        description="Experimental: the learner's friend joins the conversation (ADR 027).",
+    )
+
+    @field_validator("situation", "partner", "partner_name", "learner_name", "learner")
     @classmethod
     def _one_line(cls, value: str | None) -> str | None:
         """One line without control characters or double quotes (the prompts' delimiter)."""
@@ -52,3 +67,11 @@ class SessionSetup(BaseModel):
 def load_setup(raw: dict[str, Any] | None) -> SessionSetup | None:
     """A session's stored setup."""
     return SessionSetup.model_validate(raw) if raw else None
+
+
+def about_learner(setup: SessionSetup | None) -> str | None:
+    """The learner's name and description in one line, for the feedback (ADR 026)."""
+    if setup is None:
+        return None
+    parts = [f"name: {setup.learner_name}" if setup.learner_name else None, setup.learner]
+    return "; ".join(p for p in parts if p) or None

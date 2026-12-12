@@ -384,21 +384,26 @@
   gap: 20px;
 }
 
-.scene-fields {
+.scene-fields,
+.about-you {
   padding: 14px 18px;
 }
 
-.scene-fields summary {
+.scene-fields summary,
+.about-you summary {
   font-weight: 600;
   cursor: pointer;
 }
 
-.scene-fields > .stack {
+.scene-fields > .stack,
+.about-you > .stack {
   margin-top: 10px;
 }
 
 .scene-fields textarea,
-.scene-fields input[type="text"] {
+.scene-fields input[type="text"],
+.about-you textarea,
+.about-you input[type="text"] {
   font-size: 1rem;
 }
 

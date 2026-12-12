@@ -14,8 +14,8 @@ import uuid
 from typing import Literal
 
 # character: what the partner does (ADR 024); event: something from outside, from the ideas below;
-# move: the learner chose to go somewhere (ADR 023).
-NarrationKind = Literal["character", "event", "move"]
+# move: the learner chose to go somewhere (ADR 023); direction: the learner asked for it (/scene, ADR 029).
+NarrationKind = Literal["character", "event", "move", "direction"]
 
 IDEAS: dict[str, tuple[str, ...]] = {
     "free_conversation": (

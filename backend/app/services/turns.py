@@ -29,7 +29,7 @@ from app.db.models import ConversationSession, ProviderUsageEvent, TranscriptRev
 from app.db.models import ReplyChunk as ReplyChunkRow
 from app.db.models import Turn as TurnRow
 from app.domain.ages import may_involve_minor
-from app.domain.scenes import SceneState
+from app.domain.scenes import Narration, SceneState
 from app.domain.setup import load_setup
 from app.jobs.queue import enqueue, requeue
 from app.providers.protocols import AudioStore
@@ -878,7 +878,10 @@ async def build_context(
     from app.services.scenes import latest_state
 
     scene = await latest_state(db, session.id)
-    narrated = {n.after_turn_id: n for n in scene.narrations} if scene else {}
+    # A reply may have its own line and a learner's /scene direction (ADR 029): both are told.
+    narrated: dict[str, list[Narration]] = {}
+    for n in scene.narrations if scene else ():
+        narrated.setdefault(n.after_turn_id, []).append(n)
     history = []
     for t in reversed(rows):
         if t.speaker == "learner":
@@ -887,14 +890,15 @@ async def build_context(
             text = await heard_text(db, t)  # only what the learner heard is history (ADR 005)
         else:
             text = t.ai_text
+        lines = narrated.get(str(t.id), [])
         if text:
             history.append(
                 ConversationTurn(
                     speaker=t.speaker,
                     text=text,
                     interrupted=t.ai_interrupted_at is not None,
-                    narration=line.text if (line := narrated.get(str(t.id))) else None,
-                    by_partner=line is not None and line.kind == "character",
+                    narration=" ".join(n.text for n in lines) or None,
+                    by_partner=bool(lines) and all(n.kind == "character" for n in lines),
                 )
             )
     if is_opening(learner):
@@ -932,7 +936,7 @@ async def _minor_mentioned(db: AsyncSession, session_id: uuid.UUID) -> bool:
 
 def _context(session: ConversationSession, scene: SceneState | None) -> ConversationContext:
     """The session's scene and partner before anyone has spoken."""
-    from app.domain.personas import persona_for
+    from app.domain.personas import companion_for, persona_for
 
     setup = load_setup(session.setup)
     return ConversationContext(
@@ -944,6 +948,7 @@ def _context(session: ConversationSession, scene: SceneState | None) -> Conversa
         opening=True,
         speaking_style=session.speaking_style,
         scene=scene,
-        persona=persona_for(session.scenario, session.id, setup),
+        persona=(persona := persona_for(session.scenario, session.id, setup)),
         setup=setup,
+        companion=companion_for(session.id, persona) if setup and setup.group else None,
     )

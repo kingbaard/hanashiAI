@@ -76,6 +76,21 @@ async def test_a_title_appears_after_two_replies_and_is_refreshed_at_the_end(
 
 
 @pytest.mark.db
+async def test_the_title_is_renewed_once_after_ten_turns(api: httpx.AsyncClient, job_ctx: Any) -> None:
+    analyzer = FakeAnalysisModel("fake-analysis")
+    ctx = with_providers(job_ctx, analysis=analyzer)
+    sid = await _session(api)
+    made_from = []
+    for n in range(7):
+        await _exchange(api, ctx, sid, f"映画を{n}回見ました。")
+        await drain(ctx, "analysis")
+        title = await _title(api, sid)
+        made_from.append(title["source_turns"] if title else None)
+    assert made_from == [None, 4, 4, 4, 10, 10, 10]
+    assert len(analyzer.title_inputs) == 2
+
+
+@pytest.mark.db
 async def test_an_older_job_never_replaces_a_newer_title(api: httpx.AsyncClient, job_ctx: Any) -> None:
     ctx = with_providers(job_ctx, analysis=FakeAnalysisModel("fake-analysis"))
     sid = await _session(api)

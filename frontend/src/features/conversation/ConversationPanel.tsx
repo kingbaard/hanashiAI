@@ -16,6 +16,11 @@ import {
 import { ArrowDown, Keyboard, MessageSquareText, RefreshCw, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { Popover } from "@/components/ui/Popover";
+import { RubyText } from "@/components/ui/RubyText";
+import { TranslateReply } from "./TranslateReply";
+import { ActionsMenu } from "./ActionsMenu";
+import { CommandResult, type CommandOutcome } from "./CommandResult";
+import { matchingCommands, NEEDS_TEXT, parseCommand } from "./commands";
 import { MoveOffer, type Offer } from "@/features/scene/MoveOffer";
 import { WrapUpBanner } from "@/features/scene/SceneCard";
 import {
@@ -36,7 +41,7 @@ import { DUCKED_VOLUME, ReplyPlayer } from "./replyPlayer";
 import { ReplyAnalysis } from "@/features/analysis/ReplyAnalysis";
 import { AnnotatedJapaneseText } from "@/features/dictionary/AnnotatedJapaneseText";
 import { PartnerStage, type SessionPartner } from "./PartnerStage";
-import { RobotAvatar, type RobotMood } from "./RobotAvatar";
+import { RobotAvatar, type RobotFeeling, type RobotMood } from "./RobotAvatar";
 import type { Piece } from "./starters";
 import { TurnAudio } from "./TurnAudio";
 import { TranscriptEditor, transcriptLabel } from "./TranscriptEditor";
@@ -50,6 +55,7 @@ const MODE_KEY = "hanashi.input-mode";
 const THINKING_SOUND_KEY = "hanashi.thinking-sound";
 const FURIGANA_KEY = "hanashi.furigana";
 const AVATAR_KEY = "hanashi.avatar";
+const SCENE_ENGLISH_KEY = "hanashi.scene-english";
 /** In hands-free, a soft sound plays if the reply has not started this long after the turn. */
 const THINKING_CUE_MS = 1500;
 /** Closer than this to the end of the transcript, new turns keep it scrolled to the end. */
@@ -186,6 +192,15 @@ export type WorkspaceLink = {
   situation?: string | null;
   /** Lines the scene manager narrated (ADR 014), each shown after the reply it followed. */
   narrations?: Narration[];
+  /** How the partner feels after their latest reply (ADR 030). */
+  feeling?: RobotFeeling;
+  /** Slash commands (ADR 029): the scene after a /scene direction, and ending the session. */
+  onScene?: (scene: SessionScene) => void;
+  onEndSession?: () => void;
+  /** A group scene (ADR 027): replies hold the lines of the partner and the learner's friend. */
+  group?: boolean;
+  /** Beginners may show narrated lines in English (ADR 025). */
+  beginner?: boolean;
   /** Set while the learner is asked whether to go somewhere. They can also just talk on. */
   move?: { offer: Offer; onAnswer: (go: boolean) => void; busy: boolean } | null;
   /** Set while the partner's wrap-up offer is open: listening is held until the learner picks. */
@@ -238,6 +253,13 @@ export function ConversationPanel({
   const [avatar, setAvatar] = useState(
     () => typeof window === "undefined" || window.localStorage.getItem(AVATAR_KEY) !== "0",
   );
+  // Scene lines in English (ADR 025): beginners only, off unless they choose it.
+  const [sceneEnglishOn, setSceneEnglish] = useState(
+    () => typeof window !== "undefined" && window.localStorage.getItem(SCENE_ENGLISH_KEY) === "1",
+  );
+  const beginner = workspace?.beginner ?? false;
+  const sceneEnglish = beginner && sceneEnglishOn;
+  const [outcome, setOutcome] = useState<CommandOutcome | null>(null);
   const [pttRecording, setPttRecording] = useState(false);
   const [thinkingSound, setThinkingSound] = useState(
     () => typeof window === "undefined" || window.localStorage.getItem(THINKING_SOUND_KEY) !== "0",
@@ -440,6 +462,8 @@ export function ConversationPanel({
 
   const pending = turns?.some(isPending) || turns?.some((t) => isLiveReply(t, interrupted));
   const active = sessionStatus === "active";
+  const isCommand = parseCommand(draft.text) !== null;
+  const menu = matchingCommands(draft.text);
   const canSend = active && !pending && !sending;
   // The AI is talking: sentences playing, a reply's audio playing or about to autoplay, or a
   // streamed reply between two sentences.
@@ -613,8 +637,110 @@ export function ConversationPanel({
     setFailedVoice(outcome === "network" ? voice : null);
   }
 
+  /** A slash command typed in the box (ADR 029). Nothing of it reaches the partner. */
+  async function runCommand(text: string, typed = true) {
+    const command = parseCommand(text);
+    if (!command) return;
+    const clear = () => typed && setDraft({ text: "", ...newIds() });
+    if (!command.known) {
+      setOutcome({
+        kind: "error",
+        text: `Unknown command /${command.name}. Type /help for the list.`,
+      });
+      return;
+    }
+    if (NEEDS_TEXT.has(command.name as "say") && !command.arg) {
+      setOutcome({
+        kind: "error",
+        text:
+          command.name === "say"
+            ? "Say what? For example: /say Can I pay by card?"
+            : "What should happen? For example: /scene it starts to rain",
+      });
+      return;
+    }
+    clear();
+    const failed = (error: unknown, fallback: string) =>
+      setOutcome({ kind: "error", text: errorMessage(error, fallback) });
+    switch (command.name) {
+      case "help":
+        setOutcome({ kind: "help" });
+        return;
+      case "end":
+        setOutcome(null);
+        workspace?.onEndSession?.();
+        return;
+      case "replay": {
+        const replies = panel.current?.querySelectorAll<HTMLAudioElement>(
+          'audio[aria-label^="AI reply audio"]',
+        );
+        const last = replies?.[replies.length - 1];
+        if (!last) setOutcome({ kind: "error", text: "There is no reply to play yet." });
+        else {
+          setOutcome(null);
+          last.currentTime = 0;
+          void last.play()?.catch(() => undefined);
+        }
+        return;
+      }
+      case "english": {
+        const reply = [...(turns ?? [])]
+          .reverse()
+          .find((t) => t.speaker === "assistant" && t.status === "completed" && t.text);
+        if (!reply) {
+          setOutcome({ kind: "error", text: "Your partner has not said anything yet." });
+          return;
+        }
+        setOutcome({ kind: "busy", label: "Translating…" });
+        const { data, error } = await api
+          .POST("/api/v1/turns/{turn_id}/translation", { params: { path: { turn_id: reply.id } } })
+          .catch(() => ({ data: undefined, error: undefined }));
+        if (data) setOutcome({ kind: "text", title: "Your partner said", text: data.text });
+        else failed(error, "The translation could not be made. Try again.");
+        return;
+      }
+      case "suggest":
+      case "say": {
+        setOutcome({ kind: "busy", label: "Thinking of something to say…" });
+        const { data, error } = await api
+          .POST("/api/v1/sessions/{session_id}/suggestions", {
+            params: { path: { session_id: sessionId } },
+            body: { want_to_say: command.name === "say" ? command.arg : null },
+          })
+          .catch(() => ({ data: undefined, error: undefined }));
+        if (data)
+          setOutcome({
+            kind: "suggestions",
+            title: command.name === "say" ? `Ways to say “${command.arg}”` : "You could say",
+            items: data.items,
+          });
+        else failed(error, "No suggestions could be made. Try again.");
+        return;
+      }
+      case "scene": {
+        setOutcome({ kind: "busy", label: "Changing the scene…" });
+        const { data, error } = await api
+          .POST("/api/v1/sessions/{session_id}/scene/direct", {
+            params: { path: { session_id: sessionId } },
+            body: { wish: command.arg },
+          })
+          .catch(() => ({ data: undefined, error: undefined }));
+        if (data) {
+          workspace?.onScene?.(data);
+          setOutcome(null);
+          toEnd();
+        } else failed(error, "The scene could not be changed. Try again.");
+        return;
+      }
+    }
+  }
+
   async function sendText(event?: FormEvent) {
     event?.preventDefault();
+    if (parseCommand(draft.text)) {
+      if (active) await runCommand(draft.text);
+      return;
+    }
     if (!canSend || draft.text.trim() === "") return;
     const outcome = await submit(() =>
       api.POST("/api/v1/sessions/{session_id}/turns", {
@@ -667,6 +793,20 @@ export function ConversationPanel({
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.nativeEvent.isComposing) return;
+    // A command runs on Enter; Tab completes its name.
+    const suggestions = matchingCommands(draft.text);
+    const first = suggestions[0];
+    if (event.key === "Tab" && first) {
+      event.preventDefault();
+      setDraft({ ...draft, text: `/${first.name} ` });
+      return;
+    }
+    if (event.key === "Enter" && !event.shiftKey && parseCommand(draft.text)) {
+      event.preventDefault();
+      void sendText();
+      return;
+    }
     // Enter alone confirms Japanese IME conversion; send only on Ctrl/⌘+Enter outside composition.
     if (
       event.key === "Enter" &&
@@ -731,6 +871,7 @@ export function ConversationPanel({
         <PartnerStage
           scenario={workspace?.scenario}
           mood={mood}
+          feeling={workspace?.feeling}
           avatar={avatar}
           partner={workspace?.partner}
           setting={workspace?.setting}
@@ -753,6 +894,19 @@ export function ConversationPanel({
             />
             <span>Furigana</span>
           </label>
+          {beginner && narrations.length > 0 && (
+            <label className="inline-field">
+              <input
+                type="checkbox"
+                checked={sceneEnglishOn}
+                onChange={(e) => {
+                  setSceneEnglish(e.target.checked);
+                  window.localStorage.setItem(SCENE_ENGLISH_KEY, e.target.checked ? "1" : "0");
+                }}
+              />
+              <span>Scene in English</span>
+            </label>
+          )}
         </div>
         {/* Focusable so that the keyboard can scroll it. */}
         <div
@@ -819,9 +973,19 @@ export function ConversationPanel({
                     />
                     {narrations
                       .filter((n) => n.after_turn_id === t.id)
-                      .map((n) => (
-                        <li key={n.after_turn_id} className="narration" lang="ja">
-                          {n.text}
+                      .map((n, i) => (
+                        <li
+                          key={`${n.after_turn_id}-${i}`}
+                          className="narration"
+                          lang={sceneEnglish && n.en ? "en" : "ja"}
+                        >
+                          <span>
+                            {sceneEnglish && n.en ? (
+                              n.en
+                            ) : (
+                              <RubyText ruby={n.ruby} furigana={furigana} />
+                            )}
+                          </span>
                         </li>
                       ))}
                   </Fragment>
@@ -848,8 +1012,12 @@ export function ConversationPanel({
       <p role="status" className="visually-hidden">
         {announcement}
       </p>
-      <p aria-live="polite" className="visually-hidden" lang="ja">
-        {narrations.at(-1)?.text}
+      <p
+        aria-live="polite"
+        className="visually-hidden"
+        lang={sceneEnglish && narrations.at(-1)?.en ? "en" : "ja"}
+      >
+        {(sceneEnglish && narrations.at(-1)?.en) || narrations.at(-1)?.text}
       </p>
 
       {live ? (
@@ -875,6 +1043,29 @@ export function ConversationPanel({
               Retry sending the recording
             </button>
           )}
+          {outcome && (
+            <CommandResult
+              outcome={outcome}
+              furigana={furigana}
+              onUse={(text) => {
+                setDraft({ text, ...newIds() });
+                setTyping(true);
+                setOutcome(null);
+              }}
+              onClose={() => setOutcome(null)}
+            />
+          )}
+          {typing && menu.length > 0 && (
+            <ul className="command-menu" aria-label="Commands">
+              {menu.map((c) => (
+                <li key={c.name}>
+                  <button type="button" onClick={() => setDraft({ ...draft, text: `/${c.name} ` })}>
+                    <code>{c.usage}</code> <span className="muted">{c.description}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           {typing && (
             <form id={`${id}-typed`} onSubmit={sendText} className="typed">
               <label htmlFor={`${id}-input`} className="visually-hidden">
@@ -888,7 +1079,7 @@ export function ConversationPanel({
                 maxLength={MAX_CHARS}
                 value={draft.text}
                 disabled={!active}
-                placeholder="日本語で入力"
+                placeholder="日本語で入力 (/ for commands)"
                 aria-describedby={`${id}-hint`}
                 onChange={(e) => setDraft({ ...draft, text: e.target.value })}
                 onKeyDown={onKeyDown}
@@ -897,12 +1088,15 @@ export function ConversationPanel({
                 <button
                   type="submit"
                   className="primary"
-                  disabled={!canSend || draft.text.trim() === ""}
+                  disabled={
+                    !(isCommand ? active && outcome?.kind !== "busy" : canSend) ||
+                    draft.text.trim() === ""
+                  }
                 >
-                  {sending ? "Sending…" : "Send"}
+                  {isCommand ? "Run" : sending ? "Sending…" : "Send"}
                 </button>
                 <span id={`${id}-hint`} className="muted">
-                  Ctrl+Enter (⌘+Enter) to send
+                  {isCommand ? "Enter to run" : "Ctrl+Enter (⌘+Enter) to send"}
                 </span>
               </div>
             </form>
@@ -938,6 +1132,12 @@ export function ConversationPanel({
               />
             )}
             <div className="dock-end">
+              {active && (
+                <ActionsMenu
+                  side="up"
+                  onRun={(name, arg) => void runCommand(`/${name} ${arg}`, false)}
+                />
+              )}
               <Popover
                 label="Options"
                 side="up"
@@ -1061,7 +1261,13 @@ function TurnItem({
       aria-current={selected ? "true" : undefined}
     >
       <span className="turn-speaker">
-        {learner ? "You" : <PartnerName partner={workspace?.partner} />}
+        {learner ? (
+          "You"
+        ) : workspace?.group ? (
+          "Group"
+        ) : (
+          <PartnerName partner={workspace?.partner} />
+        )}
         {transcriptLabel(turn) && <span className="muted"> · {transcriptLabel(turn)}</span>}
       </span>
       {learner && turn.text ? (
@@ -1112,6 +1318,7 @@ function TurnItem({
         (turn.text ? <span className="muted turn-state">Still replying…</span> : <ThinkingDots />)}
 
       {!(learner && turn.text) && audio}
+      {!learner && turn.status === "completed" && turn.text && <TranslateReply turnId={turn.id} />}
       {!learner && turn.status === "completed" && turn.audio?.status === "pending" && (
         <span className="muted turn-state">Generating speech…</span>
       )}

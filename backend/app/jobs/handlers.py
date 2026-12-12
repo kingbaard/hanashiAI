@@ -43,11 +43,14 @@ from app.db.models import (
     TranscriptRevision,
     Turn,
 )
+from app.domain.group import Cast, Voices, parts
 from app.domain.happenings import NarrationKind, next_idea
 from app.domain.laughter import spoken_form
 from app.domain.objectives import Objective, clean_objectives, template_objectives
-from app.domain.personas import persona_for
+from app.domain.personas import companion_for, persona_for
 from app.domain.scenes import (
+    FEELINGS,
+    PartnerFeeling,
     SceneState,
     action_tools,
     apply_calls,
@@ -58,8 +61,8 @@ from app.domain.scenes import (
     tool_schemas,
     tracks_moves,
 )
-from app.domain.setup import load_setup
-from app.domain.voices import VoiceCasting, usable_voice
+from app.domain.setup import about_learner, load_setup
+from app.domain.voices import VoiceCasting, match_voice, usable_voice
 from app.jobs.queue import ClaimedJob, enqueue
 from app.providers.errors import ProviderError, ProviderErrorCode
 from app.providers.protocols import AudioStore
@@ -68,6 +71,7 @@ from app.providers.style_models import planned_model_id
 from app.providers.types import (
     ConversationContext,
     ConversationReply,
+    FeelingOutput,
     ObjectivesInput,
     ProviderUsage,
     ReplyAnalysisInput,
@@ -129,6 +133,45 @@ def _ms(start: float) -> int:
 def _voice(ctx: JobContext, session: ConversationSession | None) -> str:
     """The voice to speak with: the one chosen for the session's partner (ADR 019)."""
     return usable_voice(ctx.providers.tts_voices, session.voice if session else None, ctx.providers.tts_voice)
+
+
+def _cast(ctx: JobContext, session: ConversationSession | None) -> Cast:
+    """The voices of a reply: the partner's, and in a group scene the friend's (ADR 027), which is
+    matched to the friend and differs from the partner's when the provider offers another."""
+    voice = _voice(ctx, session)
+    setup = load_setup(session.setup) if session else None
+    if session is None or setup is None or not setup.group:
+        return Cast(voice)
+    partner = persona_for(session.scenario, session.id, setup)
+    friend = companion_for(session.id, partner)
+    others = [v for v in ctx.providers.tts_voices if v.id != voice]
+    friends_voice = (
+        match_voice(others, gender=friend.gender, age=friend.age, seed=friend.seed).id if others else voice
+    )
+    return Cast(voice, {partner.name: voice, friend.name: friends_voice})
+
+
+async def _say(
+    ctx: JobContext, text: str, cast: Cast, *, session_id: uuid.UUID, turn_id: uuid.UUID
+) -> tuple[SynthesizedAudio, bytes]:
+    """A whole reply spoken at once, line by line in each speaker's voice."""
+    cfg = ctx.providers.tts_config
+    pieces = parts(text, cast) if cast.by_name else [(cast.voice, text)]
+    spoken: list[SynthesizedAudio] = []
+    for voice, words in pieces or [(cast.voice, text)]:
+        audio, _ = await _timed(
+            ctx,
+            ctx.providers.tts.synthesize(spoken_form(words), voice=voice),
+            stage="tts",
+            provider=cfg.provider,
+            model_id=cfg.model_id,
+            session_id=session_id,
+            turn_id=turn_id,
+        )
+        spoken.append(audio)
+    if len(spoken) == 1:
+        return spoken[0], spoken[0].audio
+    return spoken[0], concat_wav([a.audio for a in spoken])
 
 
 async def _completed_reply(db: AsyncSession, learner_id: uuid.UUID) -> Turn | None:
@@ -475,10 +518,10 @@ class ConversationReplyHandler:
                 await db.rollback()
                 return
             reply_id, session_id, accepted_at = assistant.id, session.id, learner.created_at
-            voice = _voice(ctx, session)
+            cast = _cast(ctx, session)
 
         stream = _ReplyStream(
-            ctx, reply_id=reply_id, session_id=session_id, accepted_at=accepted_at, voice=voice
+            ctx, reply_id=reply_id, session_id=session_id, accepted_at=accepted_at, cast=cast
         )
         try:
             reply = await stream.run(context, learner_id)
@@ -583,13 +626,14 @@ class _ReplyStream:
         reply_id: uuid.UUID,
         session_id: uuid.UUID,
         accepted_at: datetime,
-        voice: str,
+        cast: Cast,
     ) -> None:
         self.ctx = ctx
         self.reply_id = reply_id
         self.session_id = session_id
         self.accepted_at = accepted_at
-        self.voice = voice
+        self.cast = cast
+        self.voices = Voices(cast)  # who speaks each sentence, in order
         self.visible = ""  # reply text so far (what the learner sees)
         self.sentences: asyncio.Queue[tuple[int, str] | None] = asyncio.Queue()
         self.audio: list[SynthesizedAudio] = []
@@ -671,13 +715,14 @@ class _ReplyStream:
         cfg = self.ctx.providers.tts_config
         while (item := await self.sentences.get()) is not None and not self.aborted:
             seq, sentence = item
+            voice, words = self.voices.next(sentence)
             if self.speech_error is not None:
                 await self._set_chunk(seq, status="failed")
                 continue
             try:
                 audio, _ = await _timed(
                     self.ctx,
-                    self.ctx.providers.tts.synthesize(spoken_form(sentence), voice=self.voice),
+                    self.ctx.providers.tts.synthesize(spoken_form(words), voice=voice),
                     stage="tts",
                     provider=cfg.provider,
                     model_id=cfg.model_id,
@@ -742,21 +787,14 @@ class _ReplyStream:
                 joined = concat_wav([a.audio for a in self.audio])
         if audio is None or joined is None:
             # Not joinable (or nothing was spoken): synthesize the full text once instead.
-            cfg = self.ctx.providers.tts_config
             try:
-                full, _ = await _timed(
-                    self.ctx,
-                    self.ctx.providers.tts.synthesize(spoken_form(full_text), voice=self.voice),
-                    stage="tts",
-                    provider=cfg.provider,
-                    model_id=cfg.model_id,
-                    session_id=self.session_id,
-                    turn_id=self.reply_id,
+                audio, joined = await _say(
+                    self.ctx, full_text, self.cast, session_id=self.session_id, turn_id=self.reply_id
                 )
-            except ProviderError as exc:
-                await _mark_audio_failed(self.ctx, self.reply_id, exc.code.value)
+            except (ProviderError, IncompatibleWav) as exc:
+                code = exc.code.value if isinstance(exc, ProviderError) else "invalid_response"
+                await _mark_audio_failed(self.ctx, self.reply_id, code)
                 return
-            audio, joined = full, full.audio
         await _store_reply_audio(self.ctx, self.reply_id, audio, joined)
 
 
@@ -771,19 +809,10 @@ class SynthesizeReplyHandler:
             if turn is None or turn.ai_text is None or turn.ai_audio_status == "ready":
                 return
             text, session_id = turn.ai_text, turn.session_id
-            voice = _voice(ctx, await db.get(ConversationSession, session_id))
+            cast = _cast(ctx, await db.get(ConversationSession, session_id))
 
-        cfg = ctx.providers.tts_config
-        audio, _ = await _timed(
-            ctx,
-            ctx.providers.tts.synthesize(spoken_form(text), voice=voice),
-            stage="tts",
-            provider=cfg.provider,
-            model_id=cfg.model_id,
-            session_id=session_id,
-            turn_id=turn_id,
-        )
-        await _store_reply_audio(ctx, turn_id, audio)
+        audio, joined = await _say(ctx, text, cast, session_id=session_id, turn_id=turn_id)
+        await _store_reply_audio(ctx, turn_id, audio, joined)
 
     async def on_permanent_failure(self, ctx: JobContext, job: ClaimedJob, error_code: str) -> None:
         async with ctx.sessionmaker() as db:
@@ -864,6 +893,7 @@ class AnalyzeReplyHandler:
             explanation_language="ja" if explanation_language == "ja" else "en",
             speaking_style=style,
             situation=setup.situation if setup else None,
+            learner=about_learner(setup),
         )
 
         output, _ = await _timed(
@@ -1232,15 +1262,21 @@ class ManageSceneHandler:
                 partner=f"{persona.name}, {persona.described or persona.who}",
             )
 
-        output, _ = await _timed(
-            ctx,
-            ctx.providers.scene_manager.manage(context),
-            stage="scene_manager",
-            provider=cfg.provider,
-            model_id=cfg.model_id,
-            session_id=session_id,
-            turn_id=reply_id,
-        )
+        # How the partner feels (ADR 030) is asked at the same time; it only changes the robot's face.
+        feeling_task = asyncio.create_task(self._feel(ctx, context, reply_id))
+        try:
+            output, _ = await _timed(
+                ctx,
+                ctx.providers.scene_manager.manage(context),
+                stage="scene_manager",
+                provider=cfg.provider,
+                model_id=cfg.model_id,
+                session_id=session_id,
+                turn_id=reply_id,
+            )
+        except BaseException:
+            feeling_task.cancel()
+            raise
         calls, versions = output.calls, [output.prompt_version]
         if tracks_moves(state) and not any(c.name == "end_conversation" for c in calls):
             moved = await self._ask(
@@ -1259,6 +1295,8 @@ class ManageSceneHandler:
             and not (narration == "character" and apart)  # nobody sees them, as on the phone
             else None
         )
+
+        feeling = await feeling_task
 
         async with ctx.sessionmaker() as db:
             session = await db.get(ConversationSession, session_id, with_for_update=True)
@@ -1289,6 +1327,13 @@ class ManageSceneHandler:
                     actor=actor,
                 )
                 applied += narrated
+            if feeling is not None:
+                felt = PartnerFeeling(
+                    feeling=feeling.feeling,
+                    after_turn_id=str(reply_id),
+                    prompt_version=feeling.prompt_version,
+                )
+                new_state = new_state.model_copy(update={"feeling": felt})
             db.add(
                 SceneStateRow(
                     session_id=session_id,
@@ -1324,6 +1369,28 @@ class ManageSceneHandler:
             idea = next_idea(context.scenario, uuid.UUID(context.session_id), events)
             update |= {"tools": tuple(narration_tools()), "narration": True, "idea": idea}
         return await self._ask(ctx, context.model_copy(update=update), reply_id)
+
+    @staticmethod
+    async def _feel(ctx: JobContext, context: SceneManagerInput, reply_id: uuid.UUID) -> FeelingOutput | None:
+        """How the partner feels (ADR 030), or None if unknown: a failure or a word not on the list
+        leaves the robot's face as it was."""
+        cfg = ctx.providers.scene_manager_config
+        try:
+            output, _ = await _timed(
+                ctx,
+                ctx.providers.scene_manager.feel(context),
+                stage="scene_feeling",
+                provider=cfg.provider,
+                model_id=cfg.model_id,
+                session_id=uuid.UUID(context.session_id),
+                turn_id=reply_id,
+            )
+        except ProviderError as exc:
+            log.warning(
+                "scene_feeling failed", extra={"turn_id": str(reply_id), "error_code": exc.code.value}
+            )
+            return None
+        return output if output.feeling in FEELINGS else None
 
     @staticmethod
     async def _ask(

@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 from app.domain.catalog import SCENARIOS_BY_ID
 from app.providers.types import SessionTitleInput
 
-PROMPT_VERSION = "session-title-prompt-1"
+PROMPT_VERSION = "session-title-prompt-2"  # 2: asks for the detail that sets it apart
 
 # Longest title kept, in Unicode code points.
 MAX_TITLE_CHARS = 60
@@ -28,8 +28,10 @@ partner, for the learner's list of past conversations. The title names what was 
 like a chat or email subject line.
 
 - Write it in {language}. {length}
-- Base it only on the turns: name the main subject actually discussed. If nothing beyond \
-greetings was said, name the scenario instead.
+- Base it only on the turns: name the main subject actually discussed, with the detail that sets \
+this conversation apart from others in the same scenario (what, where or which one). Use only \
+details that were said, and do not list every topic. If nothing beyond greetings was said, name \
+the scenario instead.
 - No quotation marks, emoji, hashtags, dates or trailing punctuation. Do not mention the \
 learner, the AI, "conversation", "practice" or "Japanese lesson", and do not comment on the \
 learner's Japanese.

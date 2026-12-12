@@ -20,10 +20,13 @@ from pydantic import BaseModel, ValidationError
 
 from app.domain.scenes import ToolCall
 from app.prompts import analysis as analysis_prompt
+from app.prompts import feeling as feeling_prompt
 from app.prompts import objectives as objectives_prompt
 from app.prompts import scene_manager as scene_prompt
 from app.prompts import session_summary as summary_prompt
 from app.prompts import session_title as title_prompt
+from app.prompts import suggestions as suggestions_prompt
+from app.prompts import translation as translation_prompt
 from app.prompts import voice_casting as voice_prompt
 from app.prompts.conversation import PROMPT_VERSION, build_messages
 from app.providers.chat_client import ChatClient, adapter_model_id
@@ -41,6 +44,7 @@ from app.providers.types import (
     ConversationReply,
     DictionaryRef,
     FeedbackItem,
+    FeelingOutput,
     ObjectivesInput,
     ObjectivesOutput,
     ProviderUsage,
@@ -52,7 +56,12 @@ from app.providers.types import (
     SessionAnalysisOutput,
     SessionTitleInput,
     SessionTitleOutput,
+    Suggestion,
+    SuggestionInput,
+    SuggestionOutput,
     SummaryPoint,
+    TranslationInput,
+    TranslationOutput,
     VoiceCastingInput,
     VoiceCastingOutput,
 )
@@ -533,6 +542,40 @@ class OpenAICompatibleAnalysisModel:
             usage=usage,
         )
 
+    async def translate(self, context: TranslationInput) -> TranslationOutput:
+        """An English translation of one AI reply (ADR 028); as quick as a title."""
+        wire, data, usage = await self._structured(
+            translation_prompt.build_messages(context),
+            translation_prompt.WireTranslation,
+            "reply_translation",
+            translation_prompt.json_schema(),
+            reasoning_effort=self._title_reasoning_effort,
+        )
+        return TranslationOutput(
+            text=wire.translation,
+            provider=PROVIDER,
+            model_id=str(data.get("model") or self.model_id),
+            prompt_version=translation_prompt.PROMPT_VERSION,
+            usage=usage,
+        )
+
+    async def suggest(self, context: SuggestionInput) -> SuggestionOutput:
+        """What the learner could say next, or ways to say something (ADR 029)."""
+        wire, data, usage = await self._structured(
+            suggestions_prompt.build_messages(context),
+            suggestions_prompt.WireSuggestions,
+            "suggestions",
+            suggestions_prompt.json_schema(),
+            reasoning_effort=self._title_reasoning_effort,
+        )
+        return SuggestionOutput(
+            items=tuple(Suggestion(ja=s.ja, en=s.en) for s in wire.suggestions[: suggestions_prompt.COUNT]),
+            provider=PROVIDER,
+            model_id=str(data.get("model") or self.model_id),
+            prompt_version=suggestions_prompt.PROMPT_VERSION,
+            usage=usage,
+        )
+
 
 # Tool calls some local models write as text instead of using the tool channel:
 # ``<tool_call>{"name": ..., "arguments": {...}}</tool_call>`` or ``name {"arg": ...}``.
@@ -606,7 +649,7 @@ class OpenAICompatibleSceneManager:
             "messages": scene_prompt.build_messages(context),
             "tools": list(context.tools),
             "temperature": scene_prompt.NARRATION_TEMPERATURE
-            if context.narration or context.action
+            if context.narration or context.action or context.direction
             else self._temperature,
             "max_tokens": 400,
             "stream": False,
@@ -640,7 +683,9 @@ class OpenAICompatibleSceneManager:
             calls=tuple(calls),
             provider=PROVIDER,
             model_id=str(data.get("model") or self.model_id),
-            prompt_version=scene_prompt.NARRATION_PROMPT_VERSION
+            prompt_version=scene_prompt.DIRECTION_PROMPT_VERSION
+            if context.direction
+            else scene_prompt.NARRATION_PROMPT_VERSION
             if context.narration
             else scene_prompt.LOCATE_PROMPT_VERSION
             if context.locate
@@ -676,6 +721,23 @@ class OpenAICompatibleSceneManager:
             provider=PROVIDER,
             model_id=model_id,
             prompt_version=objectives_prompt.PROMPT_VERSION,
+            usage=usage,
+        )
+
+    async def feel(self, context: SceneManagerInput) -> FeelingOutput:
+        """How the partner feels after their latest reply (ADR 030); the caller checks it."""
+        parsed, model_id, usage = await self._json(
+            "feeling",
+            feeling_prompt.build_messages(context),
+            feeling_prompt.json_schema(),
+            temperature=0,
+            max_tokens=20,
+        )
+        return FeelingOutput(
+            feeling=str(parsed.get("feeling")),
+            provider=PROVIDER,
+            model_id=model_id,
+            prompt_version=feeling_prompt.PROMPT_VERSION,
             usage=usage,
         )
 

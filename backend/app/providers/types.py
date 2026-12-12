@@ -90,6 +90,8 @@ class ConversationContext(_Frozen):
     persona: Persona | None = None
     # What the learner asked for (ADR 017).
     setup: SessionSetup | None = None
+    # Group scene (ADR 027): the learner's friend, voiced by the same model.
+    companion: Persona | None = None
     # Something said anywhere in the session, also before ``history``, suggests that someone is
     # under 18 (ADR 021).
     minor_possible: bool = False
@@ -189,6 +191,8 @@ class ReplyAnalysisInput(_Frozen):
     speaking_style: str = "standard"
     # The situation as the learner described it before the session (ADR 017).
     situation: str | None = None
+    # Who the learner said they are (ADR 026): what they say about themselves is not checked.
+    learner: str | None = None
 
 
 class ReplyAnalysisOutput(_Frozen):
@@ -354,6 +358,46 @@ class SessionTitleOutput(_Frozen):
     usage: ProviderUsage | None = None
 
 
+class TranslationInput(_Frozen):
+    """One AI reply to translate into English (ADR 028), with the lines before it as context."""
+
+    text: str
+    before: tuple[str, ...] = ()
+
+
+class SuggestionInput(_Frozen):
+    """What the learner could say next (/suggest), or ways to say ``want_to_say`` (/say); ADR 029."""
+
+    scenario: str
+    target_register: str
+    skill_level: str = "beginner"
+    turns: tuple[str, ...] = ()  # "Learner: …" / "Partner: …", oldest first
+    partner: str | None = None  # name and who they are, so a line can use the name
+    situation: str | None = None
+    want_to_say: str | None = None
+
+
+class Suggestion(_Frozen):
+    ja: str
+    en: str
+
+
+class SuggestionOutput(_Frozen):
+    items: tuple[Suggestion, ...]
+    provider: str
+    model_id: str
+    prompt_version: str | None = None
+    usage: ProviderUsage | None = None
+
+
+class TranslationOutput(_Frozen):
+    text: str
+    provider: str
+    model_id: str
+    prompt_version: str | None = None
+    usage: ProviderUsage | None = None
+
+
 # ----------------------------------------------------------------- scene manager (ADR 009)
 
 
@@ -372,6 +416,7 @@ class SceneManagerInput(_Frozen):
     partner: str | None = None  # who the partner plays, for what they do (ADR 024)
     narration: bool = False  # asks for something to happen instead of for a record (ADR 014)
     action: bool = False  # asks what the partner does while saying the reply (ADR 024)
+    direction: str | None = None  # the learner's /scene wish (ADR 029)
     idea: str | None = None  # with ``narration``: what happens, for the manager to fit and phrase
     moves: bool = False  # asks only about where the characters are (ADR 022, 023)
     locate: bool = False  # asks where the learner's own scene starts; no turns yet (ADR 022)
@@ -381,6 +426,16 @@ class SceneManagerOutput(_Frozen):
     model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
 
     calls: tuple[ToolCall, ...]
+    provider: str
+    model_id: str
+    prompt_version: str
+    usage: ProviderUsage | None = None
+
+
+class FeelingOutput(_Frozen):
+    """How the partner feels after their latest reply (ADR 030), unchecked."""
+
+    feeling: str
     provider: str
     model_id: str
     prompt_version: str

@@ -85,3 +85,16 @@ describe("avatar in the conversation", () => {
     expect(screen.queryByRole("img", { name: /AI partner/ })).not.toBeInTheDocument();
   });
 });
+
+describe("feelings (ADR 030)", () => {
+  it("are shown with any mood but sleeping or confused", () => {
+    const { rerender } = render(<RobotAvatar mood="speaking" feeling="sad" />);
+    expect(
+      screen.getByRole("img", { name: "AI partner: speaking, looks sad" }),
+    ).toBeInTheDocument();
+    rerender(<RobotAvatar mood="sleeping" feeling="sad" />);
+    expect(screen.getByRole("img", { name: "AI partner: session not active" })).toBeInTheDocument();
+    rerender(<RobotAvatar mood="idle" feeling="neutral" />);
+    expect(screen.getByRole("img", { name: "AI partner: waiting" })).toBeInTheDocument();
+  });
+});

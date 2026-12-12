@@ -8,6 +8,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.schemas.dictionary import Ruby
+
 MAX_TURN_TEXT_CHARS = 500
 
 TurnStatus = Literal["queued", "processing", "completed", "failed"]
@@ -215,3 +217,37 @@ class Transcript(BaseModel):
     current_revision_no: int
     confirmed: bool
     revisions: list[TranscriptRevision] = Field(description="Oldest first.")
+
+
+class ReplyTranslation(BaseModel):
+    """An English translation of an AI reply, made when the learner asked (ADR 028)."""
+
+    text: str = Field(description="The reply in English; group replies keep one line per speaker.")
+    language: Literal["en"] = "en"
+    model_id: str
+    prompt_version: str | None = None
+    generated_at: datetime
+
+
+class SuggestionRequest(BaseModel):
+    """/suggest (empty) or /say (``want_to_say``), ADR 029."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    want_to_say: str | None = Field(
+        default=None, max_length=200, description="What the learner wants to say, in any language."
+    )
+
+
+class SuggestedLine(BaseModel):
+    ja: str
+    en: str
+    ruby: list[Ruby] = Field(description="Furigana for ``ja``; the texts join to it.")
+
+
+class Suggestions(BaseModel):
+    """Things the learner could say now. Help only: not stored, not counted, not analysed."""
+
+    items: list[SuggestedLine]
+    model_id: str
+    prompt_version: str | None = None

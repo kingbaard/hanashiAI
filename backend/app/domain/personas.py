@@ -299,6 +299,14 @@ def persona_for(scenario: str, session_id: uuid.UUID, setup: SessionSetup | None
     return persona.model_copy(update=update)
 
 
+def companion_for(session_id: uuid.UUID, partner: Persona) -> Persona:
+    """The learner's friend in a group scene (ADR 027): from the free-conversation pool, never
+    with the partner's name."""
+    pool = [p for p in _POOLS["free_conversation"] if p.name != partner.name]
+    rng = random.Random(session_id.int ^ 0xF12E7D)  # noqa: S311 - variety, not security
+    return rng.choice(pool).model_copy(update={"seed": rng.randrange(1 << 16)})
+
+
 def _from_pool(scenario: str, session_id: uuid.UUID) -> Persona:
     pool = _POOLS.get(scenario) or _POOLS["free_conversation"]
     rng = random.Random(session_id.int ^ 0x9E750A)  # noqa: S311 - variety, not security

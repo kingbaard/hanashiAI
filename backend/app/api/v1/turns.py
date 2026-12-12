@@ -19,13 +19,14 @@ from app.schemas.dictionary import TurnTokens
 from app.schemas.turns import (
     InterruptRequest,
     RegenerateRequest,
+    ReplyTranslation,
     TextTurnCreate,
     Transcript,
     TranscriptUpdate,
     TurnEvents,
     TurnList,
 )
-from app.services import analysis, text_annotations, transcripts, turns
+from app.services import analysis, text_annotations, transcripts, translations, turns
 from app.services.errors import DomainError, NotFound
 
 router = APIRouter(tags=["turns"])
@@ -230,6 +231,21 @@ async def regenerate_reply(
         expected_revision_no=body.expected_revision_no,
         store=request.app.state.audio_store,
     )
+
+
+@router.post(
+    "/turns/{turn_id}/translation",
+    response_model=ReplyTranslation,
+    operation_id="translateReply",
+    responses=error_responses(403, 404, 409, 503),
+)
+async def translate_reply(
+    turn_id: uuid.UUID, request: Request, db: DbSession, user: CurrentUser
+) -> ReplyTranslation:
+    """An English translation of a finished AI reply (ADR 028), made by the analysis model on the
+    first request and kept while the reply's text is unchanged. 409 ``not_translatable``: not a
+    finished AI reply; 503 ``translation_unavailable``: the model failed, try again."""
+    return await translations.translate_reply(db, user, turn_id, request.app.state.providers.analysis)
 
 
 @router.post(

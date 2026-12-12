@@ -23,9 +23,11 @@ from app.domain.happenings import IDEAS, next_idea
 from app.domain.scenes import (
     MAX_CALLS,
     SHOPS_BY_ID,
+    Place,
     SceneState,
     ToolCall,
     apply_calls,
+    move_english,
     new_scene,
     tool_schemas,
 )
@@ -507,9 +509,11 @@ async def test_something_happens_now_and_then_and_the_partner_notices(
     assert (len(manager.inputs), len(manager.narration_inputs)) == (3, 1)
     first = next_idea("free_conversation", uuid.UUID(sid), 0)
     assert manager.narration_inputs[0].idea == first
-    assert (await _scene_api(api, sid))["narrations"] == [
-        {"kind": "event", "text": "外で雨が降り始める。", "after_turn_id": replies[2]}
-    ]
+    [line] = (await _scene_api(api, sid))["narrations"]
+    ruby = line.pop("ruby")
+    assert line.pop("en") is None  # the fake gave no English
+    assert line == {"kind": "event", "text": "外で雨が降り始める。", "after_turn_id": replies[2]}
+    assert "".join(r["text"] for r in ruby) == line["text"] and {"text": "雨", "reading": "あめ"} in ruby
     manager.narration = ToolCall("narrate", {"text": "猫が歩いてくる。"})
     later = [await _exchange(api, ctx, sid, f"雨ですね{n}。") for n in range(3)]
     assert partner.inputs[3].history[-1].narration == "外で雨が降り始める。"
@@ -610,6 +614,18 @@ def _act(text: str, actor: str | None = None, narration: Any = "character") -> t
     call = ToolCall("act", {"text": text})
     new, [applied] = apply_calls(SceneState(), (call,), reply_turn_id=REPLY, narration=narration, actor=actor)
     return (new.narrations[0].text if new.narrations else None), applied.note
+
+
+def test_lines_keep_a_short_english_version() -> None:
+    def english(en: object) -> str | None:
+        call = ToolCall("act", {"text": "手を振ります。", "en": en})
+        new, _ = apply_calls(SceneState(), (call,), reply_turn_id=REPLY, narration="character")
+        return new.narrations[0].en
+
+    assert english("waves at the learner") == "Waves at you."
+    assert english("Waves.") == "Waves."
+    assert english("手を振ります") is None and english(None) is None and english("x" * 121) is None
+    assert move_english(Place(ja="公園", en="the park")) == "You went to the park."
 
 
 def test_an_action_names_the_partner_as_the_learner_knows_them() -> None:

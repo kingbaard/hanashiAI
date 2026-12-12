@@ -87,17 +87,26 @@ describe("scene card", () => {
   });
 
   it("shows a narrated line after the reply it followed", async () => {
-    const line = { kind: "event", text: "外で雨が降り始める。", after_turn_id: "a1" };
+    const ruby = [
+      { text: "雨", reading: "あめ" },
+      { text: "です。", reading: null },
+    ];
+    const line = { kind: "event", text: "雨です。", ruby, after_turn_id: "a1", en: "It rains." };
     setup(scene({ narrations: [line] }), [
       ...TURNS,
       turn({ id: "l2", sequence_no: 3, status: "completed" }),
     ]);
     render(<SessionWorkspace sessionId={ID} />);
     const list = await screen.findByRole("list", { name: "Conversation turns" });
-    const shown = await within(list).findByText(line.text);
+    const reading = await within(list).findByText("あめ");
     const items = within(list).getAllByRole("listitem");
-    expect(items.indexOf(shown)).toBe(2); // learner, reply, narration, learner
     expect(items).toHaveLength(4);
+    expect(items[2]).toContainElement(reading); // learner, reply, narration, learner
+    await userEvent.click(screen.getByRole("checkbox", { name: "Furigana" }));
+    expect(items[2]).toHaveTextContent(/^雨です。$/);
+    await userEvent.click(screen.getByRole("checkbox", { name: "Scene in English" }));
+    expect(items[2]).toHaveTextContent(/^It rains\.$/);
+    expect(items[2]).toHaveAttribute("lang", "en");
   });
 
   it("is absent for scenarios without a scene", async () => {
@@ -222,5 +231,127 @@ describe("wrap-up offer", () => {
     render(<SessionWorkspace sessionId={ID} />);
     await screen.findByRole("table", { name: "Menu" });
     expect(screen.queryByRole("region", { name: "Conversation finished" })).not.toBeInTheDocument();
+  });
+});
+
+describe("slash commands (ADR 029)", () => {
+  async function typed(more: Parameters<typeof mockApi>[0] = {}, body: unknown = scene()) {
+    const calls = setup(body, TURNS, more);
+    const user = userEvent.setup();
+    render(<SessionWorkspace sessionId={ID} />);
+    await user.click(await screen.findByRole("button", { name: "Type instead" }));
+    const box = screen.getByRole("textbox", { name: /Typed reply/ });
+    return { calls, user, box };
+  }
+
+  it("lists the commands while typing a slash and completes one with Tab", async () => {
+    const { user, box } = await typed();
+    await user.type(box, "/s");
+    const menu = screen.getByRole("list", { name: "Commands" });
+    expect(
+      within(menu)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual([
+      "/suggest Three things you could say now",
+      "/say <English> How to say something in Japanese",
+      "/scene <what happens> Change the scene",
+    ]);
+    await user.keyboard("{Tab}");
+    expect(box).toHaveValue("/suggest ");
+    await user.clear(box);
+    await user.type(box, "/help{Enter}");
+    expect(screen.getByRole("region", { name: "Command result" })).toHaveTextContent("/replay");
+  });
+
+  it("suggests replies that can be used, without sending anything", async () => {
+    const items = [
+      { ja: "雨です。", en: "It's raining.", ruby: [{ text: "雨です。", reading: null }] },
+    ];
+    const { calls, user, box } = await typed({
+      [`POST /api/v1/sessions/${ID}/suggestions`]: () => ({
+        status: 200,
+        body: { items, model_id: "fake", prompt_version: null },
+      }),
+    });
+    await user.type(box, "/say It is raining{Enter}");
+    const result = await screen.findByRole("region", { name: "Command result" });
+    expect(result).toHaveTextContent("Ways to say “It is raining”");
+    expect(calls.find((c) => c.path.endsWith("/suggestions"))?.body).toEqual({
+      want_to_say: "It is raining",
+    });
+    await user.click(within(result).getByRole("button", { name: "Use" }));
+    expect(box).toHaveValue("雨です。");
+    expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/turns"))).toBe(false);
+  });
+
+  it("changes the scene and shows the new line", async () => {
+    const line = {
+      kind: "direction",
+      text: "雪です。",
+      ruby: [{ text: "雪です。", reading: null }],
+      after_turn_id: "a1",
+      en: "It snows.",
+    };
+    const { calls, user, box } = await typed({
+      [`POST /api/v1/sessions/${ID}/scene/direct`]: () => ({
+        status: 200,
+        body: scene({ narrations: [line] }),
+      }),
+    });
+    await user.type(box, "/scene it snows{Enter}");
+    const list = await screen.findByRole("list", { name: "Conversation turns" });
+    expect(await within(list).findByText("雪です。")).toBeInTheDocument();
+    expect(calls.find((c) => c.path.endsWith("/scene/direct"))?.body).toEqual({ wish: "it snows" });
+    expect(box).toHaveValue("");
+  });
+
+  it("explains an unknown command or a refusal", async () => {
+    const { user, box } = await typed({
+      [`POST /api/v1/sessions/${ID}/scene/direct`]: () => ({
+        status: 409,
+        body: { error: { code: "cannot_direct", message: "Dragons do not fit here." } },
+      }),
+    });
+    await user.type(box, "/fly{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Unknown command /fly");
+    await user.clear(box);
+    await user.type(box, "/scene a dragon lands{Enter}");
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("Dragons do not fit here."),
+    );
+  });
+  it("runs the same commands from the Actions menu", async () => {
+    const items = [
+      { ja: "雨です。", en: "It's raining.", ruby: [{ text: "雨です。", reading: null }] },
+    ];
+    const calls = setup(scene(), TURNS, {
+      [`POST /api/v1/sessions/${ID}/suggestions`]: () => ({
+        status: 200,
+        body: { items, model_id: "fake", prompt_version: null },
+      }),
+    });
+    const user = userEvent.setup();
+    render(<SessionWorkspace sessionId={ID} />);
+    await user.click(await screen.findByText("Actions"));
+    await user.click(screen.getByRole("button", { name: /How do I say/ }));
+    await user.type(screen.getByLabelText("How do I say"), "It is raining");
+    await user.click(screen.getByRole("button", { name: "Go" }));
+    const result = await screen.findByRole("region", { name: "Command result" });
+    expect(calls.find((c) => c.path.endsWith("/suggestions"))?.body).toEqual({
+      want_to_say: "It is raining",
+    });
+    await user.click(within(result).getByRole("button", { name: "Use" }));
+    expect(screen.getByRole("textbox", { name: /Typed reply/ })).toHaveValue("雨です。");
+  });
+});
+
+describe("the partner's feeling (ADR 030)", () => {
+  it("shows on the robot and in its label", async () => {
+    setup(scene({ feeling: { feeling: "surprised", after_turn_id: "a1" } }));
+    render(<SessionWorkspace sessionId={ID} />);
+    const robot = await screen.findByRole("img", { name: "AI partner: waiting, looks surprised" });
+    expect(robot.closest(".robot")).toHaveAttribute("data-feeling", "surprised");
+    expect(robot.closest(".robot")).toHaveClass("robot-calm");
   });
 });

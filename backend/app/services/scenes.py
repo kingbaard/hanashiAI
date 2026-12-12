@@ -31,8 +31,10 @@ from app.domain.scenes import (
 )
 from app.domain.setup import load_setup
 from app.jobs.queue import enqueue
+from app.providers.errors import ProviderError
 from app.providers.fake import PROVIDER as FAKE_PROVIDER
-from app.providers.types import ConversationTurn
+from app.providers.protocols import SceneManager
+from app.providers.types import ConversationTurn, SceneManagerInput
 from app.schemas.dictionary import Ruby
 from app.schemas.scenes import (
     MenuItemOut,
@@ -40,6 +42,7 @@ from app.schemas.scenes import (
     NarrationOut,
     ObjectiveOut,
     OrderLineOut,
+    PartnerFeelingOut,
     PartnerOut,
     PlaceOut,
     RestaurantSceneOut,
@@ -227,11 +230,14 @@ def _restaurant_out(scene: RestaurantScene) -> RestaurantSceneOut:
     )
 
 
+def _ruby(text: str) -> list[Ruby]:
+    return [Ruby(text=r.text, reading=r.reading) for w in words(text) for r in w.ruby]
+
+
 def _place_out(place: Place | None) -> PlaceOut | None:
     if place is None:
         return None
-    ruby = [Ruby(text=r.text, reading=r.reading) for w in words(place.ja) for r in w.ruby]
-    return PlaceOut(ja=place.ja, en=place.en, ruby=ruby)
+    return PlaceOut(ja=place.ja, en=place.en, ruby=_ruby(place.ja))
 
 
 def _setting_out(setting: Setting | None) -> SettingOut | None:
@@ -349,6 +355,116 @@ async def answer_move(
     return await session_scene(db, owner, session_id)
 
 
+class NothingToDirect(DomainError):
+    code = "nothing_to_direct"
+    status_code = 409
+
+
+class CannotDirect(DomainError):
+    code = "cannot_direct"
+    status_code = 409
+
+
+class DirectionUnavailable(DomainError):
+    code = "direction_unavailable"
+    status_code = 503
+
+
+DIRECTION_HISTORY_TURNS = 6
+
+
+async def direct(
+    db: AsyncSession, owner: User, session_id: uuid.UUID, wish: str, manager: SceneManager
+) -> SessionScene:
+    """The learner's /scene wish (ADR 029): the scene manager turns it into a line after the latest
+    reply, and a move if it takes them somewhere. The partner notices it with the next reply."""
+    from app.services.sessions import _load
+
+    session = await _load(db, owner, session_id)
+    if session.status != "active":
+        raise SessionNotActive(f"session is {session.status}")
+    reply = await db.scalar(
+        select(TurnRow)
+        .where(
+            TurnRow.session_id == session.id,
+            TurnRow.speaker == "assistant",
+            TurnRow.status == "completed",
+        )
+        .order_by(TurnRow.sequence_no.desc())
+        .limit(1)
+    )
+    row = await latest(db, session.id)
+    if reply is None or row is None:
+        raise NothingToDirect("start talking first: a direction follows your partner's reply")
+    setup = load_setup(session.setup)
+    persona = persona_for(session.scenario, session.id, setup)
+    turns = await load_turns(
+        db, session.id, upto_sequence_no=reply.sequence_no, limit=DIRECTION_HISTORY_TURNS
+    )
+    context = SceneManagerInput(
+        session_id=str(session.id),
+        scenario=session.scenario,
+        target_register=session.register,
+        state=SceneState.model_validate(row.state),
+        tools=tuple(scene_rules.direction_tools()),
+        turns=tuple(turns),
+        skill_level=session.skill_level,
+        situation=setup.situation if setup else None,
+        partner=f"{persona.name}, {persona.described or persona.who}",
+        direction=wish,
+    )
+    reply_id = reply.id
+    await db.commit()  # nothing held while the model writes
+    try:
+        output = await manager.manage(context)
+    except ProviderError as exc:
+        raise DirectionUnavailable("the scene manager could not be reached; try again") from exc
+    refused = next((c for c in output.calls if c.name == "cannot_do"), None)
+    if refused is not None:
+        raise CannotDirect(str(refused.arguments.get("reason") or "that cannot happen here"))
+
+    session = await _load(db, owner, session_id, for_update=True)  # ordered against the scene job
+    try:
+        row = await latest(db, session.id)
+        if row is None:
+            raise NothingToDirect("the scene is gone")
+        state = SceneState.model_validate(row.state)
+        new, applied = scene_rules.apply_calls(
+            state, output.calls, reply_turn_id=str(reply_id), narration="direction"
+        )
+        if not any(a.ok and a.name in ("narrate", "set_setting") for a in applied):
+            notes = "; ".join(a.note for a in applied if not a.ok) or "nothing came of it"
+            raise CannotDirect(f"the scene manager could not do that ({notes})")
+        # A direction does not close what is on screen, unless it moved them.
+        moved = new.setting != state.setting
+        said = any(
+            n.kind == "direction" and n.after_turn_id == str(reply_id) for n in new.narrations
+        ) and len(new.narrations) > len(state.narrations)
+        place = new.setting.learner if new.setting else None
+        if moved and not said and place is not None:  # a move is shown in the conversation too
+            line = Narration(
+                kind="direction",
+                text=scene_rules.move_text(place),
+                after_turn_id=str(reply_id),
+                en=scene_rules.move_english(place),
+            )
+            new = new.model_copy(update={"narrations": (*new.narrations, line)})
+        kept = new.model_copy(
+            update={"wrap_up": state.wrap_up, "move_offer": None if moved else state.move_offer}
+        )
+        row.state = kept.model_dump(mode="json")
+        row.calls = [
+            *row.calls,
+            {"name": "learner_direction", "arguments": {"wish": wish}, "ok": True, "note": "by the learner"},
+            *(a.as_json() for a in applied),
+        ]
+        await db.commit()
+    except BaseException:
+        await db.rollback()
+        raise
+    return await session_scene(db, owner, session_id)
+
+
 async def session_scene(db: AsyncSession, owner: User, session_id: uuid.UUID) -> SessionScene:
     from app.services.sessions import _load
 
@@ -384,8 +500,19 @@ async def session_scene(db: AsyncSession, owner: User, session_id: uuid.UUID) ->
         wrap_up=WrapUpOut(reason=state.wrap_up.reason, after_turn_id=uuid.UUID(state.wrap_up.after_turn_id))
         if state.wrap_up
         else None,
+        feeling=PartnerFeelingOut(
+            feeling=state.feeling.feeling, after_turn_id=uuid.UUID(state.feeling.after_turn_id)
+        )
+        if state.feeling
+        else None,
         narrations=[
-            NarrationOut(kind=n.kind, text=n.text, after_turn_id=uuid.UUID(n.after_turn_id))
+            NarrationOut(
+                kind=n.kind,
+                text=n.text,
+                ruby=_ruby(n.text),
+                after_turn_id=uuid.UUID(n.after_turn_id),
+                en=n.en,
+            )
             for n in state.narrations
         ],
         manager=_info(row.provider, row.model_id, row.prompt_version),

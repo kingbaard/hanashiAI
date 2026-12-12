@@ -27,6 +27,13 @@ describe("titleExpected", () => {
     expect(titleExpected(s({ title: TITLE }), [learner(1), ai(1), learner(2), ai(2)])).toBe(false);
   });
 
+  it("waits for a more specific title after ten turns", () => {
+    const turns = [1, 2, 3, 4, 5].flatMap((n) => [learner(n), ai(n)]);
+    expect(titleExpected(s({ title: TITLE }), turns.slice(0, 8))).toBe(false);
+    expect(titleExpected(s({ title: TITLE }), turns)).toBe(true);
+    expect(titleExpected(s({ title: { ...TITLE, source_turns: 10 } }), turns)).toBe(false);
+  });
+
   it("after the end, waits only if the title does not cover the whole conversation", () => {
     const ended = { status: "ended", ended_at: "2026-12-02T10:30:00Z" };
     const three = [learner(1), ai(1), learner(2), ai(2), learner(3), ai(3)];

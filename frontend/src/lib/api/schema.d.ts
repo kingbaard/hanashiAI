@@ -297,6 +297,28 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/sessions/{session_id}/scene/direct": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Direct Scene
+     * @description The learner's /scene wish (ADR 029): the scene manager makes it happen after the latest
+     *     reply. 409 ``nothing_to_direct`` before the partner has replied, or ``cannot_direct`` with
+     *     the manager's reason; 503 ``direction_unavailable``.
+     */
+    post: operations["directScene"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/sessions/{session_id}/scene/move": {
     parameters: {
       query?: never;
@@ -334,6 +356,27 @@ export interface paths {
     get: operations["getSessionScene"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/sessions/{session_id}/suggestions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Suggest Replies
+     * @description Three things the learner could say now (/suggest), or three ways to say ``want_to_say``
+     *     (/say), ADR 029. Made by the analysis model on request; nothing is stored.
+     */
+    post: operations["suggestReplies"];
     delete?: never;
     options?: never;
     head?: never;
@@ -522,6 +565,28 @@ export interface paths {
      *     text), `revision_conflict`, `turn_in_progress`, `session_not_active`.
      */
     post: operations["regenerateReply"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/turns/{turn_id}/translation": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Translate Reply
+     * @description An English translation of a finished AI reply (ADR 028), made by the analysis model on the
+     *     first request and kept while the reply's text is unchanged. 409 ``not_translatable``: not a
+     *     finished AI reply; 503 ``translation_unavailable``: the model failed, try again.
+     */
+    post: operations["translateReply"];
     delete?: never;
     options?: never;
     head?: never;
@@ -961,17 +1026,139 @@ export interface components {
       voice: string;
     };
     /**
-     * @description The learner's own scene (ADR 017). Anything left out is chosen by the app. Texts are
-     *     descriptions of fiction for the AI partner to play, in any language.
+     * ReplyTranslation
+     * @description An English translation of an AI reply, made when the learner asked (ADR 028).
+     */
+    ReplyTranslation: {
+      /**
+       * Text
+       * @description The reply in English; group replies keep one line per speaker.
+       */
+      text: string;
+      /**
+       * Language
+       * @default en
+       * @constant
+       */
+      language: "en";
+      /** Model Id */
+      model_id: string;
+      /** Prompt Version */
+      prompt_version?: string | null;
+      /**
+       * Generated At
+       * Format: date-time
+       */
+      generated_at: string;
+    };
+    /**
+     * SceneDirection
+     * @description The learner's /scene wish (ADR 029).
+     */
+    SceneDirection: {
+      /**
+       * Wish
+       * @description What should happen, in any language.
+       */
+      wish: string;
+    };
+    /**
+     * SuggestionRequest
+     * @description /suggest (empty) or /say (``want_to_say``), ADR 029.
+     */
+    SuggestionRequest: {
+      /**
+       * Want To Say
+       * @description What the learner wants to say, in any language.
+       */
+      want_to_say?: string | null;
+    };
+    /** SuggestedLine */
+    SuggestedLine: {
+      /** Ja */
+      ja: string;
+      /** En */
+      en: string;
+      /**
+       * Ruby
+       * @description Furigana for ``ja``; the texts join to it.
+       */
+      ruby: components["schemas"]["Ruby"][];
+    };
+    /**
+     * Suggestions
+     * @description Things the learner could say now. Help only: not stored, not counted, not analysed.
+     */
+    Suggestions: {
+      /** Items */
+      items: components["schemas"]["SuggestedLine"][];
+      /** Model Id */
+      model_id: string;
+      /** Prompt Version */
+      prompt_version?: string | null;
+    };
+    /**
+     * PartnerFeelingOut
+     * @description How the partner feels after a reply, judged by the scene manager for the robot's face
+     *     (ADR 030). A guess from the words, not a measurement.
+     */
+    PartnerFeelingOut: {
+      /**
+       * Feeling
+       * @enum {string}
+       */
+      feeling:
+        | "neutral"
+        | "happy"
+        | "excited"
+        | "surprised"
+        | "sad"
+        | "embarrassed"
+        | "annoyed"
+        | "worried";
+      /**
+       * After Turn Id
+       * Format: uuid
+       */
+      after_turn_id: string;
+    };
+    /**
+     * SessionSetup
+     * @description The learner's own scene. Anything left out is chosen by the app.
      */
     SessionSetup: {
-      /** @description What is going on. */
+      /**
+       * Situation
+       * @description What is going on, in any language.
+       */
       situation?: string | null;
-      /** @description Who the partner is and what they are like. */
+      /**
+       * Partner
+       * @description Who the partner is and what they are like, in any language.
+       */
       partner?: string | null;
+      /** Partner Name */
       partner_name?: string | null;
-      /** @description Whether the two already know each other; null - decided by scenario and register. */
+      /**
+       * Acquainted
+       * @description Whether the two already know each other; null: decided by scenario and register.
+       */
       acquainted?: boolean | null;
+      /**
+       * Learner Name
+       * @description What the partner calls the learner (ADR 026).
+       */
+      learner_name?: string | null;
+      /**
+       * Learner
+       * @description Who the learner is in this conversation (job, where from, ...), in any language.
+       */
+      learner?: string | null;
+      /**
+       * Group
+       * @description Experimental: the learner's friend joins the conversation (ADR 027).
+       */
+      group?: boolean | null;
     };
     /** SessionCreate */
     SessionCreate: {
@@ -1962,7 +2149,7 @@ export interface components {
     /**
      * SessionTitle
      * @description AI-written title for the session list (not feedback). Shown in place of the scenario
-     *     title once it exists; refreshed at the end if the conversation grew since.
+     *     title once it exists; refreshed after ten turns, and at the end if the conversation grew since.
      */
     SessionTitle: {
       /** Text */
@@ -2048,18 +2235,28 @@ export interface components {
        * @description character: what the partner's character did; event: something from outside; move: the learner chose to go somewhere (ADR 023).
        * @enum {string}
        */
-      kind: "character" | "event" | "move";
+      kind: "character" | "event" | "move" | "direction";
       /**
        * Text
        * @description One Japanese sentence. Shown, not spoken.
        */
       text: string;
       /**
+       * Ruby
+       * @description Furigana for ``text``; the texts join to it.
+       */
+      ruby: components["schemas"]["Ruby"][];
+      /**
        * After Turn Id
        * Format: uuid
        * @description The AI reply it followed.
        */
       after_turn_id: string;
+      /**
+       * En
+       * @description The same line in English, if the scene manager gave one (ADR 025).
+       */
+      en?: string | null;
     };
     /** OrderLineOut */
     OrderLineOut: {
@@ -2202,7 +2399,7 @@ export interface components {
       wrap_up: components["schemas"]["WrapUpOut"] | null;
       /**
        * Narrations
-       * @description In order; at most one per AI reply.
+       * @description In order; at most one from the scene manager per AI reply, plus the learner's directions (ADR 029).
        */
       narrations: components["schemas"]["NarrationOut"][];
       manager: components["schemas"]["SceneManagerInfo"] | null;
@@ -2210,6 +2407,8 @@ export interface components {
       updated_at: string | null;
       /** @description Null unless the learner asked for objectives (ADR 011). */
       objectives?: components["schemas"]["SessionObjectives"] | null;
+      /** @description Null until the manager has judged a reply (ADR 030). */
+      feeling?: components["schemas"]["PartnerFeelingOut"] | null;
     };
     /** WrapUpOut */
     WrapUpOut: {
@@ -2815,6 +3014,77 @@ export interface operations {
       };
     };
   };
+  directScene: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SceneDirection"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SessionScene"];
+        };
+      };
+      /** @description Origin not allowed */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Not ready */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
   answerMoveOffer: {
     parameters: {
       query?: never;
@@ -2908,6 +3178,77 @@ export interface operations {
       };
       /** @description Not found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Not ready */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  suggestReplies: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["SuggestionRequest"] | null;
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Suggestions"];
+        };
+      };
+      /** @description Origin not allowed */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -3317,6 +3658,73 @@ export interface operations {
       409: components["responses"]["InvalidTransition"];
       422: components["responses"]["ValidationFailed"];
       503: components["responses"]["NotReady"];
+    };
+  };
+  translateReply: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        turn_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReplyTranslation"];
+        };
+      };
+      /** @description Origin not allowed */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Not ready */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
     };
   };
   interruptReply: {

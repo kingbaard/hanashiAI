@@ -16,6 +16,7 @@ import {
 } from "@/lib/api/client";
 import { REGISTER_LABELS, SKILL_LABELS } from "@/lib/labels";
 import { NO_SCENE, SceneFields, toSetup, type Scene } from "./SceneFields";
+import { AboutYou, loadMe, saveMe, withMe, type Me } from "./AboutYou";
 import { useScenarios } from "./useScenarios";
 import { useSpeakingStyles } from "./useSpeakingStyles";
 
@@ -38,7 +39,9 @@ export function NewSessionForm({ initialScenario }: { initialScenario?: string }
   const [register, setRegister] = useState<Register | null>(null);
   const [objectives, setObjectives] = useState(false);
   const [partnerFirst, setPartnerFirst] = useState(false);
+  const [group, setGroup] = useState(false);
   const [scene, setScene] = useState<Scene>(NO_SCENE);
+  const [me, setMe] = useState<Me>(loadMe);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   // The server takes the level from the saved settings, so a change must arrive first.
@@ -60,7 +63,9 @@ export function NewSessionForm({ initialScenario }: { initialScenario?: string }
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (!selected) return;
-    const setup = toSetup(scene, asksAcquainted);
+    const own = withMe(toSetup(scene, asksAcquainted), me);
+    const setup = group ? { ...own, group: true } : own;
+    saveMe(me);
     setStarting(true);
     setError(null);
     const { data, error } = await api.POST("/api/v1/sessions", {
@@ -108,6 +113,7 @@ export function NewSessionForm({ initialScenario }: { initialScenario?: string }
             ))}
           </div>
         </fieldset>
+        <AboutYou me={me} onChange={setMe} />
         <SceneFields
           scenarioId={selected.id}
           asksAcquainted={asksAcquainted}
@@ -198,6 +204,15 @@ export function NewSessionForm({ initialScenario }: { initialScenario?: string }
             Give me objectives
             <span className="option-note">
               A few goals, ticked off as you reach them. Your partner is not told them.
+            </span>
+          </span>
+        </label>
+        <label className="check-field">
+          <input type="checkbox" checked={group} onChange={(e) => setGroup(e.target.checked)} />
+          <span>
+            Bring a friend <span className="muted">(experimental)</span>
+            <span className="option-note">
+              A friend joins the conversation, played by the AI in a voice of their own.
             </span>
           </span>
         </label>

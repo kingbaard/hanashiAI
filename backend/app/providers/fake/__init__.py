@@ -32,6 +32,7 @@ from app.providers.types import (
     DictionaryCandidate,
     DictionaryEntry,
     DictionaryProvenance,
+    FeelingOutput,
     ObjectivesInput,
     ObjectivesOutput,
     ProviderUsage,
@@ -43,8 +44,13 @@ from app.providers.types import (
     SessionAnalysisOutput,
     SessionTitleInput,
     SessionTitleOutput,
+    Suggestion,
+    SuggestionInput,
+    SuggestionOutput,
     SummaryPoint,
     SynthesizedAudio,
+    TranslationInput,
+    TranslationOutput,
     VoiceCastingInput,
     VoiceCastingOutput,
 )
@@ -154,6 +160,8 @@ class FakeAnalysisModel(_FailureInjection):
         self.inputs: list[ReplyAnalysisInput] = []
         self.session_inputs: list[SessionAnalysisInput] = []
         self.title_inputs: list[SessionTitleInput] = []
+        self.translation_inputs: list[TranslationInput] = []
+        self.suggestion_inputs: list[SuggestionInput] = []
 
     async def analyze_reply(self, context: ReplyAnalysisInput) -> ReplyAnalysisOutput:
         """Fixture keyed ``"<scenario>::<text>"`` (scenario-dependent judgements), else by text."""
@@ -221,6 +229,31 @@ class FakeAnalysisModel(_FailureInjection):
         name = topics[0] if topics else context.scenario.replace("_", " ")
         return SessionTitleOutput(
             title=f"Fixture title: {name} ({len(context.turns)} turns)",
+            provider=PROVIDER,
+            model_id=self.model_id,
+            prompt_version=FAKE_PROMPT_VERSION,
+        )
+
+    async def translate(self, context: TranslationInput) -> TranslationOutput:
+        """A clearly labelled stand-in, not a translation."""
+        self._enter()
+        self.translation_inputs.append(context)
+        return TranslationOutput(
+            text=f"Fixture translation of: {context.text}",
+            provider=PROVIDER,
+            model_id=self.model_id,
+            prompt_version=FAKE_PROMPT_VERSION,
+        )
+
+    async def suggest(self, context: SuggestionInput) -> SuggestionOutput:
+        """Clearly labelled stand-ins, not suggestions."""
+        self._enter()
+        self.suggestion_inputs.append(context)
+        return SuggestionOutput(
+            items=tuple(
+                Suggestion(ja=ja, en=f"Fixture suggestion {n}")
+                for n, ja in enumerate(("そうですね。", "本当ですか？", "もう一度お願いします。"), 1)
+            ),
             provider=PROVIDER,
             model_id=self.model_id,
             prompt_version=FAKE_PROMPT_VERSION,
@@ -383,20 +416,34 @@ class FakeSceneManager(_FailureInjection):
         scripted: list[ToolCall] | None = None,
         narration: ToolCall | None = None,
         action: ToolCall | None = None,
+        direction: ToolCall | None = None,
+        feeling: str = "neutral",
         **kw: Any,
     ) -> None:
         super().__init__(**kw)
         self.model_id = model_id
+        self.feeling = feeling
+        self.feeling_inputs: list[SceneManagerInput] = []
         self.scripted = scripted
         self.narration = narration
         self.action = action
+        self.direction = direction
         self.narration_inputs: list[SceneManagerInput] = []
         self.locate_inputs: list[SceneManagerInput] = []
+        self.direction_inputs: list[SceneManagerInput] = []
         self.action_inputs: list[SceneManagerInput] = []
         self.move_inputs: list[SceneManagerInput] = []
         self.inputs: list[SceneManagerInput] = []
         self.objective_inputs: list[ObjectivesInput] = []
         self.casting_inputs: list[VoiceCastingInput] = []
+
+    async def feel(self, context: SceneManagerInput) -> FeelingOutput:
+        """Always ``self.feeling`` (default neutral); not a judgement."""
+        self._enter()
+        self.feeling_inputs.append(context)
+        return FeelingOutput(
+            feeling=self.feeling, provider="fake", model_id=self.model_id, prompt_version="fake-feeling"
+        )
 
     async def cast_voice(self, context: VoiceCastingInput) -> VoiceCastingOutput:
         """Always the last voice; not a judgement."""
@@ -426,6 +473,12 @@ class FakeSceneManager(_FailureInjection):
         if context.narration:
             self.narration_inputs.append(context)
             calls = [self.narration or ToolCall("nothing_happens", {})]
+        elif context.direction:
+            self.direction_inputs.append(context)
+            calls = [
+                self.direction
+                or ToolCall("narrate", {"text": "雪が降り始めました。", "en": "It starts to snow."})
+            ]
         elif context.action:
             self.action_inputs.append(context)
             calls = [self.action or ToolCall("no_action", {})]

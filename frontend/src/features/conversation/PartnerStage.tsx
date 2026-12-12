@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { ScenarioArt } from "@/components/ui/ScenarioArt";
 import type { SessionScene } from "@/lib/api/client";
 import { SettingCard } from "@/features/scene/SettingCard";
-import { RobotAvatar, type RobotMood } from "./RobotAvatar";
+import { RobotAvatar, type RobotFeeling, type RobotMood } from "./RobotAvatar";
 
 /** Who the partner plays, in general terms, until the session's partner is loaded. */
 const ROLES: Record<string, string> = {
@@ -29,6 +29,7 @@ export type SessionPartner = SessionScene["partner"];
 export function PartnerStage({
   scenario = "free_conversation",
   mood,
+  feeling,
   avatar,
   partner,
   setting,
@@ -38,6 +39,7 @@ export function PartnerStage({
 }: {
   scenario?: string;
   mood: RobotMood;
+  feeling?: RobotFeeling;
   avatar: boolean;
   /** What the learner knows about them; a stranger's name only once they have said it. */
   partner?: SessionPartner;
@@ -52,7 +54,7 @@ export function PartnerStage({
     <div className="stage" data-scenario={scenario}>
       <div className="stage-scene">
         <ScenarioArt scenario={scenario} />
-        {avatar && <RobotAvatar mood={mood} />}
+        {avatar && <RobotAvatar mood={mood} feeling={feeling} />}
       </div>
       <div className="stage-who">
         <h2 className="stage-name" aria-live="polite">

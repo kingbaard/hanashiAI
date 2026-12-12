@@ -562,6 +562,40 @@ The scene manager notices a suggestion to go somewhere; the learner chooses "Go 
 What the partner does is written from what they just said and shown where events are; events have 16 ideas per
 scenario. No migration.
 
+### Scene lines in English (2026-12-11, ADR 025)
+
+Beginners can show narrated lines in English with a switch next to Furigana. No migration.
+
+### About the learner (2026-12-11, ADR 026)
+
+The learner may give their name and a short background at setup; partners who know them are told, and so is the
+feedback. No migration.
+
+### Group scenes, experimental (2026-12-11, ADR 027)
+
+Opt-in: the learner's friend joins, written by the same model and spoken in a second voice. No migration.
+
+### Reply translation (2026-12-11, ADR 028)
+
+An "English" button under each AI reply; made on request by the analysis model and kept with the reply. Migration
+`0019_reply_translation`.
+
+### Slash commands (2026-12-11, ADR 029)
+
+`/scene`, `/suggest`, `/say`, `/english`, `/replay`, `/end` and `/help` in the typed box, and the same in an
+Actions menu beside Options. No migration.
+
+### The partner's feeling (2026-12-11, ADR 030)
+
+The scene job judges how the partner feels after each reply; the robot's face shows it. No migration.
+
+### Dictionary in the session (2026-12-11)
+
+A Dictionary button beside Feedback opens its own side panel with the same JMdict search as the Dictionary page
+(FR-052), so the learner need not leave the conversation. It replaces the Analysis panel while open (one side
+panel at a time) and is not one of the four analysis tabs. A search is kept while the panel is closed. No backend
+change.
+
 ## Follow-on milestones (P1/P2, not MVP blockers)
 
 - **P1-A:** feedback disputes, independent recheck and dispute audit trail (FR-036/038, FR-091).

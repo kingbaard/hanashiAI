@@ -1,6 +1,6 @@
 # ADR 014: The scene manager can make something happen
 
-**Status:** Accepted (requested 2026-12-10) · **Date:** 2026-12-10 · **Amended by:** [ADR 024](024-partner-actions.md) (partner actions are not from the list) · **Amends:** ADR 009 (the manager "never speaks to the learner"); PRD §4.1 (adds FR-019); TDD §5.4; API spec (`SessionScene.narrations`, `NarrationOut`); prompts `narration-prompt-1` (new), `conversation-8`, `reply-analysis-prompt-6`
+**Status:** Accepted (requested 2026-12-10) · **Date:** 2026-12-10 · **Amended by:** [ADR 024](024-partner-actions.md) (partner actions are not from the list), [ADR 025](025-scene-lines-in-english.md) (English for beginners) · **Amends:** ADR 009 (the manager "never speaks to the learner"); PRD §4.1 (adds FR-019); TDD §5.4; API spec (`SessionScene.narrations`, `NarrationOut`); prompts `narration-prompt-1` (new), `conversation-8`, `reply-analysis-prompt-6`
 
 ## Context
 
@@ -26,7 +26,7 @@ gives the learner something unplanned to react to.
 4. **Never out of order.** If the learner has spoken again before the manager finishes, the line is
    dropped. A failed narration request is also only dropped. The record is stored either way.
 5. **Shown, not spoken.** It is a centred line after the reply it followed, read by screen
-   readers. It has no furigana or word lookup yet.
+   readers. It has furigana when the learner has that on (added 2026-12-10), but no word lookup yet.
 6. **Both models are told.** The partner gets it as a system note at that point in the history.
    Reply analysis gets `just_happened`, so that reacting to the event is not marked as ignoring
    the partner; the rule is added only after a line.
