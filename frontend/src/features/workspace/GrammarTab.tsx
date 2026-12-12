@@ -4,6 +4,8 @@ import type { FeedbackItem, Occurrence, TurnAnalysis } from "@/lib/api/client";
 import { DISPOSITION_LABELS } from "@/features/analysis/ReplyAnalysis";
 import { isCurrent, type Reply } from "./aggregate";
 import type { Target } from "./AnalysisPanel";
+import { SaveSense } from "@/features/study/SaveSense";
+import { useMyList } from "@/features/study/useStudyLists";
 import { useSessionView } from "./useSessionInsights";
 import { inScope } from "./VocabularyTab";
 
@@ -56,6 +58,7 @@ export function GrammarTab({
   onOpen: (target: Target) => void;
 }) {
   const { data, loading, error } = useSessionView("grammar", sessionId, replies, true);
+  const myGrammar = useMyList("grammar");
 
   const points = (scopeReply ? [scopeReply] : replies).flatMap((reply) => {
     const analysis = analyses.get(reply.turn.id);
@@ -115,6 +118,19 @@ export function GrammarTab({
                 <span className="muted">
                   · used {uses.length} time{uses.length === 1 ? "" : "s"}
                 </span>
+                {myGrammar && (
+                  <>
+                    {" "}
+                    <SaveSense
+                      listId={myGrammar.id}
+                      listName={myGrammar.name}
+                      entryId={pattern.id}
+                      senseIndex={1}
+                      sourceTurnId={uses[0]?.occurrence.turn_id}
+                      label={pattern.label_ja}
+                    />
+                  </>
+                )}
               </p>
               <p className="muted">{pattern.explanation}</p>
               <ul className="use-links">

@@ -732,6 +732,21 @@ export function ConversationPanel({
         } else failed(error, "The scene could not be changed. Try again.");
         return;
       }
+      case "do": {
+        setOutcome({ kind: "busy", label: "Seeing what happens…" });
+        const { data, error } = await api
+          .POST("/api/v1/sessions/{session_id}/scene/act", {
+            params: { path: { session_id: sessionId } },
+            body: { action: command.arg },
+          })
+          .catch(() => ({ data: undefined, error: undefined }));
+        if (data) {
+          workspace?.onScene?.(data);
+          setOutcome(null);
+          toEnd();
+        } else failed(error, "Nothing could be decided. Try again.");
+        return;
+      }
     }
   }
 

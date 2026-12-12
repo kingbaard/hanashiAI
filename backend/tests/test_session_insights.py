@@ -124,7 +124,7 @@ async def test_vocabulary_lists_content_words_with_spans_and_dictionary(
 async def test_grammar_links_constructions_to_current_spans(api: httpx.AsyncClient, job_ctx: Any) -> None:
     sid, (first, second) = await _conversation(api, job_ctx, "映画を見ました。", "一緒に行きたいです。")
     body = (await api.get(f"/api/v1/sessions/{sid}/grammar")).json()
-    assert body["detector"] == "grammar-patterns-1"
+    assert body["detector"] == "grammar-patterns-2"
     uses = {p["id"]: p["occurrences"] for p in body["patterns"]}
     assert [(o["turn_id"], o["surface"], o["revision_no"]) for o in uses["masu-past"]] == [
         (first, "見ました", 1)

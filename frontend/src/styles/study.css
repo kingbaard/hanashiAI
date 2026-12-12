@@ -120,11 +120,13 @@
 
 /* Flashcards */
 
-.flashcards {
+.flashcards,
+.drills {
   display: grid;
   gap: 16px;
   justify-items: center;
-  max-width: 640px;
+  width: 100%;
+  max-width: 760px;
   margin: 0 auto;
 }
 
@@ -198,4 +200,77 @@
   display: grid;
   gap: 12px;
   justify-items: start;
+}
+
+.flashcard-option {
+  font-size: 0.9rem;
+}
+
+.drill-point,
+.drill-task,
+.drill-prompt {
+  margin: 0;
+}
+
+.drill-prompt {
+  font-size: 1.6rem;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.drill-answer {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  max-width: 460px;
+}
+
+.drill-answer input {
+  flex: 1;
+  font-size: 1.2rem;
+}
+
+.drill-result {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  padding: 12px 16px;
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+  text-align: start;
+}
+
+.drill-result p {
+  margin: 0;
+}
+
+.drill-result.verdict-correct {
+  background: var(--success-subtle);
+}
+
+.drill-result.verdict-incorrect {
+  background: var(--danger-subtle);
+}
+
+.study-kind {
+  display: grid;
+  gap: 12px;
+}
+
+.study-new-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.study-new-list label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.study-new-list input[type="text"],
+.study-new-list select {
+  width: auto;
 }

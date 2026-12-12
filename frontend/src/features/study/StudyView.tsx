@@ -4,13 +4,37 @@ import { useCallback, useEffect, useState } from "react";
 import { RubyText } from "@/components/ui/RubyText";
 import { useFuriganaPreference } from "@/features/conversation/ConversationPanel";
 import { api, errorMessage, type StudyItem, type StudyList } from "@/lib/api/client";
+import { Drills } from "./Drills";
 import { Flashcards } from "./Flashcards";
 import { loaded, useStudyLists } from "./useStudyLists";
 
 type View =
-  { mode: "lists" } | { mode: "list"; list: StudyList } | { mode: "review"; listId: string | null };
+  | { mode: "lists" }
+  | { mode: "list"; list: StudyList }
+  | { mode: "review"; listId: string | null }
+  | { mode: "drill"; listId: string | null };
 
-/** My study page (ADR 032): word lists with what is due, each list's words, and review. */
+const KINDS = {
+  vocabulary: {
+    heading: "Word lists",
+    one: "word",
+    many: "words",
+    due: (n: number) => `${n} ${n === 1 ? "card" : "cards"} to review.`,
+    none: "No words to review now.",
+    start: "Review all",
+  },
+  grammar: {
+    heading: "Grammar lists",
+    one: "point",
+    many: "points",
+    due: (n: number) => `${n} grammar ${n === 1 ? "point" : "points"} to practise.`,
+    none: "No grammar to practise now.",
+    start: "Practise grammar",
+  },
+} as const;
+
+/** My study page (ADR 032, 033): word and grammar lists with what is due, each list's items,
+ * flashcards for words and drills for grammar. */
 export function StudyView() {
   const { lists, error, reload } = useStudyLists();
   const [furigana] = useFuriganaPreference();
@@ -22,6 +46,7 @@ export function StudyView() {
 
   if (view.mode === "review")
     return <Flashcards listId={view.listId} furigana={furigana} onDone={back} />;
+  if (view.mode === "drill") return <Drills listId={view.listId} onDone={back} />;
   if (view.mode === "list") {
     const list = lists?.find((l) => l.id === view.list.id) ?? view.list;
     return (
@@ -29,13 +54,14 @@ export function StudyView() {
         list={list}
         furigana={furigana}
         onBack={back}
-        onReview={() => setView({ mode: "review", listId: list.id })}
+        onReview={() =>
+          setView({ mode: list.kind === "grammar" ? "drill" : "review", listId: list.id })
+        }
         onChanged={reload}
       />
     );
   }
 
-  const due = (lists ?? []).reduce((n, l) => n + l.due + l.new, 0);
   return (
     <div className="study">
       {error && (
@@ -43,46 +69,51 @@ export function StudyView() {
           {error}
         </p>
       )}
-      <div className="study-due">
-        <p>
-          {lists === null
-            ? "Loading…"
-            : due === 0
-              ? "Nothing to review now."
-              : `${due} ${due === 1 ? "card" : "cards"} to review.`}
-        </p>
-        <button
-          type="button"
-          className="primary"
-          disabled={due === 0}
-          onClick={() => setView({ mode: "review", listId: null })}
-        >
-          Review all
-        </button>
-      </div>
-      <h2>Word lists</h2>
-      <ul className="study-lists">
-        {(lists ?? [])
-          .filter((l) => l.kind === "vocabulary")
-          .map((l) => (
-            <li key={l.id}>
+      {(["vocabulary", "grammar"] as const).map((kind) => {
+        const text = KINDS[kind];
+        const mine = (lists ?? []).filter((l) => l.kind === kind);
+        const due = mine.reduce((n, l) => n + l.due + l.new, 0);
+        return (
+          <section key={kind} className="study-kind" aria-labelledby={`study-${kind}`}>
+            <h2 id={`study-${kind}`}>{text.heading}</h2>
+            <div className="study-due">
+              <p>{lists === null ? "Loading…" : due === 0 ? text.none : text.due(due)}</p>
               <button
                 type="button"
-                className="link-button study-list-name"
-                onClick={() => setView({ mode: "list", list: l })}
+                className="primary"
+                disabled={due === 0}
+                onClick={() =>
+                  setView({ mode: kind === "grammar" ? "drill" : "review", listId: null })
+                }
               >
-                {l.name}
+                {text.start}
               </button>
-              <span className="muted">
-                {l.total} {l.total === 1 ? "word" : "words"} · {l.due} due · {l.new} new
-              </span>
-            </li>
-          ))}
-      </ul>
+            </div>
+            <ul className="study-lists">
+              {mine.map((l) => (
+                <li key={l.id}>
+                  <button
+                    type="button"
+                    className="link-button study-list-name"
+                    onClick={() => setView({ mode: "list", list: l })}
+                  >
+                    {l.name}
+                  </button>
+                  <span className="muted">
+                    {l.total} {l.total === 1 ? text.one : text.many} · {l.due} due · {l.new} new
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
       <NewList onMade={reload} />
       <p className="muted">
-        Add words from <strong>Words to practise</strong> after a conversation, or with Save in the
-        dictionary. Reviews are scheduled with FSRS: words you find hard come back sooner.
+        Add words and grammar from <strong>To practise</strong> after a conversation, with Save in
+        the dictionary, or from a conversation&apos;s Grammar tab. Words are reviewed with
+        flashcards, grammar with short exercises the AI writes and checks. Both are scheduled with
+        FSRS: what you find hard comes back sooner.
       </p>
     </div>
   );
@@ -90,6 +121,7 @@ export function StudyView() {
 
 function NewList({ onMade }: { onMade: () => Promise<unknown> }) {
   const [name, setName] = useState("");
+  const [kind, setKind] = useState<StudyList["kind"]>("vocabulary");
   const [error, setError] = useState<string | null>(null);
   return (
     <form
@@ -98,7 +130,7 @@ function NewList({ onMade }: { onMade: () => Promise<unknown> }) {
         e.preventDefault();
         if (!name.trim()) return;
         const { data, error: failure } = await api.POST("/api/v1/study/lists", {
-          body: { name: name.trim(), kind: "vocabulary" },
+          body: { name: name.trim(), kind },
         });
         if (data) {
           setName("");
@@ -110,6 +142,13 @@ function NewList({ onMade }: { onMade: () => Promise<unknown> }) {
       <label>
         New list{" "}
         <input type="text" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+      </label>{" "}
+      <label>
+        for{" "}
+        <select value={kind} onChange={(e) => setKind(e.target.value as StudyList["kind"])}>
+          <option value="vocabulary">words</option>
+          <option value="grammar">grammar</option>
+        </select>
       </label>{" "}
       <button type="submit" className="button quiet" disabled={!name.trim()}>
         Make list

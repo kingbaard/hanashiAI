@@ -16,6 +16,10 @@ function getQueue(listId: string | null): Promise<Loaded<ReviewQueue>> {
   );
 }
 
+/** Furigana on the front of the card, before the answer (kept in the browser). Off by default,
+ * so the card asks for the reading too; the answer side follows the furigana preference. */
+const FRONT_FURIGANA_KEY = "hanashi.flashcards.front-furigana";
+
 const RATINGS: { rating: Rating; label: string; key: string }[] = [
   { rating: "again", label: "Again", key: "1" },
   { rating: "hard", label: "Hard", key: "2" },
@@ -43,6 +47,9 @@ export function Flashcards({
   const [done, setDone] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [frontFurigana, setFrontFurigana] = useState(
+    () => typeof window !== "undefined" && window.localStorage.getItem(FRONT_FURIGANA_KEY) === "1",
+  );
   const answerId = useRef<string>(crypto.randomUUID());
   const card = queue?.[0] ?? null;
 
@@ -142,9 +149,24 @@ export function Flashcards({
         {left} due · {done} reviewed
         {item.reviews === 0 && " · new word"}
       </p>
+      <label className="flashcard-option">
+        <input
+          type="checkbox"
+          checked={frontFurigana}
+          onChange={(e) => {
+            setFrontFurigana(e.target.checked);
+            window.localStorage.setItem(FRONT_FURIGANA_KEY, e.target.checked ? "1" : "0");
+          }}
+        />{" "}
+        Show furigana before the answer
+      </label>
       <div className="flashcard">
         <p lang="ja" className="flashcard-front">
-          {shown ? <RubyText ruby={item.ruby} furigana={furigana} /> : item.expression}
+          {shown ? (
+            <RubyText ruby={item.ruby} furigana={furigana} />
+          ) : (
+            <RubyText ruby={item.ruby} furigana={frontFurigana} />
+          )}
         </p>
         {shown && (
           <div className="flashcard-back">

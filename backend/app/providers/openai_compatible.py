@@ -20,6 +20,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.domain.scenes import ToolCall
 from app.prompts import analysis as analysis_prompt
+from app.prompts import drills as drills_prompt
 from app.prompts import feeling as feeling_prompt
 from app.prompts import objectives as objectives_prompt
 from app.prompts import scene_manager as scene_prompt
@@ -44,8 +45,13 @@ from app.providers.types import (
     ConversationContext,
     ConversationReply,
     DictionaryRef,
+    DrillInput,
+    DrillOutput,
     FeedbackItem,
     FeelingOutput,
+    GrammarSuggestionOutput,
+    JudgeInput,
+    JudgeOutput,
     ObjectivesInput,
     ObjectivesOutput,
     ProviderUsage,
@@ -59,6 +65,7 @@ from app.providers.types import (
     SessionTitleOutput,
     StudySuggestionInput,
     StudySuggestionOutput,
+    SuggestedPoint,
     SuggestedWord,
     Suggestion,
     SuggestionInput,
@@ -602,6 +609,65 @@ class OpenAICompatibleAnalysisModel:
             usage=usage,
         )
 
+    async def suggest_grammar(self, context: StudySuggestionInput) -> GrammarSuggestionOutput:
+        """Grammar to practise after a session (ADR 033); the caller checks the IDs."""
+        wire, data, usage = await self._structured(
+            drills_prompt.grammar_messages(context),
+            drills_prompt.WirePoints,
+            "study_grammar",
+            drills_prompt.grammar_schema(),
+        )
+        return GrammarSuggestionOutput(
+            points=tuple(
+                SuggestedPoint(id=p.id, reason=p.reason, turn=p.turn)
+                for p in wire.points[: drills_prompt.MAX_POINTS]
+            ),
+            provider=PROVIDER,
+            model_id=str(data.get("model") or self.model_id),
+            prompt_version=drills_prompt.GRAMMAR_PROMPT_VERSION,
+            usage=usage,
+        )
+
+    async def write_drill(self, context: DrillInput) -> DrillOutput:
+        """One grammar exercise (ADR 033); the caller checks it before showing it."""
+        wire, data, usage = await self._structured(
+            drills_prompt.drill_messages(context),
+            drills_prompt.WireDrill,
+            "grammar_drill",
+            drills_prompt.drill_schema(),
+            temperature=drills_prompt.WRITE_TEMPERATURE,
+        )
+        return DrillOutput(
+            prompt=wire.prompt,
+            answers=tuple(wire.answers),
+            translation=wire.translation,
+            hint=wire.hint,
+            provider=PROVIDER,
+            model_id=str(data.get("model") or self.model_id),
+            prompt_version=drills_prompt.WRITE_PROMPT_VERSION,
+            usage=usage,
+        )
+
+    async def judge_drill(self, context: JudgeInput) -> JudgeOutput:
+        """Whether an answer that is not a model answer is right (ADR 033)."""
+        wire, data, usage = await self._structured(
+            drills_prompt.judge_messages(context),
+            drills_prompt.WireJudge,
+            "drill_verdict",
+            drills_prompt.judge_schema(),
+        )
+        return JudgeOutput(
+            verdict=wire.verdict,
+            uses_point=wire.uses_point,
+            fits_task=wire.fits_task,
+            explanation=wire.explanation,
+            corrected=wire.corrected,
+            provider=PROVIDER,
+            model_id=str(data.get("model") or self.model_id),
+            prompt_version=drills_prompt.JUDGE_PROMPT_VERSION,
+            usage=usage,
+        )
+
 
 # Tool calls some local models write as text instead of using the tool channel:
 # ``<tool_call>{"name": ..., "arguments": {...}}</tool_call>`` or ``name {"arg": ...}``.
@@ -709,7 +775,9 @@ class OpenAICompatibleSceneManager:
             calls=tuple(calls),
             provider=PROVIDER,
             model_id=str(data.get("model") or self.model_id),
-            prompt_version=scene_prompt.DIRECTION_PROMPT_VERSION
+            prompt_version=scene_prompt.ACT_PROMPT_VERSION
+            if context.direction and context.acting
+            else scene_prompt.DIRECTION_PROMPT_VERSION
             if context.direction
             else scene_prompt.NARRATION_PROMPT_VERSION
             if context.narration

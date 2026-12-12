@@ -31,7 +31,7 @@ from app.services.text_annotations import TOKENIZER
 from app.services.turns import _owned_session
 from app.text.tokens import morphemes, words
 
-GRAMMAR_DETECTOR = "grammar-patterns-1"
+GRAMMAR_DETECTOR = "grammar-patterns-2"  # 2: after passive/causative endings too
 # Parts of speech listed as vocabulary (Sudachi level 1); particles, auxiliaries, affixes,
 # symbols and pronouns are left out.
 VOCABULARY_POS = {"名詞", "動詞", "形容詞", "形状詞", "副詞", "連体詞", "接続詞", "感動詞"}

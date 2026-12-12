@@ -10,6 +10,7 @@ const LABELS: Record<CommandName, string> = {
   say: "How do I say…",
   english: "Translate last reply",
   scene: "Change the scene…",
+  do: "Do something…",
   replay: "Replay last reply",
   end: "End session",
   help: "All commands",
@@ -18,6 +19,7 @@ const LABELS: Record<CommandName, string> = {
 const PLACEHOLDERS: Partial<Record<CommandName, string>> = {
   say: "In English, e.g. Can I pay by card?",
   scene: "e.g. It starts to rain",
+  do: "e.g. I flip a coin",
 };
 
 /** The slash commands as a menu, for those who would rather not type them (ADR 029). */

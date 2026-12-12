@@ -26,8 +26,13 @@ def _form(m: Morpheme) -> str:
     return m.pos[-1] if m.pos and m.pos[0] in {"動詞", "形容詞", "助動詞"} else ""
 
 
+# Passive and causative endings conjugate like verbs: 説明さ・れ・まし・た, 完成さ・せ・なけれ・ば.
+_VERB_ENDINGS = {"れる", "られる", "せる", "させる"}
+
+
 def verb(m: Morpheme) -> bool:
-    return _pos(m, 0) == "動詞"
+    """A verb, or a passive/causative ending that the next step attaches to as it would to one."""
+    return _pos(m, 0) == "動詞" or (_pos(m, 0) == "助動詞" and m.lemma in _VERB_ENDINGS)
 
 
 def adjective(m: Morpheme) -> bool:
@@ -191,12 +196,17 @@ def find_patterns(morphemes: Sequence[Morpheme], patterns: Sequence[Pattern] = P
         for i in range(len(morphemes) - n + 1):
             window = morphemes[i : i + n]
             if all(step(m) for step, m in zip(pattern.steps, window, strict=True)):
+                # A match starting at a passive/causative ending covers the verb before it too.
+                start = i
+                while start > 0 and _pos(morphemes[start], 0) == "助動詞" and verb(morphemes[start - 1]):
+                    start -= 1
+                span = morphemes[start : i + n]
                 out.append(
                     Match(
                         pattern,
-                        window[0].start_cp,
-                        window[-1].end_cp,
-                        "".join(m.surface for m in window),
+                        span[0].start_cp,
+                        span[-1].end_cp,
+                        "".join(m.surface for m in span),
                     )
                 )
     return sorted(out, key=lambda m: (m.start_cp, PATTERNS.index(m.pattern)))

@@ -32,7 +32,12 @@ from app.providers.types import (
     DictionaryCandidate,
     DictionaryEntry,
     DictionaryProvenance,
+    DrillInput,
+    DrillOutput,
     FeelingOutput,
+    GrammarSuggestionOutput,
+    JudgeInput,
+    JudgeOutput,
     ObjectivesInput,
     ObjectivesOutput,
     ProviderUsage,
@@ -46,6 +51,7 @@ from app.providers.types import (
     SessionTitleOutput,
     StudySuggestionInput,
     StudySuggestionOutput,
+    SuggestedPoint,
     SuggestedWord,
     Suggestion,
     SuggestionInput,
@@ -166,6 +172,9 @@ class FakeAnalysisModel(_FailureInjection):
         self.translation_inputs: list[TranslationInput] = []
         self.suggestion_inputs: list[SuggestionInput] = []
         self.study_inputs: list[StudySuggestionInput] = []
+        self.grammar_inputs: list[StudySuggestionInput] = []
+        self.drill_inputs: list[DrillInput] = []
+        self.judge_inputs: list[JudgeInput] = []
 
     async def analyze_reply(self, context: ReplyAnalysisInput) -> ReplyAnalysisOutput:
         """Fixture keyed ``"<scenario>::<text>"`` (scenario-dependent judgements), else by text."""
@@ -279,6 +288,71 @@ class FakeAnalysisModel(_FailureInjection):
                 )
         return StudySuggestionOutput(
             words=tuple(words), provider=PROVIDER, model_id=self.model_id, prompt_version=FAKE_PROMPT_VERSION
+        )
+
+    async def suggest_grammar(self, context: StudySuggestionInput) -> GrammarSuggestionOutput:
+        """The catalogue points the detector finds in the learner's lines, in order; not a judgement."""
+        from app.analysis.grammar_patterns import find_patterns
+        from app.text.tokens import morphemes
+
+        self._enter()
+        self.grammar_inputs.append(context)
+        points: list[SuggestedPoint] = []
+        for line in context.turns:
+            label, _, text = line.partition(" ")
+            if not label.startswith("R"):
+                continue
+            for match in find_patterns(morphemes(text.partition(": ")[2])):
+                if all(p.id != match.pattern.id for p in points):
+                    points.append(SuggestedPoint(id=match.pattern.id, reason="Fixture reason.", turn=label))
+        return GrammarSuggestionOutput(
+            points=tuple(points[:4]),
+            provider=PROVIDER,
+            model_id=self.model_id,
+            prompt_version=FAKE_PROMPT_VERSION,
+        )
+
+    async def write_drill(self, context: DrillInput) -> DrillOutput:
+        """The catalogue example as an exercise: its first character blanked, or the whole of it to say."""
+        self._enter()
+        self.drill_inputs.append(context)
+        example = context.example
+        if context.kind == "fill_blank":
+            prompt, answers = "＿＿" + example[1:], (example[0],)
+        else:
+            prompt, answers = f"Fixture: say “{context.label}”.", (example,)
+        return DrillOutput(
+            prompt=prompt,
+            answers=answers,
+            translation="Fixture translation.",
+            hint="Fixture hint.",
+            provider=PROVIDER,
+            model_id=self.model_id,
+            prompt_version=FAKE_PROMPT_VERSION,
+        )
+
+    async def judge_drill(self, context: JudgeInput) -> JudgeOutput:
+        """``correct`` for a model answer being checked (no answers given) or one that contains 正
+        or is a model answer; ``unsure`` if it contains ？; else ``incorrect``."""
+        self._enter()
+        self.judge_inputs.append(context)
+        verdict = (
+            "correct"
+            if not context.answers
+            or "正" in context.learner_answer
+            or context.learner_answer in context.answers
+            else "unsure"
+            if "？" in context.learner_answer
+            else "incorrect"
+        )
+        return JudgeOutput(
+            verdict=verdict,
+            uses_point=verdict == "correct",
+            explanation="Fixture verdict.",
+            corrected=context.answers[0] if context.answers else context.learner_answer,
+            provider=PROVIDER,
+            model_id=self.model_id,
+            prompt_version=FAKE_PROMPT_VERSION,
         )
 
 
@@ -505,10 +579,21 @@ class FakeSceneManager(_FailureInjection):
             calls = [self.narration or ToolCall("nothing_happens", {})]
         elif context.direction:
             self.direction_inputs.append(context)
-            calls = [
-                self.direction
-                or ToolCall("narrate", {"text": "雪が降り始めました。", "en": "It starts to snow."})
-            ]
+            if context.acting and self.direction is None:
+                # The server's coin, so tests can see the result comes from its draw (ADR 034).
+                side = "表" if str((context.chance or {}).get("coin", "")).startswith("表") else "裏"
+                en = "heads" if side == "表" else "tails"
+                calls = [
+                    ToolCall(
+                        "narrate",
+                        {"text": f"コインを投げると、{side}が出ました。", "en": f"You toss a coin: {en}."},
+                    )
+                ]
+            else:
+                calls = [
+                    self.direction
+                    or ToolCall("narrate", {"text": "雪が降り始めました。", "en": "It starts to snow."})
+                ]
         elif context.action:
             self.action_inputs.append(context)
             calls = [self.action or ToolCall("no_action", {})]

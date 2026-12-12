@@ -416,7 +416,12 @@ class SceneManagerInput(_Frozen):
     partner: str | None = None  # who the partner plays, for what they do (ADR 024)
     narration: bool = False  # asks for something to happen instead of for a record (ADR 014)
     action: bool = False  # asks what the partner does while saying the reply (ADR 024)
-    direction: str | None = None  # the learner's /scene wish (ADR 029)
+    direction: str | None = None  # the learner's /scene wish (ADR 029), or with ``acting`` their /do
+    acting: bool = (
+        False  # ``direction`` is what the learner does; the manager says how it turns out (ADR 034)
+    )
+    chance: dict[str, str | int] | None = None  # with ``acting``: the server's fair draws for luck
+    refused: str | None = None  # with ``acting``: why the previous outcome was not accepted
     idea: str | None = None  # with ``narration``: what happens, for the manager to fit and phrase
     moves: bool = False  # asks only about where the characters are (ADR 022, 023)
     locate: bool = False  # asks where the learner's own scene starts; no turns yet (ADR 022)
@@ -456,6 +461,81 @@ class SuggestedWord(_Frozen):
 
 class StudySuggestionOutput(_Frozen):
     words: tuple[SuggestedWord, ...]
+    provider: str
+    model_id: str
+    prompt_version: str
+    usage: ProviderUsage | None = None
+
+
+class SuggestedPoint(_Frozen):
+    """A grammar point from the catalogue the model proposes (ADR 033), unchecked."""
+
+    id: str
+    reason: str
+    turn: str = ""
+
+
+class GrammarSuggestionOutput(_Frozen):
+    points: tuple[SuggestedPoint, ...]
+    provider: str
+    model_id: str
+    prompt_version: str
+    usage: ProviderUsage | None = None
+
+
+DrillKind = Literal["fill_blank", "use_pattern"]
+
+
+class DrillInput(_Frozen):
+    """What a grammar exercise is about (ADR 033). The point comes from the catalogue."""
+
+    kind: DrillKind
+    point_id: str
+    label: str
+    label_ja: str
+    explanation: str
+    example: str
+    skill_level: str = "beginner"
+    target_register: str = "polite"
+    explanation_language: Literal["en", "ja"] = "en"
+    source_sentence: str | None = None  # the learner's line it was saved from, for a topic
+    avoid: tuple[str, ...] = ()  # recent exercises for this point, not to repeat
+    problem: str | None = None  # why the previous attempt was refused, when asking again
+
+
+class DrillOutput(_Frozen):
+    """An exercise as the model wrote it, unchecked. For ``fill_blank``, ``prompt`` is a Japanese
+    sentence with one ＿＿ and ``answers`` fill it; for ``use_pattern``, ``prompt`` is what to say
+    (in the explanation language) and ``answers`` are whole Japanese sentences."""
+
+    prompt: str
+    answers: tuple[str, ...]
+    translation: str
+    hint: str
+    provider: str
+    model_id: str
+    prompt_version: str
+    usage: ProviderUsage | None = None
+
+
+class JudgeInput(_Frozen):
+    kind: DrillKind
+    label: str
+    label_ja: str
+    explanation: str
+    prompt: str
+    translation: str
+    answers: tuple[str, ...]
+    learner_answer: str
+    explanation_language: Literal["en", "ja"] = "en"
+
+
+class JudgeOutput(_Frozen):
+    verdict: Literal["correct", "incorrect", "unsure"]
+    uses_point: bool
+    fits_task: bool = True
+    explanation: str
+    corrected: str
     provider: str
     model_id: str
     prompt_version: str

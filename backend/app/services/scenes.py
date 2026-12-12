@@ -8,6 +8,7 @@ latest version. Nothing here is on the reply path except one read of the latest 
 
 from __future__ import annotations
 
+import secrets
 import uuid
 from collections.abc import Sequence
 
@@ -26,6 +27,7 @@ from app.domain.scenes import (
     RestaurantScene,
     SceneState,
     Setting,
+    ToolCall,
     needs_locating,
     new_scene,
 )
@@ -373,11 +375,51 @@ class DirectionUnavailable(DomainError):
 DIRECTION_HISTORY_TURNS = 6
 
 
+def draw_chance() -> dict[str, str | int]:
+    """Fair draws for anything in a learner's action left to luck (ADR 034): a language model
+    choosing "at random" favours some outcomes, so the server draws and the model must use them."""
+    return {
+        "coin": secrets.choice(("表 (heads)", "裏 (tails)")),
+        "die": secrets.randbelow(6) + 1,
+        "die2": secrets.randbelow(6) + 1,
+        "percent": secrets.randbelow(100) + 1,
+    }
+
+
+def luck_problem(calls: tuple[ToolCall, ...], chance: dict[str, str | int] | None) -> str | None:
+    """Why an outcome does not keep to the server's draw, or None. With odds stated, the attempt
+    succeeds exactly when the drawn percent is at most the odds."""
+    narrate = next((c for c in calls if c.name == "narrate"), None)
+    if narrate is None or chance is None or narrate.arguments.get("odds") is None:
+        return None
+    try:
+        odds = int(narrate.arguments["odds"])
+    except (TypeError, ValueError):
+        return "odds must be a whole number from 1 to 99."
+    if not 1 <= odds <= 99:
+        return "odds must be a whole number from 1 to 99."
+    percent = int(chance["percent"])
+    should = percent <= odds
+    if narrate.arguments.get("succeeds") is not should:
+        verdict = "succeed" if should else "fail"
+        return f"with odds {odds} and percent {percent} the attempt must {verdict}; say so in the line."
+    return None
+
+
 async def direct(
-    db: AsyncSession, owner: User, session_id: uuid.UUID, wish: str, manager: SceneManager
+    db: AsyncSession,
+    owner: User,
+    session_id: uuid.UUID,
+    wish: str,
+    manager: SceneManager,
+    *,
+    acting: bool = False,
+    chance: dict[str, str | int] | None = None,
 ) -> SessionScene:
     """The learner's /scene wish (ADR 029): the scene manager turns it into a line after the latest
-    reply, and a move if it takes them somewhere. The partner notices it with the next reply."""
+    reply, and a move if it takes them somewhere. With ``acting`` (/do, ADR 034) it is something
+    the learner does, and the line says how it turns out, using the server's ``chance`` draws for
+    luck. The partner notices it with the next reply."""
     from app.services.sessions import _load
 
     session = await _load(db, owner, session_id)
@@ -406,17 +448,24 @@ async def direct(
         scenario=session.scenario,
         target_register=session.register,
         state=SceneState.model_validate(row.state),
-        tools=tuple(scene_rules.direction_tools()),
+        tools=tuple(scene_rules.act_tools() if acting else scene_rules.direction_tools()),
         turns=tuple(turns),
         skill_level=session.skill_level,
         situation=setup.situation if setup else None,
         partner=f"{persona.name}, {persona.described or persona.who}",
         direction=wish,
+        acting=acting,
+        chance=(chance or draw_chance()) if acting else None,
     )
     reply_id = reply.id
     await db.commit()  # nothing held while the model writes
     try:
         output = await manager.manage(context)
+        unfair = luck_problem(output.calls, context.chance) if acting else None
+        if unfair:  # once more, told why; then give up rather than show an unfair result
+            output = await manager.manage(context.model_copy(update={"refused": unfair}))
+            if luck_problem(output.calls, context.chance):
+                raise DirectionUnavailable("no fair outcome could be decided; try again")
     except ProviderError as exc:
         raise DirectionUnavailable("the scene manager could not be reached; try again") from exc
     refused = next((c for c in output.calls if c.name == "cannot_do"), None)
@@ -430,7 +479,7 @@ async def direct(
             raise NothingToDirect("the scene is gone")
         state = SceneState.model_validate(row.state)
         new, applied = scene_rules.apply_calls(
-            state, output.calls, reply_turn_id=str(reply_id), narration="direction"
+            state, output.calls, reply_turn_id=str(reply_id), narration="direction", repeat_ok=acting
         )
         if not any(a.ok and a.name in ("narrate", "set_setting") for a in applied):
             notes = "; ".join(a.note for a in applied if not a.ok) or "nothing came of it"
@@ -455,7 +504,12 @@ async def direct(
         row.state = kept.model_dump(mode="json")
         row.calls = [
             *row.calls,
-            {"name": "learner_direction", "arguments": {"wish": wish}, "ok": True, "note": "by the learner"},
+            {
+                "name": "learner_action" if acting else "learner_direction",
+                "arguments": {"action": wish, "chance": context.chance} if acting else {"wish": wish},
+                "ok": True,
+                "note": "by the learner",
+            },
             *(a.as_json() for a in applied),
         ]
         await db.commit()

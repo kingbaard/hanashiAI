@@ -64,9 +64,14 @@ export function interval(seconds: number): string {
   return years === 1 ? "1 year" : `${years} years`;
 }
 
-/** Where Save puts a word: the first vocabulary list ("My words", made on first use). */
-export function useMyWords(): { id: string; name: string } | null {
+/** Where Save puts a word or a grammar point: the first list of that kind ("My words",
+ * "My grammar", made on first use). */
+export function useMyList(kind: StudyList["kind"]): { id: string; name: string } | null {
   const { lists } = useStudyLists();
-  const first = lists?.find((l) => l.kind === "vocabulary");
+  const first = lists?.find((l) => l.kind === kind);
   return first ? { id: first.id, name: first.name } : null;
+}
+
+export function useMyWords(): { id: string; name: string } | null {
+  return useMyList("vocabulary");
 }

@@ -8,7 +8,9 @@ export default function StudyPage() {
     <AppShell>
       <div className="page-head">
         <h1>Study</h1>
-        <p className="muted">Your saved words, and flashcards for the ones due today.</p>
+        <p className="muted">
+          Your saved words and grammar: flashcards for words, short exercises for grammar.
+        </p>
       </div>
       <StudyView />
     </AppShell>

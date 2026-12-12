@@ -3,7 +3,12 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { RubyText } from "@/components/ui/RubyText";
-import { api, errorMessage, type StudySuggestions as Suggestions } from "@/lib/api/client";
+import {
+  api,
+  errorMessage,
+  type StudySuggestions as Suggestions,
+  type SuggestedStudyItem,
+} from "@/lib/api/client";
 import { loaded, useStudyLists, type Loaded } from "./useStudyLists";
 
 function getSuggestions(sessionId: string): Promise<Loaded<Suggestions>> {
@@ -45,6 +50,9 @@ function Suggested({ sessionId, furigana }: { sessionId: string; furigana: boole
   const { lists, reload } = useStudyLists();
   const vocabulary = lists?.filter((l) => l.kind === "vocabulary") ?? [];
   const target = vocabulary.find((l) => l.id === listId) ?? vocabulary[0];
+  const grammarTarget = lists?.find((l) => l.kind === "grammar");
+  const targetFor = (item: SuggestedStudyItem) =>
+    item.kind === "grammar" ? grammarTarget : target;
 
   const apply = useCallback((got: Loaded<Suggestions>) => {
     if ("data" in got) {
@@ -69,7 +77,13 @@ function Suggested({ sessionId, furigana }: { sessionId: string; furigana: boole
   }, [found, load]);
 
   const key = (i: { entry_id: string; sense_index: number }) => `${i.entry_id}#${i.sense_index}`;
-  const fresh = found?.items.filter((i) => !target || !i.saved_in.includes(target.id)) ?? [];
+  const isSaved = (i: SuggestedStudyItem) => {
+    const t = targetFor(i);
+    return t ? i.saved_in.includes(t.id) : false;
+  };
+  const fresh = found?.items.filter((i) => !isSaved(i)) ?? [];
+  const picked = found?.items.filter((i) => chosen.has(key(i))) ?? [];
+  const pickedLists = [...new Set(picked.map((i) => targetFor(i)?.name ?? "a list"))];
 
   async function askAgain() {
     setBusy(true);
@@ -88,15 +102,20 @@ function Suggested({ sessionId, furigana }: { sessionId: string; furigana: boole
   }
 
   async function save() {
-    if (!target || !found) return;
+    if (!found) return;
     setBusy(true);
-    let saved = 0;
+    const saved = new Map<string, number>();
     const failed: string[] = [];
-    for (const item of found.items.filter((i) => chosen.has(key(i)))) {
+    for (const item of picked) {
+      const list = targetFor(item);
+      if (!list) {
+        failed.push(item.expression);
+        continue;
+      }
       try {
         const { data, error: failure } = await api.POST("/api/v1/study/items", {
           body: {
-            list_id: target.id,
+            list_id: list.id,
             entry_id: item.entry_id,
             sense_index: item.sense_index,
             source_turn_id: item.source_turn_id,
@@ -104,7 +123,8 @@ function Suggested({ sessionId, furigana }: { sessionId: string; furigana: boole
           },
         });
         const code = (failure as { error?: { code?: string } } | undefined)?.error?.code;
-        if (data || code === "already_in_list") saved += 1;
+        if (data || code === "already_in_list")
+          saved.set(list.name, (saved.get(list.name) ?? 0) + 1);
         else failed.push(item.expression);
       } catch {
         failed.push(item.expression);
@@ -112,16 +132,58 @@ function Suggested({ sessionId, furigana }: { sessionId: string; furigana: boole
     }
     setChosen(new Set());
     setNote(
-      `${saved} saved to ${target.name}.` +
+      [...saved].map(([name, n]) => `${n} saved to ${name}.`).join(" ") +
         (failed.length ? ` Not saved: ${failed.join("、")}.` : ""),
     );
     await Promise.all([load(), reload()]);
     setBusy(false);
   }
 
+  function group(title: string, items: SuggestedStudyItem[]) {
+    if (items.length === 0) return null;
+    return (
+      <>
+        <h4>{title}</h4>
+        <ul className="study-suggestion-list">
+          {items.map((item) => {
+            const done = isSaved(item);
+            return (
+              <li key={key(item)}>
+                <label>
+                  <input
+                    type="checkbox"
+                    disabled={done || busy}
+                    checked={done || chosen.has(key(item))}
+                    onChange={(e) => {
+                      const next = new Set(chosen);
+                      if (e.target.checked) next.add(key(item));
+                      else next.delete(key(item));
+                      setChosen(next);
+                    }}
+                  />{" "}
+                  <span lang="ja" className="study-word">
+                    <RubyText ruby={item.ruby} furigana={furigana} />
+                  </span>{" "}
+                  <span>{item.meaning}</span>
+                  {done && <span className="muted"> · saved</span>}
+                </label>
+                <p className="muted study-reason">{item.reason}</p>
+                {item.source_sentence && (
+                  <p lang="ja" className="study-source">
+                    {item.source_sentence}
+                  </p>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </>
+    );
+  }
+
   return (
     <section className="study-suggestions" aria-labelledby={`study-${sessionId}`}>
-      <h3 id={`study-${sessionId}`}>Words to practise</h3>
+      <h3 id={`study-${sessionId}`}>To practise</h3>
       {error && (
         <p className="error" role="alert">
           {error}
@@ -131,18 +193,18 @@ function Suggested({ sessionId, furigana }: { sessionId: string; furigana: boole
         !error && <p className="muted">Loading…</p>
       ) : found.state === "pending" || found.state === "none" ? (
         <p className="muted" role="status">
-          Choosing words from this conversation…
+          Choosing words and grammar from this conversation…
         </p>
       ) : found.state === "failed" ? (
         <p>
-          Words could not be suggested this time.{" "}
+          Nothing could be suggested this time.{" "}
           <button type="button" className="link-button" disabled={busy} onClick={askAgain}>
             Try again
           </button>
         </p>
       ) : found.items.length === 0 ? (
         <p className="muted">
-          No words to suggest from this conversation.{" "}
+          Nothing to suggest from this conversation.{" "}
           <button type="button" className="link-button" disabled={busy} onClick={askAgain}>
             Ask again
           </button>
@@ -150,47 +212,22 @@ function Suggested({ sessionId, furigana }: { sessionId: string; furigana: boole
       ) : (
         <>
           <p className="muted">
-            Suggested by the AI from what was said; the meanings are the dictionary&apos;s. Choose
-            the ones you want to learn.
+            Suggested by the AI from what was said; the meanings are the dictionary&apos;s and the
+            grammar explanations the app&apos;s own. Choose the ones you want to learn.
             {found.is_fixture && " (Test data from a stand-in model.)"}
           </p>
-          <ul className="study-suggestion-list">
-            {found.items.map((item) => {
-              const done = target ? item.saved_in.includes(target.id) : false;
-              return (
-                <li key={key(item)}>
-                  <label>
-                    <input
-                      type="checkbox"
-                      disabled={done || busy}
-                      checked={done || chosen.has(key(item))}
-                      onChange={(e) => {
-                        const next = new Set(chosen);
-                        if (e.target.checked) next.add(key(item));
-                        else next.delete(key(item));
-                        setChosen(next);
-                      }}
-                    />{" "}
-                    <span lang="ja" className="study-word">
-                      <RubyText ruby={item.ruby} furigana={furigana} />
-                    </span>{" "}
-                    <span>{item.meaning}</span>
-                    {done && <span className="muted"> · saved</span>}
-                  </label>
-                  <p className="muted study-reason">{item.reason}</p>
-                  {item.source_sentence && (
-                    <p lang="ja" className="study-source">
-                      {item.source_sentence}
-                    </p>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          {group(
+            "Words",
+            found.items.filter((i) => i.kind === "vocabulary"),
+          )}
+          {group(
+            "Grammar",
+            found.items.filter((i) => i.kind === "grammar"),
+          )}
           <div className="study-save">
             {vocabulary.length > 1 && (
               <label>
-                List{" "}
+                Word list{" "}
                 <select value={target?.id ?? ""} onChange={(e) => setListId(e.target.value)}>
                   {vocabulary.map((l) => (
                     <option key={l.id} value={l.id}>
@@ -203,10 +240,11 @@ function Suggested({ sessionId, furigana }: { sessionId: string; furigana: boole
             <button
               type="button"
               className="button"
-              disabled={busy || chosen.size === 0 || !target}
+              disabled={busy || chosen.size === 0}
               onClick={save}
             >
-              Save {chosen.size || ""} to {target?.name ?? "a list"}
+              Save {chosen.size || ""}
+              {pickedLists.length === 1 ? ` to ${pickedLists[0]}` : ""}
             </button>
             {fresh.length > 0 && chosen.size === 0 && (
               <button
@@ -226,8 +264,8 @@ function Suggested({ sessionId, furigana }: { sessionId: string; furigana: boole
           )}
           {found.dropped > 0 && (
             <p className="muted">
-              {found.dropped} more {found.dropped === 1 ? "word was" : "words were"} left out: not
-              said in this conversation, or not in the dictionary.
+              {found.dropped} more {found.dropped === 1 ? "suggestion was" : "suggestions were"}{" "}
+              left out: not said in this conversation, or not in the dictionary or the grammar list.
             </p>
           )}
         </>

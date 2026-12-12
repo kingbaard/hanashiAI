@@ -120,6 +120,18 @@ class SceneDirection(BaseModel):
     wish: str = Field(min_length=1, max_length=200, description="What should happen, in any language.")
 
 
+class SceneAction(BaseModel):
+    """Something the learner does (/do, ADR 034); the scene manager says how it turns out."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: str = Field(
+        min_length=1,
+        max_length=200,
+        description="What the learner does, in any language, e.g. I flip a coin.",
+    )
+
+
 class MoveAnswer(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

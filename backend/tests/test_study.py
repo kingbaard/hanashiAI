@@ -35,8 +35,9 @@ def test_the_schedule_gives_longer_intervals_for_easier_ratings() -> None:
 async def _my_words(api: httpx.AsyncClient) -> str:
     r = await api.get("/api/v1/study/lists")
     assert r.status_code == 200, r.text
-    [first] = r.json()["items"]
+    first, grammar = r.json()["items"]
     assert (first["name"], first["kind"], first["total"]) == ("My words", "vocabulary", 0)
+    assert (grammar["name"], grammar["kind"]) == ("My grammar", "grammar")
     return str(first["id"])
 
 
@@ -58,7 +59,10 @@ async def test_lists_can_be_made_renamed_and_deleted(api: httpx.AsyncClient) -> 
     assert r.status_code == 200 and r.json()["name"] == "Food"
     assert (await api.patch(f"/api/v1/study/lists/{list_id}", json={"name": "My words"})).status_code == 409
     assert (await api.delete(f"/api/v1/study/lists/{list_id}")).status_code == 204
-    assert [x["name"] for x in (await api.get("/api/v1/study/lists")).json()["items"]] == ["My words"]
+    assert [x["name"] for x in (await api.get("/api/v1/study/lists")).json()["items"]] == [
+        "My words",
+        "My grammar",
+    ]
 
 
 async def test_a_saved_word_keeps_the_dictionary_sense_and_its_sentence(
@@ -147,11 +151,12 @@ async def test_words_to_study_are_suggested_after_a_session(api: httpx.AsyncClie
     await drain(job_ctx, "analysis")
     found = (await api.get(f"/api/v1/sessions/{sid}/study-suggestions")).json()
     assert found["state"] == "ready" and found["is_fixture"] and found["dropped"] == 0
-    assert [(i["expression"], i["meaning"]) for i in found["items"]] == [
+    words = [i for i in found["items"] if i["kind"] == "vocabulary"]
+    assert [(i["expression"], i["meaning"]) for i in words] == [
         ("マンション", "apartment building; condominium"),  # the dictionary's glosses, not the model's
         ("アプリ", "app; application software"),
     ]
-    first = found["items"][0]
+    first = words[0]
     assert first["source_sentence"] == "マンションに住んでいます。" and first["saved_in"] == []
     context: StudySuggestionInput = job_ctx.providers.analysis.study_inputs[-1]
     assert context.turns[0] == "R1 Learner: マンションに住んでいます。" and context.turns[1].startswith(
@@ -198,7 +203,7 @@ async def test_words_not_in_the_session_or_the_dictionary_are_dropped(
     sid = await _ended(api, job_ctx, "マンションに住んでいます。")
     await drain(job_ctx, "analysis")
     found = (await api.get(f"/api/v1/sessions/{sid}/study-suggestions")).json()
-    assert [i["expression"] for i in found["items"]] == ["マンション"]
+    assert [i["expression"] for i in found["items"] if i["kind"] == "vocabulary"] == ["マンション"]
     assert found["items"][0]["sense_index"] == 1 and found["dropped"] == 3
 
 
@@ -219,4 +224,5 @@ async def test_a_failure_is_shown_and_can_be_retried(
     assert r.status_code == 202 and r.json()["state"] == "pending"
     await drain(job_ctx, "analysis")
     found = (await api.get(f"/api/v1/sessions/{sid}/study-suggestions")).json()
-    assert found["state"] == "ready" and [i["expression"] for i in found["items"]] == ["アプリ"]
+    assert found["state"] == "ready"
+    assert [i["expression"] for i in found["items"] if i["kind"] == "vocabulary"] == ["アプリ"]

@@ -1,8 +1,10 @@
-"""Study lists, flashcard review and post-session word suggestions (ADR 032; FR-053, FR-090).
+"""Study lists, review and post-session suggestions (ADR 032 words, ADR 033 grammar; FR-053,
+FR-062/063, FR-090).
 
 Every lookup and change is scoped to the owner. Saved words take their meaning from the
 dictionary when saved; the model only proposes which words, and its proposals are kept only if
-the word occurs in the session and the dictionary has it.
+the word occurs in the session and the dictionary has it. Grammar points come only from the
+catalogue (``app.domain.grammar_catalog``).
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ConversationSession, StudyItem, StudyList, StudyReview, StudySuggestions, User
 from app.db.models import Turn as TurnRow
+from app.domain import grammar_catalog
 from app.domain import study as schedule
 from app.jobs.queue import enqueue
 from app.providers.errors import ProviderError
@@ -24,6 +27,7 @@ from app.providers.jmdict import katakana_to_hiragana
 from app.providers.protocols import AnalysisModel, DictionaryProvider
 from app.providers.types import (
     DictionaryCandidate,
+    GrammarSuggestionOutput,
     StudySuggestionInput,
     StudySuggestionOutput,
     SuggestedWord,
@@ -97,8 +101,11 @@ async def default_list(db: AsyncSession, owner: User, kind: str = "vocabulary") 
 
 async def lists(db: AsyncSession, owner: User, now: datetime | None = None) -> list[StudyListOut]:
     now = now or datetime.now(UTC)
-    if (await db.scalar(select(func.count()).where(StudyList.owner_user_id == owner.id))) == 0:
-        await default_list(db, owner)
+    kinds = set((await db.scalars(select(StudyList.kind).where(StudyList.owner_user_id == owner.id))).all())
+    if kinds != set(DEFAULT_LISTS):
+        for kind in DEFAULT_LISTS:
+            if kind not in kinds:
+                await default_list(db, owner, kind)
         await db.commit()
     new = StudyItem.reviews == 0
     rows = await db.execute(
@@ -161,13 +168,23 @@ async def delete_list(db: AsyncSession, owner: User, list_id: uuid.UUID) -> None
 
 
 def _ruby(expression: str, reading: str) -> list[Ruby]:
+    if not reading:  # a grammar point's label
+        return [Ruby(text=expression, reading=None)]
     return [Ruby(text=r.text, reading=r.reading) for r in furigana(expression, reading)]
+
+
+GRAMMAR_SENSE = 1  # a grammar item's sense_index: points have one meaning
+
+
+def _point_meaning(point: grammar_catalog.GrammarPoint) -> str:
+    return f"{point.label}: {point.explanation}"
 
 
 def item_out(row: StudyItem) -> StudyItemOut:
     return StudyItemOut(
         id=row.id,
         list_id=row.list_id,
+        kind=row.kind,
         entry_id=row.entry_id,
         sense_index=row.sense_index,
         expression=row.expression,
@@ -221,12 +238,24 @@ async def add_item(
     source_turn_id: uuid.UUID | None = None,
     note: str | None = None,
 ) -> StudyItemOut:
-    """Saves one dictionary sense, with its glosses as the dictionary gives them now (FR-053)."""
+    """Saves one dictionary sense, with its glosses as the dictionary gives them now (FR-053), or,
+    to a grammar list, one catalogue grammar point (``entry_id`` its ID, ``sense_index`` 1)."""
     target = await _list(db, owner, list_id)
-    entry = dictionary.get_entry(entry_id)
-    sense = next((s for s in entry.senses if s.sense_index == sense_index), None) if entry else None
-    if entry is None or sense is None:
-        raise UnknownEntry("the dictionary has no such entry or sense")
+    if target.kind == "grammar":
+        point = grammar_catalog.get(entry_id)
+        if point is None or sense_index != GRAMMAR_SENSE:
+            raise UnknownEntry("the grammar catalogue has no such point")
+        expression, reading, meaning = point.label_ja, "", _point_meaning(point)
+        version = grammar_catalog.CATALOG_VERSION
+    else:
+        entry = dictionary.get_entry(entry_id)
+        sense = next((s for s in entry.senses if s.sense_index == sense_index), None) if entry else None
+        if entry is None or sense is None:
+            raise UnknownEntry("the dictionary has no such entry or sense")
+        expression = entry.writings[0] if entry.writings else entry.readings[0]
+        reading = katakana_to_hiragana(entry.readings[0]) if entry.writings else entry.readings[0]
+        meaning = "; ".join(sense.glosses)
+        version = dictionary.get_version().dataset_version
     if await db.scalar(
         select(StudyItem.id).where(
             StudyItem.list_id == list_id, StudyItem.entry_id == entry_id, StudyItem.sense_index == sense_index
@@ -242,10 +271,10 @@ async def add_item(
         kind=target.kind,
         entry_id=entry_id,
         sense_index=sense_index,
-        expression=entry.writings[0] if entry.writings else entry.readings[0],
-        reading=katakana_to_hiragana(entry.readings[0]) if entry.writings else entry.readings[0],
-        meaning="; ".join(sense.glosses),
-        dictionary_version=dictionary.get_version().dataset_version,
+        expression=expression,
+        reading=reading,
+        meaning=meaning,
+        dictionary_version=version,
         note=note,
         source_session_id=source[0] if source else None,
         source_turn_id=source_turn_id if source else None,
@@ -286,13 +315,19 @@ def _intervals(card: dict[str, Any], now: datetime) -> Intervals:
 
 
 async def review_queue(
-    db: AsyncSession, owner: User, *, list_id: uuid.UUID | None = None, limit: int = 20
+    db: AsyncSession,
+    owner: User,
+    *,
+    list_id: uuid.UUID | None = None,
+    kind: str = "vocabulary",
+    limit: int = 20,
 ) -> ReviewQueue:
-    """Cards due now: reviewed ones longest overdue first, then new ones in the order saved."""
+    """Items of one kind due now: reviewed ones longest overdue first, then new ones in the order
+    saved. Words are reviewed as flashcards, grammar points with drills."""
     now = datetime.now(UTC)
     if list_id is not None:
         await _list(db, owner, list_id)
-    where = [StudyItem.owner_user_id == owner.id, StudyItem.due_at <= now]
+    where = [StudyItem.owner_user_id == owner.id, StudyItem.kind == kind, StudyItem.due_at <= now]
     if list_id is not None:
         where.append(StudyItem.list_id == list_id)
     total = await db.scalar(select(func.count()).select_from(StudyItem).where(*where)) or 0
@@ -504,6 +539,33 @@ def check_words(
     return kept, len(output.words) - len(kept)
 
 
+def check_points(
+    output: GrammarSuggestionOutput, by_label: dict[str, tuple[uuid.UUID, str]]
+) -> tuple[list[dict[str, Any]], int]:
+    """Keeps the proposed grammar points that are in the catalogue, once each."""
+    kept: list[dict[str, Any]] = []
+    for proposed in output.points:
+        point = grammar_catalog.get(proposed.id)
+        if point is None or any(k["entry_id"] == point.id for k in kept):
+            continue
+        source = by_label.get(proposed.turn.strip().upper())
+        kept.append(
+            {
+                "kind": "grammar",
+                "entry_id": point.id,
+                "sense_index": GRAMMAR_SENSE,
+                "expression": point.label_ja,
+                "reading": "",
+                "meaning": _point_meaning(point),
+                "reason": proposed.reason,
+                "source_turn_id": str(source[0]) if source else None,
+                "source_sentence": source[1] if source else None,
+                "dictionary_version": grammar_catalog.CATALOG_VERSION,
+            }
+        )
+    return kept, len(output.points) - len(kept)
+
+
 async def make_suggestions(
     db: AsyncSession,
     session_id: uuid.UUID,
@@ -513,8 +575,9 @@ async def make_suggestions(
     skill_level: str,
     explanation_language: str,
 ) -> None:
-    """The ``suggest_study`` job: asks the model, checks its words, stores them. A provider
-    error is raised for the job to retry; ``mark_failed`` records the final failure."""
+    """The ``suggest_study`` job: asks the model for words and for grammar points, checks them,
+    stores them. A provider error is raised for the job to retry (nothing is written before);
+    ``mark_failed`` records the final failure."""
     row = await db.get(StudySuggestions, session_id)
     session = await db.get(ConversationSession, session_id)
     if row is None or session is None or session.status == "deleting":
@@ -523,14 +586,19 @@ async def make_suggestions(
     await db.commit()  # nothing held while the model writes
     if not any(line.split(" ", 1)[0].startswith("R") for line in context.turns):
         output = StudySuggestionOutput(words=(), provider="none", model_id="none", prompt_version="none")
+        grammar = GrammarSuggestionOutput(points=(), provider="none", model_id="none", prompt_version="none")
     else:
         output = await model.suggest_study(context)
+        grammar = await model.suggest_grammar(context)
     kept, dropped = check_words(output, context, by_label, dictionary)
+    points, unknown = check_points(grammar, by_label)
+    kept, dropped = kept + points, dropped + unknown
     row = await db.get(StudySuggestions, session_id, with_for_update=True)
     if row is None:
         return
     row.state, row.items, row.dropped = "ready", kept, dropped
-    row.provider, row.model_id, row.prompt_version = output.provider, output.model_id, output.prompt_version
+    row.provider, row.model_id = output.provider, output.model_id
+    row.prompt_version = f"{output.prompt_version}+{grammar.prompt_version}"[:64]
     row.ready_at = datetime.now(UTC)
     await db.commit()
 
@@ -564,6 +632,7 @@ async def suggestions(db: AsyncSession, owner: User, session_id: uuid.UUID) -> S
         state=row.state,
         items=[
             SuggestedStudyItem(
+                kind=i.get("kind", "vocabulary"),
                 entry_id=i["entry_id"],
                 sense_index=i["sense_index"],
                 expression=i["expression"],

@@ -297,6 +297,28 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/sessions/{session_id}/scene/act": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Act In Scene
+     * @description Something the learner does (/do, ADR 034): the scene manager says how it turns out, in a line
+     *     after the latest reply. Anything left to luck (a coin, dice, odds) comes from draws the server
+     *     makes, not from the model. Errors as for ``/scene/direct``.
+     */
+    post: operations["actInScene"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/sessions/{session_id}/scene/direct": {
     parameters: {
       query?: never;
@@ -856,7 +878,8 @@ export interface paths {
     };
     /**
      * Get Review
-     * @description Cards due now, from one list or all; each with the interval every rating would give.
+     * @description Items of one kind due now, from one list or all; each with the interval every rating would
+     *     give. Words are reviewed as flashcards; grammar points with drills, then rated the same way.
      */
     get: operations["getReviewQueue"];
     put?: never;
@@ -882,6 +905,107 @@ export interface paths {
      *     nothing.
      */
     post: operations["reviewStudyItem"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/study/grammar-points": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Grammar Points
+     * @description The curated grammar catalogue (FR-062): every point that can be saved and drilled.
+     */
+    get: operations["listGrammarPoints"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/study/items/{item_id}/drills": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Start Drill
+     * @description A new exercise for a saved grammar point, written by the analysis model and checked here
+     *     (ADR 033). 409 ``not_grammar`` for a word; 503 ``drill_unavailable`` if none could be made.
+     */
+    post: operations["startDrill"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/study/drills/{drill_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Drill */
+    get: operations["getDrill"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/study/drills/{drill_id}/answer": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Answer Drill
+     * @description Checks an answer: right at once if it matches a model answer, else judged by the analysis
+     *     model, which accepts valid alternatives. The same answer again returns the same result; a
+     *     different one is 409 ``already_answered``.
+     */
+    post: operations["answerDrill"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/study/drills/{drill_id}/overrule": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Overrule Drill
+     * @description The learner's own call on their answer; the verdict is kept as it was. 409
+     *     ``not_answered`` before an answer.
+     */
+    put: operations["overruleDrill"];
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -1345,7 +1469,11 @@ export interface components {
       /** Due Total */
       due_total: number;
     };
-    /** StudyItemCreate */
+    /**
+     * StudyItemCreate
+     * @description A dictionary sense for a vocabulary list; a catalogue point (``entry_id`` its ID,
+     *     ``sense_index`` 1) for a grammar list.
+     */
     StudyItemCreate: {
       /**
        * List Id
@@ -1373,19 +1501,36 @@ export interface components {
        * Format: uuid
        */
       list_id: string;
-      /** Entry Id */
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "vocabulary" | "grammar";
+      /**
+       * Entry Id
+       * @description A JMdict entry ID, or for grammar a catalogue point ID.
+       */
       entry_id: string;
-      /** Sense Index */
+      /**
+       * Sense Index
+       * @description The dictionary sense; 1 for a grammar point.
+       */
       sense_index: number;
-      /** Expression */
+      /**
+       * Expression
+       * @description The word, or a grammar point's Japanese label.
+       */
       expression: string;
-      /** Reading */
+      /**
+       * Reading
+       * @description Hiragana; empty for a grammar point.
+       */
       reading: string;
       /** Ruby */
       ruby: components["schemas"]["Ruby"][];
       /**
        * Meaning
-       * @description The saved dictionary sense's glosses, as the dictionary gave them.
+       * @description The saved dictionary sense's glosses, as the dictionary gave them; for a grammar point, its label and explanation from the catalogue.
        */
       meaning: string;
       /** Note */
@@ -1483,6 +1628,11 @@ export interface components {
     };
     /** SuggestedStudyItem */
     SuggestedStudyItem: {
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "vocabulary" | "grammar";
       /** Entry Id */
       entry_id: string;
       /** Sense Index */
@@ -1495,7 +1645,7 @@ export interface components {
       ruby: components["schemas"]["Ruby"][];
       /**
        * Meaning
-       * @description From the dictionary, not from the model.
+       * @description From the dictionary or the grammar catalogue, not from the model.
        */
       meaning: string;
       /**
@@ -1512,6 +1662,118 @@ export interface components {
        * @description The learner's lists that already have this sense.
        */
       saved_in: string[];
+    };
+    /** DrillAnswer */
+    DrillAnswer: {
+      /** Answer */
+      answer: string;
+    };
+    /**
+     * DrillOut
+     * @description A grammar exercise. Model answers are shown only once it has been answered.
+     */
+    DrillOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Item Id
+       * Format: uuid
+       */
+      item_id: string;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "fill_blank" | "use_pattern";
+      point: components["schemas"]["GrammarPointOut"];
+      /**
+       * Prompt
+       * @description fill_blank: a Japanese sentence with one ＿＿ to fill; use_pattern: what to say.
+       */
+      prompt: string;
+      /**
+       * Translation
+       * @description fill_blank only: the sentence's meaning.
+       */
+      translation: string | null;
+      /** Hint */
+      hint: string;
+      /** Model Id */
+      model_id: string;
+      /** Is Fixture */
+      is_fixture: boolean;
+      /** Learner Answer */
+      learner_answer: string | null;
+      /** Verdict */
+      verdict: ("correct" | "incorrect" | "unsure") | null;
+      /**
+       * Verdict Source
+       * @description exact: the answer matched a model answer; model: judged by the analysis model.
+       */
+      verdict_source: ("exact" | "model") | null;
+      /** Feedback */
+      feedback: string | null;
+      /** Corrected */
+      corrected: string | null;
+      /**
+       * Answers
+       * @description Model answers, once answered.
+       */
+      answers: string[] | null;
+      /**
+       * Learner Verdict
+       * @description The learner's own call, overruling the verdict.
+       */
+      learner_verdict: ("correct" | "incorrect") | null;
+    };
+    /** DrillOverrule */
+    DrillOverrule: {
+      /**
+       * Verdict
+       * @description None takes the overruling back.
+       */
+      verdict: ("correct" | "incorrect") | null;
+    };
+    /** GrammarPointOut */
+    GrammarPointOut: {
+      /** Id */
+      id: string;
+      /** Label */
+      label: string;
+      /** Label Ja */
+      label_ja: string;
+      /** Explanation */
+      explanation: string;
+      /** Example */
+      example: string;
+      /** Example En */
+      example_en: string;
+      /**
+       * Checkable
+       * @description Whether the rule-based detector can tell that a sentence uses this point; drills for these points are checked before they are shown.
+       */
+      checkable: boolean;
+    };
+    /** GrammarPoints */
+    GrammarPoints: {
+      /** Catalog Version */
+      catalog_version: string;
+      /** Items */
+      items: components["schemas"]["GrammarPointOut"][];
+    };
+    /**
+     * SceneAction
+     * @description Something the learner does (/do, ADR 034); the scene manager says how it turns out.
+     */
+    SceneAction: {
+      /**
+       * Action
+       * @description What the learner does, in any language, e.g. I flip a coin.
+       */
+      action: string;
     };
     /**
      * SessionSetup
@@ -3410,6 +3672,77 @@ export interface operations {
       };
     };
   };
+  actInScene: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SceneAction"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SessionScene"];
+        };
+      };
+      /** @description Origin not allowed */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Not ready */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
   directScene: {
     parameters: {
       query?: never;
@@ -4692,6 +5025,7 @@ export interface operations {
     parameters: {
       query?: {
         list_id?: string | null;
+        kind?: "vocabulary" | "grammar";
         limit?: number;
       };
       header?: never;
@@ -4764,6 +5098,266 @@ export interface operations {
       };
       /** @description Not found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  listGrammarPoints: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GrammarPoints"];
+        };
+      };
+    };
+  };
+  startDrill: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DrillOut"];
+        };
+      };
+      /** @description Origin not allowed */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Not ready */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  getDrill: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        drill_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DrillOut"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  answerDrill: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        drill_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DrillAnswer"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DrillOut"];
+        };
+      };
+      /** @description Origin not allowed */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Not ready */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  overruleDrill: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        drill_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DrillOverrule"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DrillOut"];
+        };
+      };
+      /** @description Origin not allowed */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
         headers: {
           [name: string]: unknown;
         };

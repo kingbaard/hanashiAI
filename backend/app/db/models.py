@@ -39,6 +39,9 @@ LEXICAL_USAGE_STATUSES = ("appropriate", "context_limited", "meaning_mismatch", 
 STUDY_KINDS = ("vocabulary", "grammar")
 STUDY_RATINGS = ("again", "hard", "good", "easy")
 SUGGESTION_STATES = ("pending", "ready", "failed")
+DRILL_KINDS = ("fill_blank", "use_pattern")
+DRILL_VERDICTS = ("correct", "incorrect", "unsure")
+DRILL_VERDICT_SOURCES = ("exact", "model")
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -665,6 +668,58 @@ class StudyReview(Base):
     rating: Mapped[str] = mapped_column(String(8), nullable=False)
     reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     due_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class StudyDrill(Base):
+    """One grammar exercise for a saved grammar point, and the learner's answer to it (ADR 033).
+
+    Written by the analysis model and checked by the server before it is shown. ``verdict`` is set
+    once: ``exact`` when the answer matched a model answer, else the model's judgement.
+    ``learner_verdict`` is the learner's overruling of it, if any."""
+
+    __tablename__ = "study_drills"
+    __table_args__ = (
+        CheckConstraint(_in("kind", DRILL_KINDS), name="kind"),
+        CheckConstraint(f"verdict IS NULL OR {_in('verdict', DRILL_VERDICTS)}", name="verdict"),
+        CheckConstraint(
+            f"verdict_source IS NULL OR {_in('verdict_source', DRILL_VERDICT_SOURCES)}", name="verdict_source"
+        ),
+        CheckConstraint(
+            "learner_verdict IS NULL OR learner_verdict IN ('correct', 'incorrect')", name="learner_verdict"
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    owner_user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    item_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("study_items.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    point_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    prompt: Mapped[str] = mapped_column(Text, nullable=False)
+    translation: Mapped[str] = mapped_column(Text, nullable=False)
+    hint: Mapped[str] = mapped_column(Text, nullable=False)
+    answers: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    checked_by_detector: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    provider: Mapped[str] = mapped_column(String(64), nullable=False)
+    model_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    prompt_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    learner_answer: Mapped[str | None] = mapped_column(Text)
+    verdict: Mapped[str | None] = mapped_column(String(16))
+    verdict_source: Mapped[str | None] = mapped_column(String(8))
+    feedback: Mapped[str | None] = mapped_column(Text)
+    corrected: Mapped[str | None] = mapped_column(Text)
+    judge_model_id: Mapped[str | None] = mapped_column(String(128))
+    judge_prompt_version: Mapped[str | None] = mapped_column(String(64))
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    learner_verdict: Mapped[str | None] = mapped_column(String(16))
 
 
 class StudySuggestions(Base):

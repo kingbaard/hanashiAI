@@ -10,7 +10,10 @@ export function SaveSense({
   entryId,
   senseIndex,
   sourceTurnId,
+  label,
 }: {
+  /** What is saved, for screen readers; a dictionary sense by default. */
+  label?: string;
   listId: string;
   listName: string;
   entryId: string;
@@ -30,7 +33,7 @@ export function SaveSense({
         type="button"
         className="link-button"
         disabled={state === "saving"}
-        aria-label={`Save sense ${senseIndex} to ${listName}`}
+        aria-label={`Save ${label ?? `sense ${senseIndex}`} to ${listName}`}
         onClick={async () => {
           setState("saving");
           try {

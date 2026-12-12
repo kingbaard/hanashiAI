@@ -12,7 +12,12 @@ from app.providers.types import (
     DictionaryCandidate,
     DictionaryEntry,
     DictionaryProvenance,
+    DrillInput,
+    DrillOutput,
     FeelingOutput,
+    GrammarSuggestionOutput,
+    JudgeInput,
+    JudgeOutput,
     ObjectivesInput,
     ObjectivesOutput,
     ReplyAnalysisInput,
@@ -67,6 +72,18 @@ class AnalysisModel(Protocol):
 
     async def suggest_study(self, context: StudySuggestionInput) -> StudySuggestionOutput:
         """Words worth studying after a session (ADR 032), checked by the caller."""
+        ...
+
+    async def suggest_grammar(self, context: StudySuggestionInput) -> GrammarSuggestionOutput:
+        """Catalogue grammar points worth practising after a session (ADR 033)."""
+        ...
+
+    async def write_drill(self, context: DrillInput) -> DrillOutput:
+        """One grammar exercise with model answers (ADR 033), checked by the caller."""
+        ...
+
+    async def judge_drill(self, context: JudgeInput) -> JudgeOutput:
+        """Whether a learner's answer to an exercise is right (ADR 033)."""
         ...
 
 

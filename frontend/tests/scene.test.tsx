@@ -306,6 +306,29 @@ describe("slash commands (ADR 029)", () => {
     expect(box).toHaveValue("");
   });
 
+  it("does something and shows how it turned out", async () => {
+    const line = {
+      kind: "direction",
+      text: "コインを投げると、表が出ました。",
+      ruby: [{ text: "コインを投げると、表が出ました。", reading: null }],
+      after_turn_id: "a1",
+      en: "You toss a coin: heads.",
+    };
+    const { calls, user, box } = await typed({
+      [`POST /api/v1/sessions/${ID}/scene/act`]: () => ({
+        status: 200,
+        body: scene({ narrations: [line] }),
+      }),
+    });
+    await user.type(box, "/do I flip a coin{Enter}");
+    const list = await screen.findByRole("list", { name: "Conversation turns" });
+    expect(await within(list).findByText("コインを投げると、表が出ました。")).toBeInTheDocument();
+    expect(calls.find((c) => c.path.endsWith("/scene/act"))?.body).toEqual({
+      action: "I flip a coin",
+    });
+    expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/turns"))).toBe(false);
+  });
+
   it("explains an unknown command or a refusal", async () => {
     const { user, box } = await typed({
       [`POST /api/v1/sessions/${ID}/scene/direct`]: () => ({

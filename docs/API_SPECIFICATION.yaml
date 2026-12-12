@@ -412,6 +412,70 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sessions/{session_id}/scene/act:
+    post:
+      tags:
+      - sessions
+      summary: Act In Scene
+      description: 'Something the learner does (/do, ADR 034): the scene manager says
+        how it turns out, in a line
+  
+        after the latest reply. Anything left to luck (a coin, dice, odds) comes from
+        draws the server
+  
+        makes, not from the model. Errors as for ``/scene/direct``.'
+      operationId: actInScene
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Session Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SceneAction'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionScene'
+        '403':
+          description: Origin not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/sessions/{session_id}/scene/direct:
     post:
       tags:
@@ -1519,8 +1583,11 @@ paths:
       tags:
       - study
       summary: Get Review
-      description: Cards due now, from one list or all; each with the interval every
-        rating would give.
+      description: 'Items of one kind due now, from one list or all; each with the interval
+        every rating would
+  
+        give. Words are reviewed as flashcards; grammar points with drills, then rated
+        the same way.'
       operationId: getReviewQueue
       parameters:
       - name: list_id
@@ -1532,6 +1599,16 @@ paths:
             format: uuid
           - type: 'null'
           title: List Id
+      - name: kind
+        in: query
+        required: false
+        schema:
+          enum:
+          - vocabulary
+          - grammar
+          type: string
+          default: vocabulary
+          title: Kind
       - name: limit
         in: query
         required: false
@@ -1599,6 +1676,229 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/study/grammar-points:
+    get:
+      tags:
+      - study
+      summary: Grammar Points
+      description: 'The curated grammar catalogue (FR-062): every point that can be
+        saved and drilled.'
+      operationId: listGrammarPoints
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GrammarPoints'
+  /api/v1/study/items/{item_id}/drills:
+    post:
+      tags:
+      - study
+      summary: Start Drill
+      description: 'A new exercise for a saved grammar point, written by the analysis
+        model and checked here
+  
+        (ADR 033). 409 ``not_grammar`` for a word; 503 ``drill_unavailable`` if none
+        could be made.'
+      operationId: startDrill
+      parameters:
+      - name: item_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Item Id
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrillOut'
+        '403':
+          description: Origin not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/study/drills/{drill_id}:
+    get:
+      tags:
+      - study
+      summary: Get Drill
+      operationId: getDrill
+      parameters:
+      - name: drill_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Drill Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrillOut'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/study/drills/{drill_id}/answer:
+    post:
+      tags:
+      - study
+      summary: Answer Drill
+      description: 'Checks an answer: right at once if it matches a model answer, else
+        judged by the analysis
+  
+        model, which accepts valid alternatives. The same answer again returns the same
+        result; a
+  
+        different one is 409 ``already_answered``.'
+      operationId: answerDrill
+      parameters:
+      - name: drill_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Drill Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DrillAnswer'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrillOut'
+        '403':
+          description: Origin not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/study/drills/{drill_id}/overrule:
+    put:
+      tags:
+      - study
+      summary: Overrule Drill
+      description: 'The learner''s own call on their answer; the verdict is kept as
+        it was. 409
+  
+        ``not_answered`` before an answer.'
+      operationId: overruleDrill
+      parameters:
+      - name: drill_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Drill Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DrillOverrule'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrillOut'
+        '403':
+          description: Origin not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
           content:
             application/json:
               schema:
@@ -2491,6 +2791,10 @@ components:
       - entry_id
       - sense_index
       title: StudyItemCreate
+      description: 'A dictionary sense for a vocabulary list; a catalogue point (``entry_id``
+        its ID,
+    
+        ``sense_index`` 1) for a grammar list.'
     StudyItemOut:
       properties:
         id:
@@ -2501,18 +2805,28 @@ components:
           type: string
           format: uuid
           title: List Id
+        kind:
+          type: string
+          enum:
+          - vocabulary
+          - grammar
+          title: Kind
         entry_id:
           type: string
           title: Entry Id
+          description: A JMdict entry ID, or for grammar a catalogue point ID.
         sense_index:
           type: integer
           title: Sense Index
+          description: The dictionary sense; 1 for a grammar point.
         expression:
           type: string
           title: Expression
+          description: The word, or a grammar point's Japanese label.
         reading:
           type: string
           title: Reading
+          description: Hiragana; empty for a grammar point.
         ruby:
           items:
             $ref: '#/components/schemas/Ruby'
@@ -2521,7 +2835,8 @@ components:
         meaning:
           type: string
           title: Meaning
-          description: The saved dictionary sense's glosses, as the dictionary gave them.
+          description: The saved dictionary sense's glosses, as the dictionary gave them;
+            for a grammar point, its label and explanation from the catalogue.
         note:
           anyOf:
           - type: string
@@ -2553,6 +2868,7 @@ components:
       required:
       - id
       - list_id
+      - kind
       - entry_id
       - sense_index
       - expression
@@ -2697,6 +3013,12 @@ components:
       title: StudySuggestionsOut
     SuggestedStudyItem:
       properties:
+        kind:
+          type: string
+          enum:
+          - vocabulary
+          - grammar
+          title: Kind
         entry_id:
           type: string
           title: Entry Id
@@ -2717,7 +3039,7 @@ components:
         meaning:
           type: string
           title: Meaning
-          description: From the dictionary, not from the model.
+          description: From the dictionary or the grammar catalogue, not from the model.
         reason:
           type: string
           title: Reason
@@ -2742,6 +3064,7 @@ components:
           description: The learner's lists that already have this sense.
       type: object
       required:
+      - kind
       - entry_id
       - sense_index
       - expression
@@ -2753,6 +3076,208 @@ components:
       - source_sentence
       - saved_in
       title: SuggestedStudyItem
+    DrillAnswer:
+      properties:
+        answer:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Answer
+      additionalProperties: false
+      type: object
+      required:
+      - answer
+      title: DrillAnswer
+    DrillOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        item_id:
+          type: string
+          format: uuid
+          title: Item Id
+        kind:
+          type: string
+          enum:
+          - fill_blank
+          - use_pattern
+          title: Kind
+        point:
+          $ref: '#/components/schemas/GrammarPointOut'
+        prompt:
+          type: string
+          title: Prompt
+          description: 'fill_blank: a Japanese sentence with one ＿＿ to fill; use_pattern:
+            what to say.'
+        translation:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Translation
+          description: 'fill_blank only: the sentence''s meaning.'
+        hint:
+          type: string
+          title: Hint
+        model_id:
+          type: string
+          title: Model Id
+        is_fixture:
+          type: boolean
+          title: Is Fixture
+        learner_answer:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Learner Answer
+        verdict:
+          anyOf:
+          - type: string
+            enum:
+            - correct
+            - incorrect
+            - unsure
+          - type: 'null'
+          title: Verdict
+        verdict_source:
+          anyOf:
+          - type: string
+            enum:
+            - exact
+            - model
+          - type: 'null'
+          title: Verdict Source
+          description: 'exact: the answer matched a model answer; model: judged by the
+            analysis model.'
+        feedback:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Feedback
+        corrected:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Corrected
+        answers:
+          anyOf:
+          - items:
+              type: string
+            type: array
+          - type: 'null'
+          title: Answers
+          description: Model answers, once answered.
+        learner_verdict:
+          anyOf:
+          - type: string
+            enum:
+            - correct
+            - incorrect
+          - type: 'null'
+          title: Learner Verdict
+          description: The learner's own call, overruling the verdict.
+      type: object
+      required:
+      - id
+      - item_id
+      - kind
+      - point
+      - prompt
+      - translation
+      - hint
+      - model_id
+      - is_fixture
+      - learner_answer
+      - verdict
+      - verdict_source
+      - feedback
+      - corrected
+      - answers
+      - learner_verdict
+      title: DrillOut
+      description: A grammar exercise. Model answers are shown only once it has been answered.
+    DrillOverrule:
+      properties:
+        verdict:
+          anyOf:
+          - type: string
+            enum:
+            - correct
+            - incorrect
+          - type: 'null'
+          title: Verdict
+          description: None takes the overruling back.
+      additionalProperties: false
+      type: object
+      required:
+      - verdict
+      title: DrillOverrule
+    GrammarPointOut:
+      properties:
+        id:
+          type: string
+          title: Id
+        label:
+          type: string
+          title: Label
+        label_ja:
+          type: string
+          title: Label Ja
+        explanation:
+          type: string
+          title: Explanation
+        example:
+          type: string
+          title: Example
+        example_en:
+          type: string
+          title: Example En
+        checkable:
+          type: boolean
+          title: Checkable
+          description: Whether the rule-based detector can tell that a sentence uses this
+            point; drills for these points are checked before they are shown.
+      type: object
+      required:
+      - id
+      - label
+      - label_ja
+      - explanation
+      - example
+      - example_en
+      - checkable
+      title: GrammarPointOut
+    GrammarPoints:
+      properties:
+        catalog_version:
+          type: string
+          title: Catalog Version
+        items:
+          items:
+            $ref: '#/components/schemas/GrammarPointOut'
+          type: array
+          title: Items
+      type: object
+      required:
+      - catalog_version
+      - items
+      title: GrammarPoints
+    SceneAction:
+      properties:
+        action:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Action
+          description: What the learner does, in any language, e.g. I flip a coin.
+      additionalProperties: false
+      type: object
+      required:
+      - action
+      title: SceneAction
+      description: Something the learner does (/do, ADR 034); the scene manager says how
+        it turns out.
     SessionSetup:
       properties:
         situation:

@@ -586,15 +586,22 @@ A Study page (lists, words, flashcards on an FSRS schedule), "Words to practise"
 the analysis model, kept only if said in the session and found in JMdict, with the dictionary's meaning), and
 Save on every dictionary sense. Migration `0020_study`.
 
-- [ ] **Milestone 2 (after the owner tries milestone 1):** grammar lists and drills. The model writes
-  fill-in-the-blank and "say this using the pattern" exercises with model answers; an exact match passes at once,
-  other answers are judged by the analysis model (valid alternatives accepted), and the learner can overrule the
-  verdict (FR-062/063).
+- [x] **Milestone 2 (2026-12-11, ADR 033; FR-062/063):** grammar catalogue (33 points), grammar lists, grammar
+  points suggested after a session, and drills: the model writes fill-in-the-blank and "say this" exercises,
+  checked by the server before they are shown; an exact match passes at once, other answers are judged by the
+  analysis model (valid alternatives accepted), and the learner can overrule the verdict. Migration
+  `0021_study_drills`. Flashcards can show furigana before the answer.
 
 ### Slash commands (2026-12-11, ADR 029)
 
 `/scene`, `/suggest`, `/say`, `/english`, `/replay`, `/end` and `/help` in the typed box, and the same in an
 Actions menu beside Options. No migration.
+
+### The learner's own actions (2026-12-11, ADR 034)
+
+- [x] `/do <what you do>` and "Do something…" in the Actions menu: the scene manager says how it turns out, and
+  anything left to luck comes from the server's draws (coin, dice, percent), checked against the stated odds.
+  No migration.
 
 ### Style-Bert-VITS2 voices (2026-12-11, experimental, ADR 031)
 

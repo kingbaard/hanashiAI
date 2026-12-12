@@ -341,15 +341,16 @@ _SPEECH_OR_FOREIGN = re.compile('[「」『』"*()（）A-Za-zＡ-Ｚａ-ｚ\\n]
 _JAPANESE = re.compile("[ぁ-んァ-ヶ一-龯]")
 
 
-def narration_problem(state: SceneState, text: str) -> str | None:
-    """Why a proposed narration is not shown, or None. The model proposes; this decides."""
+def narration_problem(state: SceneState, text: str, *, repeat_ok: bool = False) -> str | None:
+    """Why a proposed narration is not shown, or None. The model proposes; this decides. An
+    outcome of the learner's own action may repeat an earlier line (two tosses, both heads)."""
     if not _JAPANESE.search(text) or _SPEECH_OR_FOREIGN.search(text):
         return "not a plain Japanese sentence"
     if len(text) > MAX_NARRATION_CHARS or len(re.findall("[。！？]", text)) > 1:
         return "longer than one short sentence"
     if _LEARNER_WORDS.search(_OTHER_CUSTOMERS.sub("", text)):
         return "narrates the learner"
-    if any(n.text == text for n in state.narrations):
+    if not repeat_ok and any(n.text == text for n in state.narrations):
         return "already narrated"
     return None
 
@@ -511,6 +512,23 @@ def narration_tools() -> list[dict[str, Any]]:
     ]
 
 
+def act_tools() -> list[dict[str, Any]]:
+    """The tools for the outcome of a learner's /do (ADR 034): as for a direction, and narrate
+    states the odds of an attempt that luck decides, so the server can check it kept to its draw."""
+    tools = direction_tools()
+    narrate = tools[0]["function"]
+    narrate["description"] = "Show one short line: what the learner does and how it turns out."
+    narrate["parameters"]["properties"] |= {
+        "odds": {
+            "type": "integer",
+            "description": "Only for an attempt whose success is down to luck (not coins or dice): how "
+            "many times in 100 it would succeed, 1 to 99.",
+        },
+        "succeeds": {"type": "boolean", "description": "With odds: whether it succeeds this time."},
+    }
+    return tools
+
+
 def direction_tools() -> list[dict[str, Any]]:
     """The tools of a learner's /scene direction (ADR 029)."""
     return [
@@ -632,6 +650,7 @@ def _apply_one(
     objectives: tuple[Objective, ...],
     narration: NarrationKind | None,
     actor: str | None,
+    repeat_ok: bool = False,
 ) -> tuple[SceneState, AppliedCall]:
     args = call.arguments
 
@@ -660,7 +679,7 @@ def _apply_one(
             narration != "direction" and any(n.after_turn_id == reply_turn_id for n in state.narrations)
         ):
             return rejected("not now")
-        problem = narration_problem(state, text)
+        problem = narration_problem(state, text, repeat_ok=repeat_ok)
         if problem:
             return rejected(problem)
         line = Narration(kind=narration, text=text, after_turn_id=reply_turn_id, en=_english(args.get("en")))
@@ -749,6 +768,7 @@ def apply_calls(
     objectives: tuple[Objective, ...] = (),
     narration: NarrationKind | None = None,
     actor: str | None = None,
+    repeat_ok: bool = False,
 ) -> tuple[SceneState, list[AppliedCall]]:
     """Apply the manager's calls for one exchange, checking each against the scene. Invalid calls
     are rejected and recorded, never applied. An offer to end or to go somewhere belongs to the
@@ -761,6 +781,6 @@ def apply_calls(
         if n >= MAX_CALLS:
             applied.append(AppliedCall(call.name, call.arguments, ok=False, note="too many calls"))
             continue
-        current, result = _apply_one(current, call, reply_turn_id, objectives, narration, actor)
+        current, result = _apply_one(current, call, reply_turn_id, objectives, narration, actor, repeat_ok)
         applied.append(result)
     return current, applied

@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Request, Response, status
 
 from app.api.deps import CurrentUser, DbSession
 from app.api.errors import error_responses
 from app.schemas.study import (
+    DrillAnswer,
+    DrillOut,
+    DrillOverrule,
+    GrammarPoints,
     ReviewAnswer,
     ReviewCard,
     ReviewQueue,
@@ -22,7 +26,7 @@ from app.schemas.study import (
     StudyLists,
     StudySuggestionsOut,
 )
-from app.services import study
+from app.services import drills, study
 
 router = APIRouter(prefix="/study", tags=["study"])
 sessions_router = APIRouter(prefix="/sessions", tags=["study"])
@@ -125,10 +129,12 @@ async def get_review(
     db: DbSession,
     user: CurrentUser,
     list_id: uuid.UUID | None = None,
+    kind: Literal["vocabulary", "grammar"] = "vocabulary",
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ) -> ReviewQueue:
-    """Cards due now, from one list or all; each with the interval every rating would give."""
-    return await study.review_queue(db, user, list_id=list_id, limit=limit)
+    """Items of one kind due now, from one list or all; each with the interval every rating would
+    give. Words are reviewed as flashcards; grammar points with drills, then rated the same way."""
+    return await study.review_queue(db, user, list_id=list_id, kind=kind, limit=limit)
 
 
 @router.post(
@@ -169,3 +175,61 @@ async def request_suggestions(
     return await study.ask_again(
         db, user, session_id, max_attempts=request.app.state.settings.job_max_attempts
     )
+
+
+@router.get("/grammar-points", response_model=GrammarPoints, operation_id="listGrammarPoints")
+async def grammar_points() -> GrammarPoints:
+    """The curated grammar catalogue (FR-062): every point that can be saved and drilled."""
+    return drills.catalog()
+
+
+@router.post(
+    "/items/{item_id}/drills",
+    response_model=DrillOut,
+    status_code=status.HTTP_201_CREATED,
+    operation_id="startDrill",
+    responses=error_responses(403, 404, 409, 503),
+)
+async def start_drill(request: Request, item_id: uuid.UUID, db: DbSession, user: CurrentUser) -> DrillOut:
+    """A new exercise for a saved grammar point, written by the analysis model and checked here
+    (ADR 033). 409 ``not_grammar`` for a word; 503 ``drill_unavailable`` if none could be made."""
+    return await drills.new_drill(db, user, request.app.state.providers.analysis, item_id)
+
+
+@router.get(
+    "/drills/{drill_id}",
+    response_model=DrillOut,
+    operation_id="getDrill",
+    responses=error_responses(404),
+)
+async def get_drill(drill_id: uuid.UUID, db: DbSession, user: CurrentUser) -> DrillOut:
+    return await drills.get_drill(db, user, drill_id)
+
+
+@router.post(
+    "/drills/{drill_id}/answer",
+    response_model=DrillOut,
+    operation_id="answerDrill",
+    responses=error_responses(403, 404, 409, 503),
+)
+async def answer_drill(
+    request: Request, drill_id: uuid.UUID, body: DrillAnswer, db: DbSession, user: CurrentUser
+) -> DrillOut:
+    """Checks an answer: right at once if it matches a model answer, else judged by the analysis
+    model, which accepts valid alternatives. The same answer again returns the same result; a
+    different one is 409 ``already_answered``."""
+    return await drills.answer_drill(db, user, request.app.state.providers.analysis, drill_id, body.answer)
+
+
+@router.put(
+    "/drills/{drill_id}/overrule",
+    response_model=DrillOut,
+    operation_id="overruleDrill",
+    responses=error_responses(403, 404, 409),
+)
+async def overrule_drill(
+    drill_id: uuid.UUID, body: DrillOverrule, db: DbSession, user: CurrentUser
+) -> DrillOut:
+    """The learner's own call on their answer; the verdict is kept as it was. 409
+    ``not_answered`` before an answer."""
+    return await drills.overrule(db, user, drill_id, body.verdict)

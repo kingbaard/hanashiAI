@@ -171,6 +171,7 @@ NEXT STEPS
 | FR-019h P1 — *Added (ADR 026)* | The learner may give their name and background before a session. | A partner who knows them uses it; a stranger learns it only from what the learner says; the form remembers it. |
 | FR-019i P2 — *Added (ADR 027), experimental* | The learner may bring a friend: a second character joins the conversation. | Off by default; each line is labelled with its speaker and spoken in their voice. |
 | FR-019j P1 — *Added (ADR 029)* | Typed slash commands change the scene (/scene) and help the learner (/suggest, /say, /english, /replay, /end, /help). | Commands never reach the partner or the analysis; a refused direction says why. |
+| FR-019l P2 — *Added (ADR 034)* | The learner says what they do (/do) and the system says how it turns out; chance (coins, dice, odds) is drawn fairly by the server, not chosen by the model. | Luck outcomes follow the server's draw; impossible actions are refused with a reason. |
 | FR-019k P2 — *Added (ADR 030)* | The robot avatar shows how the partner feels after each reply. | Judged after the reply, never delaying it; a guess from the words, not shown as a measurement. |
 | FR-006 P1 — *Added (ADR 007)* | At session start the learner can choose a speaking style for the AI partner (standard, Kansai-ben, Tsugaru-ben, business, close friend), each spoken by a configured LoRA adapter, except business (ADR 020) and close friend (ADR 021), which use the prompt alone. Styles without an adapter are listed but disabled. The reply analyzer treats forms that fit the chosen style as correct. | Session records the style; replies name the adapter model; an unavailable style cannot be chosen; Kansai forms are not reported as errors in a Kansai session. |
 
@@ -243,8 +244,8 @@ NEXT STEPS
 | FR-054 P1 | Display word occurrences and allow session vs reply filtering. | Changing scope updates only scoped terms. |
 | FR-060 P0 | Identify salient grammar constructions in the confirmed reply text and display explanations. | A known pattern such as ～ました is linked to its span. |
 | FR-061 P0 | Grammar tab groups correctly used patterns, improvement candidates, and evidence-linked examples. | Each shown claim points to at least one existing reply. |
-| FR-062 P1 | Maintain a small curated grammar concept catalog independent of dictionary entries. | A grammar item resolves to an explanation and examples. |
-| FR-063 P1 | Allow save/review of grammar examples and targeted practice initiation. | Saved item contains exact source context and pattern ID. |
+| FR-062 P1 | Maintain a small curated grammar concept catalog independent of dictionary entries. | A grammar item resolves to an explanation and examples. Implemented 2026-12-11 (ADR 033): 33-point catalogue. |
+| FR-063 P1 | Allow save/review of grammar examples and targeted practice initiation. | Saved item contains exact source context and pattern ID. Implemented 2026-12-11 (ADR 033): grammar lists and model-checked drills. |
 
 
 ### 4.6.1 English-derived vocabulary and cognate analysis

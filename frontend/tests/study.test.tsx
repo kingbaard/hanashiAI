@@ -9,6 +9,7 @@ import { CandidateList } from "@/features/dictionary/CandidateList";
 import { mockApi } from "./apiMock";
 
 const LIST = { id: "list-1", name: "My words", kind: "vocabulary", total: 1, due: 0, new: 1 };
+const GRAMMAR = { id: "list-2", name: "My grammar", kind: "grammar", total: 1, due: 1, new: 0 };
 
 function item(extra: Record<string, unknown> = {}) {
   return {
@@ -84,6 +85,30 @@ describe("Flashcards", () => {
     expect((posts[0]!.body as { client_review_id: string }).client_review_id).toMatch(/-/);
   });
 
+  it("can show furigana before the answer, and remembers it", async () => {
+    window.localStorage.clear();
+    mockApi({
+      "GET /api/v1/study/review": () => ({
+        status: 200,
+        body: { items: [{ item: item(), intervals: INTERVALS }], due_total: 1 },
+      }),
+    });
+    const user = userEvent.setup();
+    const { container, unmount } = render(
+      <Flashcards listId={null} furigana onDone={() => undefined} />,
+    );
+    await screen.findByText("映画");
+    expect(container.querySelector(".flashcard-front rt")).toBeNull();
+    await user.click(screen.getByRole("checkbox", { name: "Show furigana before the answer" }));
+    expect(container.querySelector(".flashcard-front rt")).toHaveTextContent("えいが");
+    expect(screen.queryByText("movie; film")).not.toBeInTheDocument();
+    unmount();
+    const again = render(<Flashcards listId={null} furigana onDone={() => undefined} />);
+    await screen.findByText("映画");
+    expect(again.container.querySelector(".flashcard-front rt")).toHaveTextContent("えいが");
+    window.localStorage.clear();
+  });
+
   it("keeps the card and the same answer ID when saving fails", async () => {
     let tries = 0;
     const calls = mockApi({
@@ -117,6 +142,7 @@ const SUGGESTED = {
   state: "ready",
   items: [
     {
+      kind: "vocabulary",
       entry_id: "jmdict:1173720",
       sense_index: 1,
       expression: "映画",
@@ -129,6 +155,7 @@ const SUGGESTED = {
       saved_in: [],
     },
     {
+      kind: "vocabulary",
       entry_id: "jmdict:2",
       sense_index: 2,
       expression: "週末",
@@ -164,7 +191,7 @@ describe("StudySuggestions", () => {
     const user = userEvent.setup();
     render(<StudySuggestions sessionId="s-1" ended furigana />);
     expect(await screen.findByText("You used it to talk about the weekend.")).toBeInTheDocument();
-    expect(screen.getByText(/1 more word was left out/)).toBeInTheDocument();
+    expect(screen.getByText(/1 more suggestion was left out/)).toBeInTheDocument();
     const boxes = screen.getAllByRole("checkbox");
     expect(boxes[1]).toBeChecked();
     expect(boxes[1]).toBeDisabled(); // already in My words
@@ -179,6 +206,42 @@ describe("StudySuggestions", () => {
       source_turn_id: "t-1",
       note: "You used it to talk about the weekend.",
     });
+  });
+
+  it("saves grammar points to the grammar list", async () => {
+    const point = {
+      kind: "grammar",
+      entry_id: "te-iru",
+      sense_index: 1,
+      expression: "～ている",
+      reading: "",
+      ruby: [{ text: "～ている", reading: null }],
+      meaning: "Ongoing action or state: て form + いる.",
+      reason: "You said 住みます; 住んでいます fits here.",
+      source_turn_id: "t-1",
+      source_sentence: "東京に住みます。",
+      saved_in: [],
+    };
+    const calls = mockApi({
+      "GET /api/v1/sessions/s-1/study-suggestions": () => ({
+        status: 200,
+        body: { ...SUGGESTED, items: [SUGGESTED.items[0], point] },
+      }),
+      "GET /api/v1/study/lists": () => ({ status: 200, body: { items: [LIST, GRAMMAR] } }),
+      "POST /api/v1/study/items": () => ({ status: 201, body: item() }),
+    });
+    const user = userEvent.setup();
+    render(<StudySuggestions sessionId="s-1" ended furigana />);
+    expect(await screen.findByRole("heading", { name: "Grammar" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Choose all" }));
+    await user.click(screen.getByRole("button", { name: "Save 2" }));
+    expect(
+      await screen.findByText("1 saved to My words. 1 saved to My grammar."),
+    ).toBeInTheDocument();
+    const lists = calls
+      .filter((c) => c.method === "POST")
+      .map((c) => (c.body as { list_id: string }).list_id);
+    expect(lists).toEqual(["list-1", "list-2"]);
   });
 
   it("offers to try again after a failure", async () => {
@@ -204,12 +267,14 @@ describe("StudySuggestions", () => {
 describe("StudyView", () => {
   it("lists the word lists and opens one", async () => {
     mockApi({
-      "GET /api/v1/study/lists": () => ({ status: 200, body: { items: [LIST] } }),
+      "GET /api/v1/study/lists": () => ({ status: 200, body: { items: [LIST, GRAMMAR] } }),
       "GET /api/v1/study/lists/list-1/items": () => ({ status: 200, body: { items: [item()] } }),
     });
     const user = userEvent.setup();
     render(<StudyView />);
     expect(await screen.findByText("1 card to review.")).toBeInTheDocument();
+    expect(screen.getByText("1 grammar point to practise.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Practise grammar" })).toBeEnabled();
     expect(screen.getByText(/1 word · 0 due · 1 new/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "My words" }));
     expect(await screen.findByRole("table")).toHaveTextContent("movie; film");
