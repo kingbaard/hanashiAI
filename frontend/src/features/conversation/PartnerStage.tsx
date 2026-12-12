@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
+import { useId, useState, type ReactNode } from "react";
 import { ScenarioArt } from "@/components/ui/ScenarioArt";
 import type { SessionScene } from "@/lib/api/client";
 import { SettingCard } from "@/features/scene/SettingCard";
@@ -50,8 +51,12 @@ export function PartnerStage({
   furigana?: boolean;
   children?: ReactNode;
 }) {
+  const id = useId();
+  // On a narrow screen the scene folds away so the conversation has room; wide screens show it.
+  const [open, setOpen] = useState(false);
+  const details = setting !== undefined || !!situation || !!children;
   return (
-    <div className="stage" data-scenario={scenario}>
+    <div className={`stage${open ? " stage-open" : ""}`} data-scenario={scenario}>
       <div className="stage-scene">
         <ScenarioArt scenario={scenario} />
         {avatar && <RobotAvatar mood={mood} feeling={feeling} />}
@@ -86,14 +91,28 @@ export function PartnerStage({
           {STATUS[mood]}
         </p>
       </div>
-      {setting !== undefined && <SettingCard setting={setting} furigana={furigana} />}
-      {situation && (
-        <div className="stage-situation">
-          <h3>Your scene</h3>
-          <p>{situation}</p>
-        </div>
+      {details && (
+        <button
+          type="button"
+          className="quiet stage-toggle"
+          aria-expanded={open}
+          aria-controls={`${id}-details`}
+          onClick={() => setOpen((v) => !v)}
+        >
+          <span>Scene</span>
+          <ChevronDown aria-hidden="true" size={16} />
+        </button>
       )}
-      {children && <div className="stage-more">{children}</div>}
+      <div id={`${id}-details`} className="stage-details">
+        {setting !== undefined && <SettingCard setting={setting} furigana={furigana} />}
+        {situation && (
+          <div className="stage-situation">
+            <h3>Your scene</h3>
+            <p>{situation}</p>
+          </div>
+        )}
+        {children && <div className="stage-more">{children}</div>}
+      </div>
     </div>
   );
 }

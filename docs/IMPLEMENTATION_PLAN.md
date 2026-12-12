@@ -585,6 +585,11 @@ An "English" button under each AI reply; made on request by the analysis model a
 `/scene`, `/suggest`, `/say`, `/english`, `/replay`, `/end` and `/help` in the typed box, and the same in an
 Actions menu beside Options. No migration.
 
+### Scene folds away on narrow screens (2026-12-11)
+
+Under 900 px wide, the setting, the learner's scene, objectives and menu fold behind a "Scene" button in the
+partner's row, closed by default, so the conversation has room. Wider screens are unchanged (desktop first).
+
 ### The partner's feeling (2026-12-11, ADR 030)
 
 The scene job judges how the partner feels after each reply; the robot's face shows it. No migration.

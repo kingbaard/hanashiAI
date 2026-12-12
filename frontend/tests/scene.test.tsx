@@ -355,3 +355,21 @@ describe("the partner's feeling (ADR 030)", () => {
     expect(robot.closest(".robot")).toHaveClass("robot-calm");
   });
 });
+
+describe("the scene folds away on narrow screens", () => {
+  it("has a Scene button that opens and closes the details", async () => {
+    const place = { ja: "公園", en: "A park", ruby: [{ text: "公園", reading: "こうえん" }] };
+    setup(scene({ setting: { together: true, learner: place, partner: place } }));
+    const user = userEvent.setup();
+    render(<SessionWorkspace sessionId={ID} />);
+    const button = await screen.findByRole("button", { name: "Scene" });
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    const details = document.getElementById(button.getAttribute("aria-controls")!);
+    expect(details).toContainElement(screen.getByRole("region", { name: "Setting" }));
+    await user.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(button.closest(".stage")).toHaveClass("stage-open");
+    await user.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "false");
+  });
+});

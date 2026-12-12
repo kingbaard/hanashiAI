@@ -327,6 +327,15 @@
   color: var(--text-muted);
 }
 
+/* Only narrow screens fold the scene away. */
+.stage-details {
+  display: contents;
+}
+
+.stage-toggle {
+  display: none;
+}
+
 .stage-more {
   display: grid;
   gap: 16px;
@@ -985,6 +994,38 @@ button.mic:hover:not(:disabled) {
   .stage-more {
     grid-column: 1 / -1;
     padding: 8px 0 4px;
+  }
+
+  /* The scene folds behind a button in the partner's row. */
+  .stage {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    max-height: none;
+  }
+
+  .stage-toggle {
+    display: inline-flex;
+    gap: 4px;
+    padding: 6px 8px;
+    font-size: 0.8125rem;
+  }
+
+  .stage-toggle svg {
+    transition: transform 0.2s;
+  }
+
+  .stage-open .stage-toggle svg {
+    transform: rotate(180deg);
+  }
+
+  .stage-details {
+    display: none;
+  }
+
+  .stage-open .stage-details {
+    display: block;
+    grid-column: 1 / -1;
+    max-height: 40vh;
+    overflow-y: auto;
   }
 
   /* Review: one scrolling page, conversation first. */
