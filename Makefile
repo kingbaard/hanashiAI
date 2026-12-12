@@ -34,6 +34,9 @@ whisper:          ## local Whisper transcription server on 127.0.0.1:8090 (ADR 0
 voicevox:         ## local VOICEVOX Engine on 127.0.0.1:50021 (download: docs/DEPLOYMENT.md)
 	tools/voicevox/engine/run --host $${VOICEVOX_HOST:-127.0.0.1} --port 50021
 
+sbv2:             ## experimental Style-Bert-VITS2 voices on 127.0.0.1:8096 (ADR 031; set SBV2_BASE_URL)
+	cd tools/style-bert-vits2 && uv run python server.py
+
 local-model:      ## create gemma4-12b-ctx8k, the local model for every LLM role (ADR 010; needs gemma4:12b pulled)
 	ollama create gemma4-12b-ctx8k -f tools/ollama/gemma4.Modelfile
 

@@ -1,0 +1,22 @@
+[project]
+name = "hanashi-sbv2-server"
+version = "0.1.0"
+description = "Local Style-Bert-VITS2 (JP-Extra) speech server for hanashiAI: an alternative to VOICEVOX (experimental)."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "style-bert-vits2>=2.5",
+    # The CUDA build already in the uv cache (RTX 50xx needs CUDA 12.8 or later).
+    "torch==2.14.1",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "soundfile>=0.12",
+    # pyopenjtalk still imports pkg_resources, gone from setuptools 81.
+    "setuptools<81",
+    # pyopenjtalk-dict is built against NumPy 1.
+    "numpy<2",
+    # Transformers 5 loads the BERT in its config's float16; the library expects float32.
+    "transformers<5",
+]
+
+[tool.uv]
+package = false

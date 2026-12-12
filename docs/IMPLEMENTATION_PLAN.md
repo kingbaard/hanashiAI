@@ -585,6 +585,17 @@ An "English" button under each AI reply; made on request by the analysis model a
 `/scene`, `/suggest`, `/say`, `/english`, `/replay`, `/end` and `/help` in the typed box, and the same in an
 Actions menu beside Options. No migration.
 
+### Style-Bert-VITS2 voices (2026-12-11, experimental, ADR 031)
+
+A second local TTS engine beside VOICEVOX, on with `SBV2_BASE_URL`; one voice so far (JVNV F1).
+
+- [ ] **TODO (owner):** listen to and review the voices (VOICEVOX's and Style-Bert-VITS2's), decide which to
+  keep or add (JVNV F2, M1, M2), and whether replies should be spoken with feeling.
+- [ ] **Back burner (owner):** learner pronunciation practice. Needs a PRD revision first (pronunciation and
+  pitch-accent evaluation are out of scope today). Idea discussed 2026-12-11: a shadowing mode (the partner
+  says a line, the learner repeats it) showing whether ASR understood it and the learner's pitch curve over the
+  model voice's, with no scores; sound-by-sound checks only later, after validation on real recordings.
+
 ### Scene folds away on narrow screens (2026-12-11)
 
 Under 900 px wide, the setting, the learner's scene, objectives and menu fold behind a "Scene" button in the

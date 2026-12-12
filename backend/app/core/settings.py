@@ -137,6 +137,9 @@ class Settings(BaseSettings):
     # voicevox TTS (ADR 004): engine at http://127.0.0.1:50021; TTS_VOICE is the style id.
     tts_base_url: str | None = None
     tts_timeout_seconds: float = Field(default=30.0, gt=0)
+    # Experimental (ADR 031): a Style-Bert-VITS2 server (tools/style-bert-vits2) whose voices are
+    # offered beside the main TTS provider's, e.g. http://127.0.0.1:8096. Unset: not used.
+    sbv2_base_url: str | None = None
 
     dictionary_provider: str = FAKE_PROVIDER
     jmdict_db_path: Path | None = None

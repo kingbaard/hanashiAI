@@ -47,6 +47,8 @@ from app.providers.protocols import (
     SpeechRecognizer,
     SpeechSynthesizer,
 )
+from app.providers.style_bert_vits2 import VOICES as SBV2_VOICES
+from app.providers.style_bert_vits2 import RoutedSpeechSynthesizer, StyleBertVits2SpeechSynthesizer
 from app.providers.voicevox import VOICES as VOICEVOX_VOICES
 from app.providers.voicevox import VoicevoxSpeechSynthesizer
 
@@ -247,11 +249,21 @@ def build_providers(settings: Settings) -> ProviderSet:
             provider=settings.dictionary_provider,
             message=f"provider not available in this build (known: {sorted(_DICTIONARY)})",
         )
+    tts = _resolve_settings(_TTS, tts_cfg, settings)
+    voices = _TTS_VOICES.get(tts_cfg.provider, ())
+    if settings.sbv2_base_url:  # experimental second engine (ADR 031)
+        tts = RoutedSpeechSynthesizer(
+            tts,
+            StyleBertVits2SpeechSynthesizer(
+                base_url=settings.sbv2_base_url, timeout_seconds=settings.tts_timeout_seconds
+            ),
+        )
+        voices = (*voices, *SBV2_VOICES)
     return ProviderSet(
         asr=_resolve_settings(_ASR, asr_cfg, settings),
         conversation=_resolve_settings(_CONVERSATION, conv_cfg, settings),
         analysis=_resolve_settings(_ANALYSIS, analysis_cfg, settings),
-        tts=_resolve_settings(_TTS, tts_cfg, settings),
+        tts=tts,
         tts_voice=settings.tts_voice,
         dictionary=dict_factory(settings),
         scene_manager=_resolve_settings(_SCENE_MANAGER, scene_cfg, settings),
@@ -260,5 +272,5 @@ def build_providers(settings: Settings) -> ProviderSet:
         analysis_config=analysis_cfg,
         tts_config=tts_cfg,
         scene_manager_config=scene_cfg,
-        tts_voices=_TTS_VOICES.get(tts_cfg.provider, ()),
+        tts_voices=voices,
     )

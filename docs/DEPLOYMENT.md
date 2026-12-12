@@ -64,6 +64,18 @@ curl -s http://127.0.0.1:50021/version    # "0.26.2"
 - `TTS_VOICE=14` is 冥鳴ひまり (ノーマル). Its terms require the credit 「VOICEVOX:冥鳴ひまり」, which the UI
   shows next to every AI audio player. Other characters have other terms (`/speaker_info` on the
   engine); check them before changing the voice.
+- **Experimental, Style-Bert-VITS2 (ADR 031).** A more natural Japanese voice, offered beside VOICEVOX's.
+  One-time setup, about 1.6 GB of models (CC BY-SA 4.0) into `tools/style-bert-vits2/models` (git-ignored):
+  ```sh
+  cd tools/style-bert-vits2 && uv sync && uv run python -c "from huggingface_hub import snapshot_download as d; \
+    d('ku-nlp/deberta-v2-large-japanese-char-wwm', local_dir='models/bert/deberta-v2-large-japanese-char-wwm', \
+      allow_patterns=['config.json','model.safetensors','special_tokens_map.json','tokenizer_config.json','vocab.txt']); \
+    d('litagin/style_bert_vits2_jvnv', local_dir='models/voices', allow_patterns=['jvnv-F1-jp/*'])" && cd ../..
+  make sbv2                                  # GPU, about 1.7 GB of video memory
+  curl -s http://127.0.0.1:8096/voices       # [{"id":"jvnv-F1-jp","styles":[...]}]
+  ```
+  Then set `SBV2_BASE_URL=http://127.0.0.1:8096`. Its voices have IDs starting `sbv2-`; the UI shows the
+  credit 「Style-Bert-VITS2 / JVNV corpus (CC BY-SA 4.0)」.
 - Containers reach these servers via `host.docker.internal`, which needs them to listen beyond
   `127.0.0.1`: `WHISPER_HOST=0.0.0.0 make whisper`, `VOICEVOX_HOST=0.0.0.0 make voicevox` (and
   Ollama as below). Firewall ports 8090, 50021 and 11434 from other machines. *(Not verified here:
