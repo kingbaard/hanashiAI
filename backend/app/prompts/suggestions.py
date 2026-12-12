@@ -16,6 +16,8 @@ from app.providers.types import SuggestionInput
 
 PROMPT_VERSION = "suggestions-prompt-2"  # 2: the partner's name
 COUNT = 3
+# Asking again should give other lines: the analysis model's own temperature (0) always gives the same.
+TEMPERATURE = 0.7  # 0.9 varied more but once gave お支払いはカードは使えますか？
 
 SYSTEM = """\
 You help a learner of Japanese in a spoken practice conversation who does not know what to say \

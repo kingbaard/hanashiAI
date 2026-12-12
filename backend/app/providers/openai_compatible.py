@@ -376,12 +376,13 @@ class OpenAICompatibleAnalysisModel:
         messages: list[dict[str, str]],
         response_format: dict[str, Any],
         reasoning_effort: str | None,
+        temperature: float | None = None,
     ) -> tuple[str, dict[str, Any], httpx.Response]:
         body = {
             "model": self.model_id,
             "messages": messages,
             "max_tokens": self._max_tokens,
-            "temperature": self._temperature,
+            "temperature": self._temperature if temperature is None else temperature,
             "stream": False,
             "response_format": response_format,
             **({"reasoning_effort": reasoning_effort} if reasoning_effort else {}),
@@ -412,13 +413,14 @@ class OpenAICompatibleAnalysisModel:
         schema: dict[str, Any],
         *,
         reasoning_effort: str | None = None,
+        temperature: float | None = None,
     ) -> tuple[W, dict[str, Any], ProviderUsage | None]:
         """One structured answer, with at most one repair request for invalid output."""
         response_format = self._format(name, schema)
         usage: dict[str, Any] = {}
         for attempt in range(2):  # the answer, then at most one repair
             content, data, _ = await self._complete(
-                messages, response_format, reasoning_effort or self._reasoning_effort
+                messages, response_format, reasoning_effort or self._reasoning_effort, temperature
             )
             for key, value in (data.get("usage") or {}).items():
                 if isinstance(value, int):
@@ -567,6 +569,7 @@ class OpenAICompatibleAnalysisModel:
             "suggestions",
             suggestions_prompt.json_schema(),
             reasoning_effort=self._title_reasoning_effort,
+            temperature=suggestions_prompt.TEMPERATURE,
         )
         return SuggestionOutput(
             items=tuple(Suggestion(ja=s.ja, en=s.en) for s in wire.suggestions[: suggestions_prompt.COUNT]),

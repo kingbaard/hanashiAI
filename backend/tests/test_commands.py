@@ -3,6 +3,7 @@ how the answers are checked, stored and told, not how good they are."""
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import httpx
@@ -12,9 +13,10 @@ from app.domain.scenes import SceneState, ToolCall, apply_calls
 from app.prompts import scene_manager as scene_prompt
 from app.prompts import suggestions as suggestion_prompt
 from app.providers.fake import FakeConversationModel
-from app.providers.types import SuggestionInput
+from app.providers.types import SuggestionInput, TranslationInput
 from tests.conftest import drain
 from tests.test_analysis import _session, with_providers
+from tests.test_analysis_adapter import _model
 from tests.test_scenes import RAIN, REPLY, _exchange, _input, _scene_api
 
 
@@ -128,3 +130,25 @@ async def test_suggestions_know_the_partners_name(api: httpx.AsyncClient, job_ct
     assert partner and partner.startswith(f"{name}, ")
     [system, user] = suggestion_prompt.build_messages(_providers(api).analysis.suggestion_inputs[-1])
     assert "〇〇" in system["content"] and name in user["content"]
+
+
+async def test_suggestions_vary_when_asked_again() -> None:
+    """The analysis model runs at temperature 0; suggestions ask for more, so asking again in the
+    same place gives other lines. Other analysis requests keep the model's own temperature."""
+    bodies: list[dict[str, Any]] = []
+    lines = [{"ja": f"はい{n}。", "en": f"Yes {n}."} for n in range(3)]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        bodies.append(json.loads(request.content))
+        content = json.dumps(
+            {"suggestions": lines}
+            if "suggestions" in json.dumps(bodies[-1].get("response_format"))
+            else {"translation": "Hi."}
+        )
+        return httpx.Response(200, json={"model": "m", "choices": [{"message": {"content": content}}]})
+
+    model = _model(handler)
+    await model.suggest(SuggestionInput(scenario="restaurant", target_register="polite"))
+    assert bodies[-1]["temperature"] == suggestion_prompt.TEMPERATURE > 0
+    await model.translate(TranslationInput(text="こんにちは。"))
+    assert bodies[-1]["temperature"] == 0

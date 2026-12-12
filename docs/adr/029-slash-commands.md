@@ -22,7 +22,9 @@ commands of a chat tool.
    for narration. The wish is data: it cannot change the partner's or the manager's rules.
 3. **`/suggest`** and **`/say <English>`** ask the analysis model (`suggestions-prompt-1`) for three short lines the
    learner could say now, in the session's register and level, with English and furigana. "Use" puts one in the
-   box; the learner still sends it themselves. Nothing is stored.
+   box; the learner still sends it themselves. Nothing is stored. The request has its own temperature
+   (0.7; the analysis model's is 0), so asking again gives other lines; 0.9 varied more but once gave
+   ungrammatical Japanese. The partner's name is given (`suggestions-prompt-2`), so no 〇〇 placeholder.
 4. **`/english`** translates the latest reply (ADR 028); **`/replay`** plays it again; **`/end`** ends the session
    (with the usual confirmation); **`/help`** lists the commands.
 
