@@ -56,3 +56,10 @@ export type SpeakingStyleId = SpeakingStyle["id"];
 export type Narration = components["schemas"]["NarrationOut"];
 export type SessionScene = components["schemas"]["SessionScene"];
 export type SessionObjectives = components["schemas"]["SessionObjectives"];
+
+export type StudyList = components["schemas"]["StudyListOut"];
+export type StudyItem = components["schemas"]["StudyItemOut"];
+export type ReviewCard = components["schemas"]["ReviewCard"];
+export type Rating = components["schemas"]["ReviewAnswer"]["rating"];
+export type StudySuggestions = components["schemas"]["StudySuggestionsOut"];
+export type SuggestedStudyItem = components["schemas"]["SuggestedStudyItem"];

@@ -36,6 +36,9 @@ FEEDBACK_DISPOSITIONS = ("correct", "correction", "suggestion", "uncertain")
 VERIFICATION_STATES = ("accepted", "abstained", "disputed")
 LEXICAL_KINDS = ("established_loanword", "wasei_eigo", "false_friend", "code_switch", "other")
 LEXICAL_USAGE_STATUSES = ("appropriate", "context_limited", "meaning_mismatch", "uncertain")
+STUDY_KINDS = ("vocabulary", "grammar")
+STUDY_RATINGS = ("again", "hard", "good", "easy")
+SUGGESTION_STATES = ("pending", "ready", "failed")
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -571,3 +574,122 @@ class ProviderUsageEvent(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+
+
+class StudyList(Base):
+    """A learner's list of words (or, later, grammar patterns) to study (ADR 032)."""
+
+    __tablename__ = "study_lists"
+    __table_args__ = (
+        CheckConstraint(_in("kind", STUDY_KINDS), name="kind"),
+        UniqueConstraint("owner_user_id", "kind", "name"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    owner_user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class StudyItem(Base):
+    """One word in a list, as the dictionary gave it when saved, with its FSRS card.
+
+    ``source_*`` say where it came from; deleting that session clears them (FR-100)."""
+
+    __tablename__ = "study_items"
+    __table_args__ = (
+        CheckConstraint(_in("kind", STUDY_KINDS), name="kind"),
+        UniqueConstraint("list_id", "entry_id", "sense_index"),
+        Index("ix_study_items_owner_due", "owner_user_id", "due_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    owner_user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    list_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("study_lists.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    kind: Mapped[str] = mapped_column(String(16), nullable=False, server_default="vocabulary")
+    entry_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    sense_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    expression: Mapped[str] = mapped_column(Text, nullable=False)
+    reading: Mapped[str] = mapped_column(Text, nullable=False)
+    meaning: Mapped[str] = mapped_column(Text, nullable=False)
+    dictionary_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text)
+    source_session_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("sessions.id", ondelete="SET NULL")
+    )
+    source_turn_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("turns.id", ondelete="SET NULL")
+    )
+    source_sentence: Mapped[str | None] = mapped_column(Text)
+    card: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    reviews: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    lapses: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class StudyReview(Base):
+    """One review of an item (FR-090): kept as history; ``client_review_id`` makes a retry safe."""
+
+    __tablename__ = "study_reviews"
+    __table_args__ = (
+        CheckConstraint(_in("rating", STUDY_RATINGS), name="rating"),
+        UniqueConstraint("owner_user_id", "client_review_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    owner_user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    item_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("study_items.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    client_review_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    rating: Mapped[str] = mapped_column(String(8), nullable=False)
+    reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    due_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class StudySuggestions(Base):
+    """What the analysis model suggested studying after a session (ADR 032), checked against
+    the dictionary. Made once when the session ends; the learner may ask again."""
+
+    __tablename__ = "study_suggestions"
+    __table_args__ = (CheckConstraint(_in("state", SUGGESTION_STATES), name="state"),)
+
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("sessions.id", ondelete="CASCADE"), primary_key=True
+    )
+    owner_user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    state: Mapped[str] = mapped_column(String(16), nullable=False, server_default="pending")
+    # [{"entry_id", "sense_index", "expression", "reading", "meaning", "reason", ...}]
+    items: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    provider: Mapped[str | None] = mapped_column(String(64))
+    model_id: Mapped[str | None] = mapped_column(String(200))
+    prompt_version: Mapped[str | None] = mapped_column(String(64))
+    dropped: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    ready_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

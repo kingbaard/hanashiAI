@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import AnalysisRun, ConversationSession, Job, ProviderUsageEvent, ReplyChunk, User
 from app.db.models import Turn as TurnRow
 from app.jobs.queue import enqueue
+from app.services import study
 from app.services.turns import _owned_session
 
 KIND_PURGE_SESSION = "purge_session"
@@ -103,6 +104,8 @@ async def detach_content(db: AsyncSession, session_id: uuid.UUID) -> list[str] |
                 keys.append(key)
         session.purge_audio_keys = keys
         await db.flush()
+    # Saved words keep the word but lose the sentence they came from (FR-100, ADR 032).
+    await study.forget_session(db, session_id)
     # Turns cascade to revisions, chunks, turn analyses, findings and per-turn telemetry.
     await db.execute(delete(TurnRow).where(TurnRow.session_id == session_id))
     await db.execute(delete(AnalysisRun).where(AnalysisRun.session_id == session_id))

@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { api, errorMessage, type DictionaryLookup, type Word } from "@/lib/api/client";
 import { CandidateList, SourceNote } from "./CandidateList";
+import { useMyWords } from "@/features/study/useStudyLists";
 
 type Query = { surface: string; lemma: string | null; reading: string | null };
 
@@ -14,6 +15,7 @@ type Query = { surface: string; lemma: string | null; reading: string | null };
 export function WordLookup({ word, onClose }: { word: Word; onClose: () => void }) {
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
+  const myWords = useMyWords();
   const [query, setQuery] = useState<Query>({
     surface: word.surface,
     lemma: word.lemma !== word.surface ? word.lemma : null,
@@ -124,7 +126,7 @@ export function WordLookup({ word, onClose }: { word: Word; onClose: () => void 
                   the context; the order is not a judgement.
                 </p>
               )}
-              <CandidateList candidates={result.candidates} />
+              <CandidateList candidates={result.candidates} saveTo={myWords} />
             </>
           )}
           {isWord && word.components.length > 0 && (

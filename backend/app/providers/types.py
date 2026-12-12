@@ -432,6 +432,36 @@ class SceneManagerOutput(_Frozen):
     usage: ProviderUsage | None = None
 
 
+class StudySuggestionInput(_Frozen):
+    """A finished session, for words to study (ADR 032). ``turns`` are labelled "R1 Learner: …"
+    and "P1 Partner: …"; ``corrections`` are accepted findings with a suggestion."""
+
+    scenario: str
+    target_register: str
+    skill_level: str = "beginner"
+    explanation_language: str = "en"
+    turns: tuple[str, ...] = ()
+    corrections: tuple[str, ...] = ()
+
+
+class SuggestedWord(_Frozen):
+    """A word the model proposed, unchecked: the caller looks it up in the dictionary."""
+
+    word: str
+    reading: str
+    meaning: str
+    reason: str
+    turn: str = ""
+
+
+class StudySuggestionOutput(_Frozen):
+    words: tuple[SuggestedWord, ...]
+    provider: str
+    model_id: str
+    prompt_version: str
+    usage: ProviderUsage | None = None
+
+
 class FeelingOutput(_Frozen):
     """How the partner feels after their latest reply (ADR 030), unchecked."""
 

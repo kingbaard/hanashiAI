@@ -1256,6 +1256,442 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/study/lists:
+    get:
+      tags:
+      - study
+      summary: Get Lists
+      description: 'The learner''s lists with how many words are due and new. A first
+        list, "My words", is made
+  
+        on first use.'
+      operationId: listStudyLists
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudyLists'
+    post:
+      tags:
+      - study
+      summary: Create List
+      description: 409 ``list_name_taken`` if a list of that kind already has the name.
+      operationId: createStudyList
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudyListCreate'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudyListOut'
+        '403':
+          description: Origin not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/study/lists/{list_id}:
+    patch:
+      tags:
+      - study
+      summary: Rename List
+      operationId: renameStudyList
+      parameters:
+      - name: list_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: List Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudyListRename'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudyListOut'
+        '403':
+          description: Origin not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+      - study
+      summary: Delete List
+      description: Deletes the list, its words and their review history.
+      operationId: deleteStudyList
+      parameters:
+      - name: list_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: List Id
+      responses:
+        '204':
+          description: Successful Response
+        '403':
+          description: Origin not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/study/lists/{list_id}/items:
+    get:
+      tags:
+      - study
+      summary: Get Items
+      operationId: listStudyItems
+      parameters:
+      - name: list_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: List Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudyItems'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/study/items:
+    post:
+      tags:
+      - study
+      summary: Add Item
+      description: 'Saves one dictionary sense to a list, with the glosses the dictionary
+        gives now and, if
+  
+        ``source_turn_id`` is one of the learner''s turns, its sentence. 404 ``unknown_entry``
+        for an
+  
+        entry or sense the dictionary does not have; 409 ``already_in_list``.'
+      operationId: addStudyItem
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudyItemCreate'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudyItemOut'
+        '403':
+          description: Origin not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/study/items/{item_id}:
+    delete:
+      tags:
+      - study
+      summary: Delete Item
+      operationId: deleteStudyItem
+      parameters:
+      - name: item_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Item Id
+      responses:
+        '204':
+          description: Successful Response
+        '403':
+          description: Origin not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/study/review:
+    get:
+      tags:
+      - study
+      summary: Get Review
+      description: Cards due now, from one list or all; each with the interval every
+        rating would give.
+      operationId: getReviewQueue
+      parameters:
+      - name: list_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: List Id
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 50
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewQueue'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/study/items/{item_id}/review:
+    post:
+      tags:
+      - study
+      summary: Review Item
+      description: 'Records a rating and reschedules the card (FSRS). Repeating a ``client_review_id``
+        changes
+  
+        nothing.'
+      operationId: reviewStudyItem
+      parameters:
+      - name: item_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Item Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewAnswer'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewCard'
+        '403':
+          description: Origin not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sessions/{session_id}/study-suggestions:
+    get:
+      tags:
+      - study
+      summary: Get Suggestions
+      description: 'Words the analysis model suggests studying after the session, checked
+        against the session
+  
+        and the dictionary. ``state`` is ``none`` before the session has ended.'
+      operationId: getStudySuggestions
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Session Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudySuggestionsOut'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - study
+      summary: Request Suggestions
+      description: Asks again (for example after a failure). 409 ``session_not_ended``
+        while it is going on.
+      operationId: requestStudySuggestions
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Session Id
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudySuggestionsOut'
+        '403':
+          description: Origin not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/dictionary/lookup:
     get:
       tags:
@@ -1646,34 +2082,61 @@ components:
             $ref: '#/components/schemas/ReadinessCheck'
       required: [status, checks]
     ErrorDetail:
-      type: object
       properties:
-        code: {type: string}
-        message: {type: string}
-      required: [code, message]
+        code:
+          type: string
+          title: Code
+        message:
+          type: string
+          title: Message
+      type: object
+      required:
+      - code
+      - message
+      title: ErrorDetail
     ErrorResponse:
-      type: object
       properties:
-        error: {$ref: '#/components/schemas/ErrorDetail'}
-      required: [error]
-    HTTPValidationError:
+        error:
+          $ref: '#/components/schemas/ErrorDetail'
       type: object
+      required:
+      - error
+      title: ErrorResponse
+    HTTPValidationError:
       properties:
         detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
           type: array
-          items: {$ref: '#/components/schemas/ValidationError'}
-    ValidationError:
+          title: Detail
       type: object
+      title: HTTPValidationError
+    ValidationError:
       properties:
         loc:
-          type: array
           items:
-            anyOf: [{type: string}, {type: integer}]
-        msg: {type: string}
-        type: {type: string}
-        input: {}
-        ctx: {type: object}
-      required: [loc, msg, type]
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+        input:
+          title: Input
+        ctx:
+          type: object
+          title: Context
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError
     DisplayPreferences:
       type: object
       additionalProperties: false
@@ -1924,6 +2387,372 @@ components:
         the robot''s face
     
         (ADR 030). A guess from the words, not a measurement.'
+    Intervals:
+      properties:
+        again:
+          type: integer
+          title: Again
+        hard:
+          type: integer
+          title: Hard
+        good:
+          type: integer
+          title: Good
+        easy:
+          type: integer
+          title: Easy
+      type: object
+      required:
+      - again
+      - hard
+      - good
+      - easy
+      title: Intervals
+      description: Seconds until the card is due again after each rating.
+    ReviewAnswer:
+      properties:
+        rating:
+          type: string
+          enum:
+          - again
+          - hard
+          - good
+          - easy
+          title: Rating
+        client_review_id:
+          type: string
+          format: uuid
+          title: Client Review Id
+          description: Repeating a review with the same ID changes nothing.
+      additionalProperties: false
+      type: object
+      required:
+      - rating
+      - client_review_id
+      title: ReviewAnswer
+    ReviewCard:
+      properties:
+        item:
+          $ref: '#/components/schemas/StudyItemOut'
+        intervals:
+          $ref: '#/components/schemas/Intervals'
+      type: object
+      required:
+      - item
+      - intervals
+      title: ReviewCard
+    ReviewQueue:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ReviewCard'
+          type: array
+          title: Items
+          description: Due now, longest overdue first; new words last.
+        due_total:
+          type: integer
+          title: Due Total
+      type: object
+      required:
+      - items
+      - due_total
+      title: ReviewQueue
+    StudyItemCreate:
+      properties:
+        list_id:
+          type: string
+          format: uuid
+          title: List Id
+        entry_id:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Entry Id
+        sense_index:
+          type: integer
+          minimum: 1.0
+          title: Sense Index
+        source_turn_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Source Turn Id
+        note:
+          anyOf:
+          - type: string
+            maxLength: 240
+          - type: 'null'
+          title: Note
+      additionalProperties: false
+      type: object
+      required:
+      - list_id
+      - entry_id
+      - sense_index
+      title: StudyItemCreate
+    StudyItemOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        list_id:
+          type: string
+          format: uuid
+          title: List Id
+        entry_id:
+          type: string
+          title: Entry Id
+        sense_index:
+          type: integer
+          title: Sense Index
+        expression:
+          type: string
+          title: Expression
+        reading:
+          type: string
+          title: Reading
+        ruby:
+          items:
+            $ref: '#/components/schemas/Ruby'
+          type: array
+          title: Ruby
+        meaning:
+          type: string
+          title: Meaning
+          description: The saved dictionary sense's glosses, as the dictionary gave them.
+        note:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Note
+        source_sentence:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Source Sentence
+          description: Where it came from; cleared if that session is deleted.
+        source_session_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Source Session Id
+        due_at:
+          type: string
+          format: date-time
+          title: Due At
+        reviews:
+          type: integer
+          title: Reviews
+        lapses:
+          type: integer
+          title: Lapses
+      type: object
+      required:
+      - id
+      - list_id
+      - entry_id
+      - sense_index
+      - expression
+      - reading
+      - ruby
+      - meaning
+      - note
+      - source_sentence
+      - source_session_id
+      - due_at
+      - reviews
+      - lapses
+      title: StudyItemOut
+    StudyItems:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/StudyItemOut'
+          type: array
+          title: Items
+      type: object
+      required:
+      - items
+      title: StudyItems
+    StudyListCreate:
+      properties:
+        name:
+          type: string
+          maxLength: 80
+          minLength: 1
+          title: Name
+        kind:
+          type: string
+          enum:
+          - vocabulary
+          - grammar
+          title: Kind
+          default: vocabulary
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      title: StudyListCreate
+    StudyListOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        name:
+          type: string
+          title: Name
+        kind:
+          type: string
+          enum:
+          - vocabulary
+          - grammar
+          title: Kind
+        total:
+          type: integer
+          title: Total
+        due:
+          type: integer
+          title: Due
+          description: Reviewed before and due now.
+        new:
+          type: integer
+          title: New
+          description: Never reviewed; due at once.
+      type: object
+      required:
+      - id
+      - name
+      - kind
+      - total
+      - due
+      - new
+      title: StudyListOut
+    StudyListRename:
+      properties:
+        name:
+          type: string
+          maxLength: 80
+          minLength: 1
+          title: Name
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      title: StudyListRename
+    StudyLists:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/StudyListOut'
+          type: array
+          title: Items
+      type: object
+      required:
+      - items
+      title: StudyLists
+    StudySuggestionsOut:
+      properties:
+        state:
+          type: string
+          enum:
+          - none
+          - pending
+          - ready
+          - failed
+          title: State
+        items:
+          items:
+            $ref: '#/components/schemas/SuggestedStudyItem'
+          type: array
+          title: Items
+        dropped:
+          type: integer
+          title: Dropped
+          description: Words the model proposed that were not in the session or the dictionary.
+        model_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Model Id
+        prompt_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Prompt Version
+        is_fixture:
+          type: boolean
+          title: Is Fixture
+      type: object
+      required:
+      - state
+      - items
+      - dropped
+      - model_id
+      - prompt_version
+      - is_fixture
+      title: StudySuggestionsOut
+    SuggestedStudyItem:
+      properties:
+        entry_id:
+          type: string
+          title: Entry Id
+        sense_index:
+          type: integer
+          title: Sense Index
+        expression:
+          type: string
+          title: Expression
+        reading:
+          type: string
+          title: Reading
+        ruby:
+          items:
+            $ref: '#/components/schemas/Ruby'
+          type: array
+          title: Ruby
+        meaning:
+          type: string
+          title: Meaning
+          description: From the dictionary, not from the model.
+        reason:
+          type: string
+          title: Reason
+          description: Why the model suggests it; a suggestion, not a verdict.
+        source_turn_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Source Turn Id
+        source_sentence:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Source Sentence
+        saved_in:
+          items:
+            type: string
+            format: uuid
+          type: array
+          title: Saved In
+          description: The learner's lists that already have this sense.
+      type: object
+      required:
+      - entry_id
+      - sense_index
+      - expression
+      - reading
+      - ruby
+      - meaning
+      - reason
+      - source_turn_id
+      - source_sentence
+      - saved_in
+      title: SuggestedStudyItem
     SessionSetup:
       properties:
         situation:
@@ -2510,15 +3339,18 @@ components:
       properties:
         text:
           type: string
+          title: Text
         reading:
           anyOf:
           - type: string
           - type: 'null'
+          title: Reading
           description: Hiragana over kanji; null for kana and symbols.
       type: object
       required:
       - text
       - reading
+      title: Ruby
     TurnTokens:
       properties:
         turn_id:

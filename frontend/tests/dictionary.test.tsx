@@ -325,6 +325,6 @@ describe("DictionarySearch", () => {
     await user.type(screen.getByRole("searchbox"), "movie{Enter}");
     expect(await screen.findByText("movie; film")).toBeInTheDocument();
     expect(screen.getByText(/1 entry for “movie” \(English\)/)).toBeInTheDocument();
-    expect(calls[0]!.path).toBe("/api/v1/dictionary/search");
+    expect(calls.map((c) => c.path)).toContain("/api/v1/dictionary/search");
   });
 });

@@ -100,6 +100,7 @@ export function AnalysisPanel({
         replies={replies}
         analyses={analyses}
         summary={summary}
+        furigana={furigana}
         onOpen={onOpen}
       />
     );

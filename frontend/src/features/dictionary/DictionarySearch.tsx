@@ -8,6 +8,7 @@ import {
   type DictionaryProvenance,
 } from "@/lib/api/client";
 import { CandidateList, SourceNote } from "./CandidateList";
+import { useMyWords } from "@/features/study/useStudyLists";
 
 type Result = {
   query: string;
@@ -20,6 +21,7 @@ type Result = {
 export function DictionarySearch() {
   const id = useId();
   const [query, setQuery] = useState("");
+  const myWords = useMyWords();
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
@@ -73,7 +75,7 @@ export function DictionarySearch() {
                 ? `No entries for “${result.query}”.`
                 : `${result.candidates.length} ${result.candidates.length === 1 ? "entry" : "entries"} for “${result.query}” (${result.language === "ja" ? "Japanese" : "English"}).`}
             </p>
-            <CandidateList candidates={result.candidates} />
+            <CandidateList candidates={result.candidates} saveTo={myWords} />
             <SourceNote provenance={result.provenance} />
           </>
         )}

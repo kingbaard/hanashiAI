@@ -239,7 +239,7 @@ NEXT STEPS
 | FR-050 P0 | Vocabulary view lists words found in a conversation with surface form, lemma, kana, gloss, and POS. | Known word lookup returns a source-backed sense. |
 | FR-051 P0 | Selecting a transcript token opens dictionary senses and alternative readings; disambiguate using context when possible. | Ambiguous はし does not show one unjustified meaning as certain. |
 | FR-052 P0 | Allow user to search by Japanese script, kana, or English query. | Lookup returns relevant matching dictionary entries. |
-| FR-053 P1 | Save/review vocabulary with source sentence, selected sense, and per-user review status. | The saved sense remains stable across later context changes. |
+| FR-053 P1 | Save/review vocabulary with source sentence, selected sense, and per-user review status. | The saved sense remains stable across later context changes. Implemented 2026-12-11 (ADR 032): lists, words to practise after a session, FSRS flashcards. |
 | FR-054 P1 | Display word occurrences and allow session vs reply filtering. | Changing scope updates only scoped terms. |
 | FR-060 P0 | Identify salient grammar constructions in the confirmed reply text and display explanations. | A known pattern such as ～ました is linked to its span. |
 | FR-061 P0 | Grammar tab groups correctly used patterns, improvement candidates, and evidence-linked examples. | Each shown claim points to at least one existing reply. |

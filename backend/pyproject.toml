@@ -7,6 +7,7 @@ dependencies = [
     "alembic>=1.20.1",
     "av>=15,<16",
     "fastapi>=0.165.0",
+    "fsrs>=6,<7",
     "httpx>=0.29.0",
     "psycopg[binary]>=3.3.9",
     "pydantic>=2.14.4",

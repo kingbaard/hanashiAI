@@ -82,7 +82,7 @@ from app.providers.types import (
     SynthesizedAudio,
     VoiceCastingInput,
 )
-from app.services import deletion, scenes, session_title, voices
+from app.services import deletion, scenes, session_title, study, voices
 from app.services.session_summary import (
     KIND_SUMMARIZE_SESSION,
     SUMMARY_ROLE,
@@ -1709,6 +1709,33 @@ async def target_deleted(ctx: JobContext, job: ClaimedJob) -> bool:
     return status is None or status == "deleting"
 
 
+class SuggestStudyHandler:
+    """Words to study after a session (lane ``analysis``, ADR 032). The model proposes; the
+    service keeps only words found in the session and the dictionary."""
+
+    async def run(self, ctx: JobContext, job: ClaimedJob) -> None:
+        session_id = uuid.UUID(job.payload["session_id"])
+        async with ctx.sessionmaker() as db:
+            session = await db.get(ConversationSession, session_id)
+            if session is None or session.status == "deleting":
+                return
+            profile = await db.get(Profile, session.owner_user_id)
+            await study.make_suggestions(
+                db,
+                session_id,
+                ctx.providers.analysis,
+                ctx.providers.dictionary,
+                skill_level=profile.skill_level if profile else "beginner",
+                explanation_language="ja" if profile and profile.explanation_language == "ja" else "en",
+            )
+        log.info("study suggestions stored", extra={"job_id": str(job.id)})
+
+    async def on_permanent_failure(self, ctx: JobContext, job: ClaimedJob, error_code: str) -> None:
+        async with ctx.sessionmaker() as db:
+            await study.mark_failed(db, uuid.UUID(job.payload["session_id"]))
+        log.warning("study suggestions failed", extra={"job_id": str(job.id), "error_code": error_code})
+
+
 HANDLERS: dict[str, Handler] = {
     KIND_TRANSCRIBE: TranscribeTurnHandler(),
     KIND_CONVERSATION_REPLY: ConversationReplyHandler(),
@@ -1722,4 +1749,5 @@ HANDLERS: dict[str, Handler] = {
     scenes.KIND_LOCATE_SCENE: LocateSceneHandler(),
     voices.KIND_CAST_VOICE: CastVoiceHandler(),
     deletion.KIND_PURGE_SESSION: PurgeSessionHandler(),
+    study.KIND_SUGGEST_STUDY: SuggestStudyHandler(),
 }

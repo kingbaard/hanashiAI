@@ -745,6 +745,174 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/study/lists": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Lists
+     * @description The learner's lists with how many words are due and new. A first list, "My words", is made
+     *     on first use.
+     */
+    get: operations["listStudyLists"];
+    put?: never;
+    /**
+     * Create List
+     * @description 409 ``list_name_taken`` if a list of that kind already has the name.
+     */
+    post: operations["createStudyList"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/study/lists/{list_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Delete List
+     * @description Deletes the list, its words and their review history.
+     */
+    delete: operations["deleteStudyList"];
+    options?: never;
+    head?: never;
+    /** Rename List */
+    patch: operations["renameStudyList"];
+    trace?: never;
+  };
+  "/api/v1/study/lists/{list_id}/items": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Items */
+    get: operations["listStudyItems"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/study/items": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Add Item
+     * @description Saves one dictionary sense to a list, with the glosses the dictionary gives now and, if
+     *     ``source_turn_id`` is one of the learner's turns, its sentence. 404 ``unknown_entry`` for an
+     *     entry or sense the dictionary does not have; 409 ``already_in_list``.
+     */
+    post: operations["addStudyItem"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/study/items/{item_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Delete Item */
+    delete: operations["deleteStudyItem"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/study/review": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Review
+     * @description Cards due now, from one list or all; each with the interval every rating would give.
+     */
+    get: operations["getReviewQueue"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/study/items/{item_id}/review": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Review Item
+     * @description Records a rating and reschedules the card (FSRS). Repeating a ``client_review_id`` changes
+     *     nothing.
+     */
+    post: operations["reviewStudyItem"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/sessions/{session_id}/study-suggestions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Suggestions
+     * @description Words the analysis model suggests studying after the session, checked against the session
+     *     and the dictionary. ``state`` is ``none`` before the session has ended.
+     */
+    get: operations["getStudySuggestions"];
+    put?: never;
+    /**
+     * Request Suggestions
+     * @description Asks again (for example after a failure). 409 ``session_not_ended`` while it is going on.
+     */
+    post: operations["requestStudySuggestions"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/dictionary/lookup": {
     parameters: {
       query?: never;
@@ -923,21 +1091,33 @@ export interface components {
       status: "ready" | "not_ready";
       checks: components["schemas"]["ReadinessCheck"][];
     };
+    /** ErrorDetail */
     ErrorDetail: {
+      /** Code */
       code: string;
+      /** Message */
       message: string;
     };
+    /** ErrorResponse */
     ErrorResponse: {
       error: components["schemas"]["ErrorDetail"];
     };
+    /** HTTPValidationError */
     HTTPValidationError: {
+      /** Detail */
       detail?: components["schemas"]["ValidationError"][];
     };
+    /** ValidationError */
     ValidationError: {
+      /** Location */
       loc: (string | number)[];
+      /** Message */
       msg: string;
+      /** Error Type */
       type: string;
+      /** Input */
       input?: unknown;
+      /** Context */
       ctx?: Record<string, never>;
     };
     DisplayPreferences: {
@@ -1121,6 +1301,217 @@ export interface components {
        * Format: uuid
        */
       after_turn_id: string;
+    };
+    /**
+     * Intervals
+     * @description Seconds until the card is due again after each rating.
+     */
+    Intervals: {
+      /** Again */
+      again: number;
+      /** Hard */
+      hard: number;
+      /** Good */
+      good: number;
+      /** Easy */
+      easy: number;
+    };
+    /** ReviewAnswer */
+    ReviewAnswer: {
+      /**
+       * Rating
+       * @enum {string}
+       */
+      rating: "again" | "hard" | "good" | "easy";
+      /**
+       * Client Review Id
+       * Format: uuid
+       * @description Repeating a review with the same ID changes nothing.
+       */
+      client_review_id: string;
+    };
+    /** ReviewCard */
+    ReviewCard: {
+      item: components["schemas"]["StudyItemOut"];
+      intervals: components["schemas"]["Intervals"];
+    };
+    /** ReviewQueue */
+    ReviewQueue: {
+      /**
+       * Items
+       * @description Due now, longest overdue first; new words last.
+       */
+      items: components["schemas"]["ReviewCard"][];
+      /** Due Total */
+      due_total: number;
+    };
+    /** StudyItemCreate */
+    StudyItemCreate: {
+      /**
+       * List Id
+       * Format: uuid
+       */
+      list_id: string;
+      /** Entry Id */
+      entry_id: string;
+      /** Sense Index */
+      sense_index: number;
+      /** Source Turn Id */
+      source_turn_id?: string | null;
+      /** Note */
+      note?: string | null;
+    };
+    /** StudyItemOut */
+    StudyItemOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * List Id
+       * Format: uuid
+       */
+      list_id: string;
+      /** Entry Id */
+      entry_id: string;
+      /** Sense Index */
+      sense_index: number;
+      /** Expression */
+      expression: string;
+      /** Reading */
+      reading: string;
+      /** Ruby */
+      ruby: components["schemas"]["Ruby"][];
+      /**
+       * Meaning
+       * @description The saved dictionary sense's glosses, as the dictionary gave them.
+       */
+      meaning: string;
+      /** Note */
+      note: string | null;
+      /**
+       * Source Sentence
+       * @description Where it came from; cleared if that session is deleted.
+       */
+      source_sentence: string | null;
+      /** Source Session Id */
+      source_session_id: string | null;
+      /**
+       * Due At
+       * Format: date-time
+       */
+      due_at: string;
+      /** Reviews */
+      reviews: number;
+      /** Lapses */
+      lapses: number;
+    };
+    /** StudyItems */
+    StudyItems: {
+      /** Items */
+      items: components["schemas"]["StudyItemOut"][];
+    };
+    /** StudyListCreate */
+    StudyListCreate: {
+      /** Name */
+      name: string;
+      /**
+       * Kind
+       * @default vocabulary
+       * @enum {string}
+       */
+      kind: "vocabulary" | "grammar";
+    };
+    /** StudyListOut */
+    StudyListOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "vocabulary" | "grammar";
+      /** Total */
+      total: number;
+      /**
+       * Due
+       * @description Reviewed before and due now.
+       */
+      due: number;
+      /**
+       * New
+       * @description Never reviewed; due at once.
+       */
+      new: number;
+    };
+    /** StudyListRename */
+    StudyListRename: {
+      /** Name */
+      name: string;
+    };
+    /** StudyLists */
+    StudyLists: {
+      /** Items */
+      items: components["schemas"]["StudyListOut"][];
+    };
+    /** StudySuggestionsOut */
+    StudySuggestionsOut: {
+      /**
+       * State
+       * @enum {string}
+       */
+      state: "none" | "pending" | "ready" | "failed";
+      /** Items */
+      items: components["schemas"]["SuggestedStudyItem"][];
+      /**
+       * Dropped
+       * @description Words the model proposed that were not in the session or the dictionary.
+       */
+      dropped: number;
+      /** Model Id */
+      model_id: string | null;
+      /** Prompt Version */
+      prompt_version: string | null;
+      /** Is Fixture */
+      is_fixture: boolean;
+    };
+    /** SuggestedStudyItem */
+    SuggestedStudyItem: {
+      /** Entry Id */
+      entry_id: string;
+      /** Sense Index */
+      sense_index: number;
+      /** Expression */
+      expression: string;
+      /** Reading */
+      reading: string;
+      /** Ruby */
+      ruby: components["schemas"]["Ruby"][];
+      /**
+       * Meaning
+       * @description From the dictionary, not from the model.
+       */
+      meaning: string;
+      /**
+       * Reason
+       * @description Why the model suggests it; a suggestion, not a verdict.
+       */
+      reason: string;
+      /** Source Turn Id */
+      source_turn_id: string | null;
+      /** Source Sentence */
+      source_sentence: string | null;
+      /**
+       * Saved In
+       * @description The learner's lists that already have this sense.
+       */
+      saved_in: string[];
     };
     /**
      * SessionSetup
@@ -1471,9 +1862,14 @@ export interface components {
       /** @default [] */
       usage_tags: string[];
     };
+    /** Ruby */
     Ruby: {
+      /** Text */
       text: string;
-      /** @description Hiragana over kanji; null for kana and symbols. */
+      /**
+       * Reading
+       * @description Hiragana over kanji; null for kana and symbols.
+       */
       reading: string | null;
     };
     /** @description Annotations for exactly one text: a learner turn's transcript revision or an AI reply. */
@@ -3961,6 +4357,525 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  listStudyLists: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StudyLists"];
+        };
+      };
+    };
+  };
+  createStudyList: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StudyListCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StudyListOut"];
+        };
+      };
+      /** @description Origin not allowed */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  deleteStudyList: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        list_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Origin not allowed */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  renameStudyList: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        list_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StudyListRename"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StudyListOut"];
+        };
+      };
+      /** @description Origin not allowed */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  listStudyItems: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        list_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StudyItems"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  addStudyItem: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StudyItemCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StudyItemOut"];
+        };
+      };
+      /** @description Origin not allowed */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  deleteStudyItem: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Origin not allowed */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  getReviewQueue: {
+    parameters: {
+      query?: {
+        list_id?: string | null;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReviewQueue"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  reviewStudyItem: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ReviewAnswer"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReviewCard"];
+        };
+      };
+      /** @description Origin not allowed */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  getStudySuggestions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StudySuggestionsOut"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  requestStudySuggestions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StudySuggestionsOut"];
+        };
+      };
+      /** @description Origin not allowed */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };

@@ -9,6 +9,7 @@ import type {
   TurnAnalysis,
 } from "@/lib/api/client";
 import { ObjectivesCard } from "@/features/scene/ObjectivesCard";
+import { StudySuggestions } from "@/features/study/StudySuggestions";
 import { CATEGORY_LABELS } from "@/features/analysis/ReplyAnalysis";
 import { REGISTER_LABELS } from "@/lib/labels";
 import { duration, overview, type Finding, type Reply } from "./aggregate";
@@ -34,6 +35,7 @@ export function ConversationTab({
   replies,
   analyses,
   summary,
+  furigana = true,
   onOpen,
 }: {
   session: Session;
@@ -41,6 +43,7 @@ export function ConversationTab({
   replies: Reply[];
   analyses: Map<string, TurnAnalysis>;
   summary: SummaryView;
+  furigana?: boolean;
   onOpen: (target: Target) => void;
 }) {
   const o = overview(replies, analyses);
@@ -58,6 +61,12 @@ export function ConversationTab({
       />
 
       <ObjectivesCard objectives={summary.objectives} heading="Objectives" />
+
+      <StudySuggestions
+        sessionId={session.id}
+        ended={session.status === "ended"}
+        furigana={furigana}
+      />
 
       <h3>Session facts</h3>
       <dl className="facts">

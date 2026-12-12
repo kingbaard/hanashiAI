@@ -580,6 +580,17 @@ Opt-in: the learner's friend joins, written by the same model and spoken in a se
 An "English" button under each AI reply; made on request by the analysis model and kept with the reply. Migration
 `0019_reply_translation`.
 
+### Study page and flashcards, milestone 1: vocabulary (2026-12-11, ADR 032; FR-053, part of FR-090)
+
+A Study page (lists, words, flashcards on an FSRS schedule), "Words to practise" after a session (suggested by
+the analysis model, kept only if said in the session and found in JMdict, with the dictionary's meaning), and
+Save on every dictionary sense. Migration `0020_study`.
+
+- [ ] **Milestone 2 (after the owner tries milestone 1):** grammar lists and drills. The model writes
+  fill-in-the-blank and "say this using the pattern" exercises with model answers; an exact match passes at once,
+  other answers are judged by the analysis model (valid alternatives accepted), and the learner can overrule the
+  verdict (FR-062/063).
+
 ### Slash commands (2026-12-11, ADR 029)
 
 `/scene`, `/suggest`, `/say`, `/english`, `/replay`, `/end` and `/help` in the typed box, and the same in an

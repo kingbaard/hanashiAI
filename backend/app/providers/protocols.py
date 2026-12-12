@@ -23,6 +23,8 @@ from app.providers.types import (
     SessionAnalysisOutput,
     SessionTitleInput,
     SessionTitleOutput,
+    StudySuggestionInput,
+    StudySuggestionOutput,
     SuggestionInput,
     SuggestionOutput,
     SynthesizedAudio,
@@ -62,6 +64,10 @@ class AnalysisModel(Protocol):
     async def translate(self, context: TranslationInput) -> TranslationOutput: ...
 
     async def suggest(self, context: SuggestionInput) -> SuggestionOutput: ...
+
+    async def suggest_study(self, context: StudySuggestionInput) -> StudySuggestionOutput:
+        """Words worth studying after a session (ADR 032), checked by the caller."""
+        ...
 
 
 @runtime_checkable

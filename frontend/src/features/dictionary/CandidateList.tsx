@@ -1,12 +1,19 @@
 import Link from "next/link";
 import type { DictionaryCandidate, DictionaryProvenance } from "@/lib/api/client";
+import { SaveSense } from "@/features/study/SaveSense";
 
 /**
  * Dictionary candidates exactly as JMdict gives them (FR-074): headword and reading, then every
  * applicable sense in order with its part of speech and usage notes. Nothing is summarized or
- * chosen; React escapes all text.
+ * chosen; React escapes all text. With ``saveTo``, each sense can be saved to that study list.
  */
-export function CandidateList({ candidates }: { candidates: DictionaryCandidate[] }) {
+export function CandidateList({
+  candidates,
+  saveTo,
+}: {
+  candidates: DictionaryCandidate[];
+  saveTo?: { id: string; name: string } | null;
+}) {
   return (
     <ol className="candidates">
       {candidates.map((c) => (
@@ -31,6 +38,17 @@ export function CandidateList({ candidates }: { candidates: DictionaryCandidate[
                 {s.glosses.join("; ")}
                 {s.usage_tags.length > 0 && (
                   <span className="muted"> ({s.usage_tags.join("; ")})</span>
+                )}
+                {saveTo && (
+                  <>
+                    {" "}
+                    <SaveSense
+                      listId={saveTo.id}
+                      listName={saveTo.name}
+                      entryId={c.entry_id}
+                      senseIndex={s.sense_index}
+                    />
+                  </>
                 )}
               </li>
             ))}

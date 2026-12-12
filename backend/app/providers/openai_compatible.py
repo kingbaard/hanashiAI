@@ -25,6 +25,7 @@ from app.prompts import objectives as objectives_prompt
 from app.prompts import scene_manager as scene_prompt
 from app.prompts import session_summary as summary_prompt
 from app.prompts import session_title as title_prompt
+from app.prompts import study as study_prompt
 from app.prompts import suggestions as suggestions_prompt
 from app.prompts import translation as translation_prompt
 from app.prompts import voice_casting as voice_prompt
@@ -56,6 +57,9 @@ from app.providers.types import (
     SessionAnalysisOutput,
     SessionTitleInput,
     SessionTitleOutput,
+    StudySuggestionInput,
+    StudySuggestionOutput,
+    SuggestedWord,
     Suggestion,
     SuggestionInput,
     SuggestionOutput,
@@ -576,6 +580,25 @@ class OpenAICompatibleAnalysisModel:
             provider=PROVIDER,
             model_id=str(data.get("model") or self.model_id),
             prompt_version=suggestions_prompt.PROMPT_VERSION,
+            usage=usage,
+        )
+
+    async def suggest_study(self, context: StudySuggestionInput) -> StudySuggestionOutput:
+        """Words to study after a session (ADR 032); the caller checks them against the dictionary."""
+        wire, data, usage = await self._structured(
+            study_prompt.build_messages(context),
+            study_prompt.WireWords,
+            "study_words",
+            study_prompt.json_schema(),
+        )
+        return StudySuggestionOutput(
+            words=tuple(
+                SuggestedWord(word=w.word, reading=w.reading, meaning=w.meaning, reason=w.reason, turn=w.turn)
+                for w in wire.words[: study_prompt.MAX_WORDS]
+            ),
+            provider=PROVIDER,
+            model_id=str(data.get("model") or self.model_id),
+            prompt_version=study_prompt.PROMPT_VERSION,
             usage=usage,
         )
 

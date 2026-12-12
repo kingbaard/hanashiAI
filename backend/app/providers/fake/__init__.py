@@ -44,6 +44,9 @@ from app.providers.types import (
     SessionAnalysisOutput,
     SessionTitleInput,
     SessionTitleOutput,
+    StudySuggestionInput,
+    StudySuggestionOutput,
+    SuggestedWord,
     Suggestion,
     SuggestionInput,
     SuggestionOutput,
@@ -162,6 +165,7 @@ class FakeAnalysisModel(_FailureInjection):
         self.title_inputs: list[SessionTitleInput] = []
         self.translation_inputs: list[TranslationInput] = []
         self.suggestion_inputs: list[SuggestionInput] = []
+        self.study_inputs: list[StudySuggestionInput] = []
 
     async def analyze_reply(self, context: ReplyAnalysisInput) -> ReplyAnalysisOutput:
         """Fixture keyed ``"<scenario>::<text>"`` (scenario-dependent judgements), else by text."""
@@ -258,6 +262,32 @@ class FakeAnalysisModel(_FailureInjection):
             model_id=self.model_id,
             prompt_version=FAKE_PROMPT_VERSION,
         )
+
+    async def suggest_study(self, context: StudySuggestionInput) -> StudySuggestionOutput:
+        """The fixture words that occur in the session, in fixture order; not a judgement."""
+        self._enter()
+        self.study_inputs.append(context)
+        words = []
+        for seen, word, reading, meaning in _STUDY_FIXTURE:
+            line = next((t for t in context.turns if seen in t), None)
+            if line is not None:
+                label = line.split(" ", 1)[0]
+                words.append(
+                    SuggestedWord(
+                        word=word, reading=reading, meaning=meaning, reason="Fixture reason.", turn=label
+                    )
+                )
+        return StudySuggestionOutput(
+            words=tuple(words), provider=PROVIDER, model_id=self.model_id, prompt_version=FAKE_PROMPT_VERSION
+        )
+
+
+_STUDY_FIXTURE = (  # (as written in a session, dictionary form, reading, meaning)
+    ("マンション", "マンション", "まんしょん", "apartment building"),
+    ("アプリ", "アプリ", "あぷり", "app"),
+    ("食べ", "食べる", "たべる", "to eat"),
+    ("箸", "箸", "はし", "chopsticks"),
+)
 
 
 class FakeSpeechSynthesizer(_FailureInjection):

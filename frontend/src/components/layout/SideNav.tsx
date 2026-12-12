@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, History, House, MessagesSquare, Settings } from "lucide-react";
+import { BookOpen, GraduationCap, History, House, MessagesSquare, Settings } from "lucide-react";
 
 const ITEMS = [
   { href: "/", label: "Home", Icon: House },
   { href: "/practice", label: "Practice", Icon: MessagesSquare },
   { href: "/history", label: "History", Icon: History },
+  { href: "/study", label: "Study", Icon: GraduationCap },
   { href: "/dictionary", label: "Dictionary", Icon: BookOpen },
   { href: "/settings", label: "Settings", Icon: Settings },
 ] as const;
