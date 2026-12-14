@@ -120,6 +120,16 @@ class SceneDirection(BaseModel):
     wish: str = Field(min_length=1, max_length=200, description="What should happen, in any language.")
 
 
+class SceneActResult(BaseModel):
+    """What came of the learner's /do (ADR 034), and the partner's reaction if they chose to
+    speak at once."""
+
+    scene: SessionScene
+    reaction_turn_id: uuid.UUID | None = Field(
+        description="The partner's own line about it, spoken next; null if they wait for the learner."
+    )
+
+
 class SceneAction(BaseModel):
     """Something the learner does (/do, ADR 034); the scene manager says how it turns out."""
 
@@ -159,6 +169,22 @@ class PartnerFeelingOut(BaseModel):
     after_turn_id: uuid.UUID
 
 
+class GrammarGoalOut(BaseModel):
+    """A grammar point the learner chose to use in this session (ADR 035)."""
+
+    point_id: str
+    label: str
+    label_ja: str
+    example: str
+    example_en: str
+    met_turn_id: uuid.UUID | None = Field(
+        description=(
+            "The learner turn whose current text first uses it, found by the rule-based "
+            "detector; null if not yet."
+        )
+    )
+
+
 class SessionScene(BaseModel):
     """The latest version of the scene. ``version`` is null when the session has no scene record
     yet (sessions from before ADR 022, until their first reply)."""
@@ -188,4 +214,7 @@ class SessionScene(BaseModel):
     )
     feeling: PartnerFeelingOut | None = Field(
         default=None, description="Null until the manager has judged a reply (ADR 030)."
+    )
+    grammar_goals: list[GrammarGoalOut] = Field(
+        default_factory=list, description="The grammar points the learner chose for this session (ADR 035)."
     )

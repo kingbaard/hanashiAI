@@ -423,7 +423,10 @@ paths:
         after the latest reply. Anything left to luck (a coin, dice, odds) comes from
         draws the server
   
-        makes, not from the model. Errors as for ``/scene/direct``.'
+        makes, not from the model. Then the partner decides whether to react aloud at
+        once
+  
+        (``reaction_turn_id``) or to wait for the learner. Errors as for ``/scene/direct``.'
       operationId: actInScene
       parameters:
       - name: session_id
@@ -445,7 +448,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SessionScene'
+                $ref: '#/components/schemas/SceneActResult'
         '403':
           description: Origin not allowed
           content:
@@ -3278,6 +3281,62 @@ components:
       title: SceneAction
       description: Something the learner does (/do, ADR 034); the scene manager says how
         it turns out.
+    GrammarGoalOut:
+      properties:
+        point_id:
+          type: string
+          title: Point Id
+        label:
+          type: string
+          title: Label
+        label_ja:
+          type: string
+          title: Label Ja
+        example:
+          type: string
+          title: Example
+        example_en:
+          type: string
+          title: Example En
+        met_turn_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Met Turn Id
+          description: The learner turn whose current text first uses it, found by the
+            rule-based detector; null if not yet.
+      type: object
+      required:
+      - point_id
+      - label
+      - label_ja
+      - example
+      - example_en
+      - met_turn_id
+      title: GrammarGoalOut
+      description: A grammar point the learner chose to use in this session (ADR 035).
+    SceneActResult:
+      properties:
+        scene:
+          $ref: '#/components/schemas/SessionScene'
+        reaction_turn_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Reaction Turn Id
+          description: The partner's own line about it, spoken next; null if they wait
+            for the learner.
+      type: object
+      required:
+      - scene
+      - reaction_turn_id
+      title: SceneActResult
+      description: 'What came of the learner''s /do (ADR 034), and the partner''s reaction
+        if they chose to
+    
+        speak at once.'
     SessionSetup:
       properties:
         situation:
@@ -3365,13 +3424,22 @@ components:
           - learner
           - partner
           title: First Speaker
+          description: With `partner`, the first turn is the partner's, written in the
+            background (ADR 018).
           default: learner
-          description: With `partner`, the first turn is the partner's, written in the background (ADR 018).
         setup:
           anyOf:
           - $ref: '#/components/schemas/SessionSetup'
           - type: 'null'
           description: The learner's own situation and partner (ADR 017).
+        grammar_goals:
+          items:
+            type: string
+          type: array
+          maxItems: 2
+          title: Grammar Goals
+          description: Up to two grammar catalogue point IDs to use in this session (ADR
+            035); only points the detector can check.
       additionalProperties: false
       type: object
       required:
@@ -3421,7 +3489,14 @@ components:
         choosing_voice:
           type: boolean
           title: Choosing Voice
-          description: The partner's voice is yet to be confirmed, before the conversation begins (ADR 019).
+          description: The partner's voice is yet to be confirmed, before the conversation
+            begins (ADR 019).
+        grammar_goals:
+          items:
+            type: string
+          type: array
+          title: Grammar Goals
+          description: Grammar catalogue point IDs chosen for this session (ADR 035).
         status:
           type: string
           enum:
@@ -3456,6 +3531,7 @@ components:
       - title
       - setup
       - choosing_voice
+      - grammar_goals
       - status
       - turn_count
       - created_at
@@ -5557,6 +5633,12 @@ components:
           - $ref: '#/components/schemas/PartnerFeelingOut'
           - type: 'null'
           description: Null until the manager has judged a reply (ADR 030).
+        grammar_goals:
+          items:
+            $ref: '#/components/schemas/GrammarGoalOut'
+          type: array
+          title: Grammar Goals
+          description: The grammar points the learner chose for this session (ADR 035).
       type: object
       required:
       - session_id

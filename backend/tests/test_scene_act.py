@@ -13,6 +13,7 @@ import pytest
 from app.domain.scenes import SceneState, ToolCall, apply_calls
 from app.prompts import scene_manager as scene_prompt
 from app.services.scenes import draw_chance
+from tests.conftest import drain
 from tests.test_analysis import _session
 from tests.test_commands import _providers
 from tests.test_scenes import _exchange, _input
@@ -66,7 +67,7 @@ async def test_an_action_shows_its_outcome_from_the_servers_draw(
     for _ in range(2):  # the same result twice is shown twice
         r = await api.post(url, json={"action": "I flip a coin"})
         assert r.status_code == 200, r.text
-    lines = [n for n in r.json()["narrations"] if n["kind"] == "direction"]
+    lines = [n for n in r.json()["scene"]["narrations"] if n["kind"] == "direction"]
     assert [(n["text"], n["en"], n["after_turn_id"]) for n in lines] == [
         ("コインを投げると、裏が出ました。", "You toss a coin: tails.", reply)
     ] * 2
@@ -123,7 +124,45 @@ async def test_an_unfair_outcome_is_asked_again_then_refused(api: httpx.AsyncCli
         scenes_service.draw_chance = lambda: {"coin": "表 (heads)", "die": 1, "die2": 1, "percent": 4}
         r = await api.post(url, json={"action": "I try the claw machine"})
         assert r.status_code == 200
-        assert any(n["text"] == "ぬいぐるみが取れました。" for n in r.json()["narrations"])
+        assert any(n["text"] == "ぬいぐるみが取れました。" for n in r.json()["scene"]["narrations"])
     finally:
         manager.direction = None
         scenes_service.draw_chance = original
+
+
+@pytest.mark.db
+async def test_the_partner_waits_or_reacts_with_a_line_of_their_own(
+    api: httpx.AsyncClient, job_ctx: Any
+) -> None:
+    from app.providers.fake import FakeConversationModel
+    from tests.test_analysis import with_providers
+
+    sid = await _session(api)
+    reply = await _exchange(api, job_ctx, sid, "こんにちは。")
+    partner = _providers(api).conversation
+    url = f"/api/v1/sessions/{sid}/scene/act"
+
+    r = await api.post(url, json={"action": "I flip a coin"})  # the fake partner waits by default
+    assert r.status_code == 200 and r.json()["reaction_turn_id"] is None
+    asked = partner.inputs[-1]
+    assert asked.reacting and asked.learner_text == ""
+    assert asked.history[-1].text and asked.history[-1].narration  # the outcome, after the reply
+
+    partner.reaction = "あ、裏だね！"
+    try:
+        r = await api.post(url, json={"action": "I flip a coin"})
+    finally:
+        partner.reaction = "（待つ）"
+    reacted = r.json()["reaction_turn_id"]
+    assert reacted
+    events = (await api.get(f"/api/v1/turns/{reacted}/events")).json()
+    assert events["turn"]["text"] == "あ、裏だね！" and events["turn"]["in_reply_to_turn_id"] is None
+    await drain(job_ctx, "voice")
+    events = (await api.get(f"/api/v1/turns/{reacted}/events")).json()
+    assert events["turn"]["audio"]["status"] == "ready" and events["done"]
+
+    # The partner's next reply has heard its own reaction, and the learner goes on as usual.
+    later = FakeConversationModel("fake-conversation")
+    await _exchange(api, with_providers(job_ctx, conversation=later), sid, "そうですね。")
+    assert [t.text for t in later.inputs[-1].history][-1] == "あ、裏だね！"
+    assert reply in {t["id"] for t in (await api.get(f"/api/v1/sessions/{sid}/turns")).json()["items"]}

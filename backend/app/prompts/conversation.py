@@ -15,13 +15,13 @@ from app.domain.scenes import SceneState
 from app.domain.styles import STYLES_BY_ID
 from app.providers.types import ConversationContext
 
-PROMPT_VERSION = "conversation-17+personas-1"  # 17: group scenes (ADR 027)
+PROMPT_VERSION = "conversation-19+personas-1"  # 19: react or wait after /do (ADR 034)
 # 5: speaking style line (ADR 007); 6: scene facts (ADR 009); 7: persona and examples (ADR 012);
 # 8: scene notes (ADR 014); 9: how well they know each other (ADR 012);
 # 10: own scene, opening line (ADR 017, 018); 11: business Japanese (ADR 020);
 # 12: close friend (ADR 021); 13: where they are (ADR 022);
 # 14: offers to go somewhere (ADR 023); 15: what the partner did (ADR 024);
-# 16: who the learner is (ADR 026).
+# 16: who the learner is (ADR 026); 17: group scenes (ADR 027); 18: grammar goals (ADR 035).
 # The suffix is app.domain.personas.PERSONAS_VERSION: the persona pools are part of the prompt.
 
 INTERRUPTED_NOTE = "Note: the learner interrupted you at this point and did not hear the rest."
@@ -187,6 +187,21 @@ def learner_lines(context: ConversationContext) -> list[str]:
             "Treat it as true and known to you: refer to it naturally when it fits.",
         ]
     return lines
+
+
+def grammar_goal_lines(context: ConversationContext) -> list[str]:
+    """Grammar the learner wants to practise and has not used yet (ADR 035). The labels and
+    examples are the app's own catalogue, not learner text."""
+    if not context.grammar_goals:
+        return []
+    return [
+        "The learner wants to practise using this grammar in this conversation:",
+        *(f"- {g.label_ja} ({g.label}), e.g. {g.example}" for g in context.grammar_goals),
+        "Now and then, when it fits what you are talking about, ask or say something that invites a"
+        " natural answer using it (for 〜たことがある, ask whether they have ever done something)."
+        " Never name the grammar, quiz them, or ask them to use it; stay in your role and keep the"
+        " conversation natural. Do not use it in every reply yourself.",
+    ]
 
 
 def group_lines(context: ConversationContext) -> list[str]:
@@ -412,6 +427,7 @@ def system_prompt(context: ConversationContext, *, examples: bool = True) -> str
             _LEVEL.get(context.skill_level, _LEVEL["beginner"]),
             *scene_facts(context.scene),
             *setting_lines(context.scene),
+            *grammar_goal_lines(context),
             *(examples_lines(context) if examples else []),
         ]
     )
@@ -433,6 +449,24 @@ OPENING_NOTE = (
 )
 
 
+# After the learner's /do (ADR 034): the partner chooses whether to speak now.
+WAIT_MARK = "（待つ）"
+REACTION_NOTE = (
+    "(Stage direction, not words from the learner: the scene note just above is something the"
+    " learner did. Decide as the person you play. Someone in your place speaks up at once when it"
+    " concerns them or needs a response (an accident, a mess in their shop, something done to them"
+    " or shown to them); small private things (checking a phone, a yawn) they let pass. If you would"
+    " speak now, say it, in one short sentence. If you would rather wait and let the learner speak"
+    f" first, write only {WAIT_MARK} and nothing else. Follow the rules above.)"
+)
+
+
+def waits(text: str) -> bool:
+    """Whether a reaction is the partner choosing to wait: the mark, or nothing at all."""
+    rest = text.replace(WAIT_MARK, "").replace("(待つ)", "").strip(" 　\n。.…")
+    return not rest or WAIT_MARK in text or "(待つ)" in text
+
+
 def build_messages(context: ConversationContext, *, examples: bool = True) -> list[dict[str, str]]:
     messages = [{"role": "system", "content": system_prompt(context, examples=examples)}]
     for turn in context.history:
@@ -444,5 +478,6 @@ def build_messages(context: ConversationContext, *, examples: bool = True) -> li
             messages.append(
                 {"role": "system", "content": narration_note(turn.narration, by_partner=turn.by_partner)}
             )
-    messages.append({"role": "user", "content": OPENING_NOTE if context.opening else context.learner_text})
+    last = OPENING_NOTE if context.opening else REACTION_NOTE if context.reacting else context.learner_text
+    messages.append({"role": "user", "content": last})
     return messages

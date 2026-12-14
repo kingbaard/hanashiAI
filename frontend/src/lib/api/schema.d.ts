@@ -310,7 +310,8 @@ export interface paths {
      * Act In Scene
      * @description Something the learner does (/do, ADR 034): the scene manager says how it turns out, in a line
      *     after the latest reply. Anything left to luck (a coin, dice, odds) comes from draws the server
-     *     makes, not from the model. Errors as for ``/scene/direct``.
+     *     makes, not from the model. Then the partner decides whether to react aloud at once
+     *     (``reaction_turn_id``) or to wait for the learner. Errors as for ``/scene/direct``.
      */
     post: operations["actInScene"];
     delete?: never;
@@ -1776,6 +1777,40 @@ export interface components {
       action: string;
     };
     /**
+     * GrammarGoalOut
+     * @description A grammar point the learner chose to use in this session (ADR 035).
+     */
+    GrammarGoalOut: {
+      /** Point Id */
+      point_id: string;
+      /** Label */
+      label: string;
+      /** Label Ja */
+      label_ja: string;
+      /** Example */
+      example: string;
+      /** Example En */
+      example_en: string;
+      /**
+       * Met Turn Id
+       * @description The learner turn whose current text first uses it, found by the rule-based detector; null if not yet.
+       */
+      met_turn_id: string | null;
+    };
+    /**
+     * SceneActResult
+     * @description What came of the learner's /do (ADR 034), and the partner's reaction if they chose to
+     *     speak at once.
+     */
+    SceneActResult: {
+      scene: components["schemas"]["SessionScene"];
+      /**
+       * Reaction Turn Id
+       * @description The partner's own line about it, spoken next; null if they wait for the learner.
+       */
+      reaction_turn_id: string | null;
+    };
+    /**
      * SessionSetup
      * @description The learner's own scene. Anything left out is chosen by the app.
      */
@@ -1842,6 +1877,11 @@ export interface components {
       first_speaker: "learner" | "partner";
       /** @description The learner's own situation and partner (ADR 017). */
       setup?: components["schemas"]["SessionSetup"] | null;
+      /**
+       * Grammar Goals
+       * @description Up to two grammar catalogue point IDs to use in this session (ADR 035); only points the detector can check.
+       */
+      grammar_goals?: string[];
     };
     /** Session */
     Session: {
@@ -1875,6 +1915,11 @@ export interface components {
        * @description The partner's voice is yet to be confirmed, before the conversation begins (ADR 019).
        */
       choosing_voice: boolean;
+      /**
+       * Grammar Goals
+       * @description Grammar catalogue point IDs chosen for this session (ADR 035).
+       */
+      grammar_goals: string[];
       /**
        * Status
        * @enum {string}
@@ -3067,6 +3112,11 @@ export interface components {
       objectives?: components["schemas"]["SessionObjectives"] | null;
       /** @description Null until the manager has judged a reply (ADR 030). */
       feeling?: components["schemas"]["PartnerFeelingOut"] | null;
+      /**
+       * Grammar Goals
+       * @description The grammar points the learner chose for this session (ADR 035).
+       */
+      grammar_goals?: components["schemas"]["GrammarGoalOut"][];
     };
     /** WrapUpOut */
     WrapUpOut: {
@@ -3693,7 +3743,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["SessionScene"];
+          "application/json": components["schemas"]["SceneActResult"];
         };
       };
       /** @description Origin not allowed */

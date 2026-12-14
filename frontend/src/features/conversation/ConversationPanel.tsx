@@ -741,9 +741,11 @@ export function ConversationPanel({
           })
           .catch(() => ({ data: undefined, error: undefined }));
         if (data) {
-          workspace?.onScene?.(data);
+          workspace?.onScene?.(data.scene);
           setOutcome(null);
           toEnd();
+          // The partner chose to react at once (ADR 034): show and play their line.
+          if (data.reaction_turn_id) follow(data.reaction_turn_id, true);
         } else failed(error, "Nothing could be decided. Try again.");
         return;
       }

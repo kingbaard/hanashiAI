@@ -72,6 +72,14 @@ class ConversationTurn(_Frozen):
     by_partner: bool = False
 
 
+class GrammarGoalHint(_Frozen):
+    """A grammar point the learner wants to use and has not yet (ADR 035)."""
+
+    label: str
+    label_ja: str
+    example: str
+
+
 class ConversationContext(_Frozen):
     scenario: str
     target_register: Register
@@ -95,6 +103,10 @@ class ConversationContext(_Frozen):
     # Something said anywhere in the session, also before ``history``, suggests that someone is
     # under 18 (ADR 021).
     minor_possible: bool = False
+    # Grammar points the learner wants to use and has not yet (ADR 035).
+    grammar_goals: tuple[GrammarGoalHint, ...] = ()
+    # After the learner's /do (ADR 034): no learner text; the partner may react or wait.
+    reacting: bool = False
 
 
 class ConversationReply(_Frozen):

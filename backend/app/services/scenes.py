@@ -54,6 +54,7 @@ from app.schemas.scenes import (
     SettingOut,
     WrapUpOut,
 )
+from app.services import grammar_goals
 from app.services.errors import DomainError
 from app.services.turns import SessionNotActive, current_revision, heard_text
 from app.text.tokens import words
@@ -539,6 +540,7 @@ async def session_scene(db: AsyncSession, owner: User, session_id: uuid.UUID) ->
             manager=None,
             updated_at=None,
             objectives=await objectives_out(db, session.id, None),
+            grammar_goals=await grammar_goals.goals_out(db, session),
         )
     state = SceneState.model_validate(row.state)
     return SessionScene(
@@ -572,4 +574,5 @@ async def session_scene(db: AsyncSession, owner: User, session_id: uuid.UUID) ->
         manager=_info(row.provider, row.model_id, row.prompt_version),
         updated_at=row.created_at,
         objectives=await objectives_out(db, session.id, state),
+        grammar_goals=await grammar_goals.goals_out(db, session),
     )

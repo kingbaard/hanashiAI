@@ -127,6 +127,8 @@ class FakeConversationModel(_FailureInjection):
         self.model_id = model_id
         self.style_models = dict(style_models or {})
         self.inputs: list[ConversationContext] = []
+        # After a /do (ADR 034): what the partner says, or the wait mark.
+        self.reaction = "（待つ）"
 
     async def stream(self, context: ConversationContext, on_delta: DeltaCallback) -> ConversationReply:
         """Hands the canned reply over in small pieces, like a token stream."""
@@ -147,6 +149,8 @@ class FakeConversationModel(_FailureInjection):
         )
         if context.opening:
             replies = ["こんにちは。今日は何をしましたか。"]
+        elif context.reacting:
+            replies = [self.reaction]
         learner_turns = sum(1 for t in context.history if t.speaker == "learner")
         text = replies[learner_turns % len(replies)]
         return ConversationReply(

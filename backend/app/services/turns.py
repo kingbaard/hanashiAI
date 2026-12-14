@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import uuid
 from datetime import UTC, datetime
 
@@ -32,7 +33,9 @@ from app.domain.ages import may_involve_minor
 from app.domain.scenes import Narration, SceneState
 from app.domain.setup import load_setup
 from app.jobs.queue import enqueue, requeue
-from app.providers.protocols import AudioStore
+from app.prompts import conversation as conversation_prompt
+from app.providers.errors import ProviderError
+from app.providers.protocols import AudioStore, ConversationModel
 from app.providers.types import ConversationContext, ConversationTurn
 from app.schemas.turns import (
     Interruption,
@@ -44,11 +47,13 @@ from app.schemas.turns import (
     TurnError,
     TurnEvents,
 )
+from app.services import grammar_goals
 from app.services.errors import DomainError, NotFound
 
 KIND_TRANSCRIBE = "transcribe_turn"
 KIND_CONVERSATION_REPLY = "conversation_reply"
 KIND_OPEN_CONVERSATION = "open_conversation"
+log = logging.getLogger(__name__)
 KIND_SYNTHESIZE = "synthesize_reply"
 KIND_ANALYZE_REPLY = "analyze_reply"
 PENDING = ("queued", "processing")
@@ -424,7 +429,78 @@ async def request_opening(db: AsyncSession, session: ConversationSession, *, max
 
 
 def is_opening(turn: TurnRow) -> bool:
+    """A line of the partner's own, not a reply: the opening (ADR 018), or after a /do (ADR 034)."""
     return turn.speaker == "assistant" and turn.in_reply_to_turn_id is None
+
+
+async def react(
+    db: AsyncSession,
+    session_id: uuid.UUID,
+    model: ConversationModel,
+    *,
+    history_turns: int,
+    max_attempts: int,
+) -> uuid.UUID | None:
+    """After the learner's /do (ADR 034) the partner decides: say something now, or wait for the
+    learner. Speaking adds a partner turn of its own (no learner turn before it) and queues its
+    speech; waiting adds nothing. Nothing is added if anything else happened meanwhile, or the
+    model fails: the learner can always just go on."""
+    session = await db.get(ConversationSession, session_id)
+    if session is None or session.status != "active":
+        return None
+    pending = await db.scalar(
+        select(func.count())
+        .select_from(TurnRow)
+        .where(
+            TurnRow.session_id == session_id,
+            or_(TurnRow.status.in_(PENDING), TurnRow.ai_audio_status == "pending"),
+        )
+    )
+    last = await db.scalar(select(func.max(TurnRow.sequence_no)).where(TurnRow.session_id == session_id))
+    if pending or last is None:
+        await db.commit()
+        return None
+    probe = TurnRow(session_id=session_id, speaker="assistant", sequence_no=last + 1, reaction=True)
+    context = await build_context(db, session, probe, history_turns=history_turns)
+    await db.commit()  # nothing held while the model thinks
+    try:
+        reply = await model.generate(context)
+    except ProviderError as exc:
+        log.warning("partner reaction failed", extra={"session_id": str(session_id), "error_code": exc.code})
+        return None
+    text = reply.text.strip()
+    if conversation_prompt.waits(text):
+        return None
+    session = await db.get(ConversationSession, session_id, with_for_update=True, populate_existing=True)
+    now_last = await db.scalar(select(func.max(TurnRow.sequence_no)).where(TurnRow.session_id == session_id))
+    if session is None or session.status != "active" or now_last != last:
+        await db.commit()
+        return None
+    turn = TurnRow(
+        session_id=session_id,
+        speaker="assistant",
+        sequence_no=last + 1,
+        status="completed",
+        reaction=True,
+        ai_text=text,
+        ai_provider=reply.provider,
+        ai_model_id=reply.model_id,
+        ai_prompt_version=reply.prompt_version,
+        ai_audio_status="pending",
+    )
+    db.add(turn)
+    await db.flush()
+    await enqueue(
+        db,
+        kind=KIND_SYNTHESIZE,
+        lane="voice",
+        dedupe_key=dedupe_key(KIND_SYNTHESIZE, turn.id),
+        payload={"turn_id": str(turn.id)},
+        max_attempts=max_attempts,
+        priority=10,
+    )
+    await db.commit()
+    return turn.id
 
 
 async def submit_text_turn(
@@ -902,7 +978,20 @@ async def build_context(
                 )
             )
     if is_opening(learner):
-        return _context(session, scene)
+        start = _context(session, scene).model_copy(
+            update={"grammar_goals": await grammar_goals.hints(db, session)}
+        )
+        if not learner.reaction:
+            return start
+        # A line of the partner's own after the learner's /do (ADR 034): history, no learner text.
+        return start.model_copy(
+            update={
+                "opening": False,
+                "reacting": True,
+                "history": tuple(history),
+                "minor_possible": await _minor_mentioned(db, session.id),
+            }
+        )
     revision = await db.scalar(
         select(TranscriptRevision).where(
             TranscriptRevision.turn_id == learner.id,
@@ -918,6 +1007,7 @@ async def build_context(
             "learner_text": revision.text,
             "learner_text_source": "confirmed" if is_confirmed(revision) else "asr",
             "minor_possible": await _minor_mentioned(db, session.id),
+            "grammar_goals": await grammar_goals.hints(db, session),
         }
     )
 

@@ -18,6 +18,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
     text,
 )
@@ -38,6 +39,7 @@ LEXICAL_KINDS = ("established_loanword", "wasei_eigo", "false_friend", "code_swi
 LEXICAL_USAGE_STATUSES = ("appropriate", "context_limited", "meaning_mismatch", "uncertain")
 STUDY_KINDS = ("vocabulary", "grammar")
 STUDY_RATINGS = ("again", "hard", "good", "easy")
+STUDY_REVIEW_SOURCES = ("study", "conversation")
 SUGGESTION_STATES = ("pending", "ready", "failed")
 DRILL_KINDS = ("fill_blank", "use_pattern")
 DRILL_VERDICTS = ("correct", "incorrect", "unsure")
@@ -135,6 +137,10 @@ class ConversationSession(_Timestamps, Base):
     speaking_style: Mapped[str] = mapped_column(String(32), server_default="standard", nullable=False)
     # The learner's own situation and partner (ADR 017; app.domain.setup), fixed at creation.
     setup: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    # Grammar points the learner chose to use in this session (ADR 035): catalogue IDs.
+    grammar_goals: Mapped[list[str]] = mapped_column(
+        JSONB, server_default=text("'[]'::jsonb"), nullable=False
+    )
     # ADR 019: the voice the learner confirmed for the partner (the TTS provider's ID), and the
     # one proposed for them (app.domain.voices.VoiceCasting). Both null: the configured voice.
     voice: Mapped[str | None] = mapped_column(String(64))
@@ -192,9 +198,11 @@ class Turn(_Timestamps, Base):
         CheckConstraint(_in("status", TURN_STATUSES), name="status"),
         CheckConstraint("input_mode IS NULL OR input_mode IN ('text', 'voice')", name="input_mode"),
         CheckConstraint(
-            # An assistant turn answers a learner turn, or opens the session (ADR 018).
-            "CASE WHEN speaker = 'assistant' THEN in_reply_to_turn_id IS NOT NULL OR sequence_no = 1 "
-            "ELSE in_reply_to_turn_id IS NULL END",
+            # An assistant turn answers a learner turn, opens the session (ADR 018), or reacts to
+            # the learner's /do (ADR 034).
+            "CASE WHEN speaker = 'assistant' "
+            "THEN in_reply_to_turn_id IS NOT NULL OR sequence_no = 1 OR reaction "
+            "ELSE in_reply_to_turn_id IS NULL AND NOT reaction END",
             name="assistant_reply_link",
         ),
         CheckConstraint("stage IS NULL OR stage IN ('transcribing', 'replying')", name="stage"),
@@ -229,6 +237,8 @@ class Turn(_Timestamps, Base):
     input_mode: Mapped[str | None] = mapped_column(String(8))
     idempotency_key: Mapped[str | None] = mapped_column(String(128))
     request_fingerprint: Mapped[str | None] = mapped_column(String(64))
+    # A partner line of its own after the learner's /do, answering no learner turn (ADR 034).
+    reaction: Mapped[bool] = mapped_column(Boolean, server_default=false(), nullable=False)
     in_reply_to_turn_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("turns.id", ondelete="CASCADE"), unique=True
     )
@@ -652,6 +662,7 @@ class StudyReview(Base):
     __tablename__ = "study_reviews"
     __table_args__ = (
         CheckConstraint(_in("rating", STUDY_RATINGS), name="rating"),
+        CheckConstraint(_in("source", STUDY_REVIEW_SOURCES), name="source"),
         UniqueConstraint("owner_user_id", "client_review_id"),
     )
 
@@ -668,6 +679,11 @@ class StudyReview(Base):
     rating: Mapped[str] = mapped_column(String(8), nullable=False)
     reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     due_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # ``conversation``: counted from a grammar goal used in a session (ADR 035).
+    source: Mapped[str] = mapped_column(String(16), server_default="study", nullable=False)
+    session_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("sessions.id", ondelete="SET NULL")
+    )
 
 
 class StudyDrill(Base):

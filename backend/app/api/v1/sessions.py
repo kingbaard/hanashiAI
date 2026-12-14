@@ -10,7 +10,7 @@ from app.api.errors import error_responses
 from app.providers.protocols import DictionaryProvider
 from app.schemas.export import SessionExport
 from app.schemas.insights import SessionAnalyses, SessionGrammar, SessionVocabulary
-from app.schemas.scenes import MoveAnswer, SceneAction, SceneDirection, SessionScene
+from app.schemas.scenes import MoveAnswer, SceneAction, SceneActResult, SceneDirection, SessionScene
 from app.schemas.sessions import Session, SessionCreate, SessionList
 from app.schemas.summary import SessionSummary
 from app.schemas.turns import SuggestionRequest, Suggestions
@@ -23,6 +23,7 @@ from app.services import (
     session_summary,
     sessions,
     suggestions,
+    turns,
     voices,
 )
 
@@ -226,24 +227,29 @@ async def direct_scene(
 
 @router.post(
     "/{session_id}/scene/act",
-    response_model=SessionScene,
+    response_model=SceneActResult,
     operation_id="actInScene",
     responses=error_responses(403, 404, 409, 503),
 )
 async def act_in_scene(
     session_id: uuid.UUID, body: SceneAction, request: Request, db: DbSession, user: CurrentUser
-) -> SessionScene:
+) -> SceneActResult:
     """Something the learner does (/do, ADR 034): the scene manager says how it turns out, in a line
     after the latest reply. Anything left to luck (a coin, dice, odds) comes from draws the server
-    makes, not from the model. Errors as for ``/scene/direct``."""
-    return await scenes.direct(
-        db,
-        user,
-        session_id,
-        body.action.strip(),
-        request.app.state.providers.scene_manager,
-        acting=True,
+    makes, not from the model. Then the partner decides whether to react aloud at once
+    (``reaction_turn_id``) or to wait for the learner. Errors as for ``/scene/direct``."""
+    providers, settings = request.app.state.providers, request.app.state.settings
+    scene = await scenes.direct(
+        db, user, session_id, body.action.strip(), providers.scene_manager, acting=True
     )
+    reaction = await turns.react(
+        db,
+        scene.session_id,
+        providers.conversation,
+        history_turns=settings.conversation_history_turns,
+        max_attempts=settings.job_max_attempts,
+    )
+    return SceneActResult(scene=scene, reaction_turn_id=reaction)
 
 
 @router.post(

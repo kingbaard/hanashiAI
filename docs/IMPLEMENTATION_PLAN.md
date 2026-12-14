@@ -601,7 +601,8 @@ Actions menu beside Options. No migration.
 
 - [x] `/do <what you do>` and "Do something…" in the Actions menu: the scene manager says how it turns out, and
   anything left to luck comes from the server's draws (coin, dice, percent), checked against the stated odds.
-  No migration.
+- [x] Then the partner decides whether to react aloud at once or let the learner speak (migration
+  `0023_partner_reactions`).
 
 ### Style-Bert-VITS2 voices (2026-12-11, experimental, ADR 031)
 

@@ -74,6 +74,14 @@ class SessionCreate(BaseModel):
     setup: SessionSetup | None = Field(
         default=None, description="The learner's own situation and partner (ADR 017)."
     )
+    grammar_goals: list[str] = Field(
+        default_factory=list,
+        max_length=2,
+        description=(
+            "Up to two grammar catalogue point IDs to use in this session (ADR 035); only "
+            "points the detector can check."
+        ),
+    )
 
     @model_validator(mode="after")
     def _check_catalog(self) -> SessionCreate:
@@ -124,6 +132,9 @@ class Session(BaseModel):
     setup: SessionSetup | None = Field(description="Null when the app chose the scene (ADR 017).")
     choosing_voice: bool = Field(
         description="The partner's voice is yet to be confirmed, before the conversation begins (ADR 019)."
+    )
+    grammar_goals: list[str] = Field(
+        description="Grammar catalogue point IDs chosen for this session (ADR 035)."
     )
     status: SessionStatus
     turn_count: int

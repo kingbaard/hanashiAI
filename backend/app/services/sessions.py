@@ -21,7 +21,7 @@ from app.domain.styles import needs_adapter
 from app.domain.voices import Voice
 from app.providers.fake import PROVIDER as FAKE_PROVIDER
 from app.schemas.sessions import Session, SessionCreate, style_registers
-from app.services import scenes, session_title, study
+from app.services import grammar_goals, scenes, session_title, study
 from app.services.errors import DomainError, InvalidTransition, NotFound
 from app.services.session_summary import enqueue_summary
 from app.services.turns import request_opening
@@ -71,6 +71,7 @@ def _to_schema(s: ConversationSession, turn_count: int) -> Session:
                 else None
             ),
             "setup": s.setup,
+            "grammar_goals": s.grammar_goals or [],
             "choosing_voice": choosing_voice(s),
             "status": s.status,
             "turn_count": turn_count,
@@ -129,6 +130,7 @@ async def create_session(
         speaking_style=body.speaking_style,
         skill_level=await get_skill_level(db, owner),
         setup=body.setup.model_dump(mode="json") if body.setup and not body.setup.empty else None,
+        grammar_goals=grammar_goals.check_goals(body.grammar_goals),
         status="active",
     )
     db.add(session)
@@ -183,6 +185,7 @@ async def transition(
             await enqueue_summary(db, session, max_attempts=max_attempts)
             await session_title.on_end(db, session, max_attempts=max_attempts)
             await study.enqueue_suggestions(db, session, max_attempts=max_attempts)
+            await grammar_goals.count_reviews(db, session)
     # Commit also when unchanged (idempotent repeat). expire_on_commit=False keeps
     # the loaded row usable afterwards; refresh picks up the server-side updated_at.
     await db.commit()

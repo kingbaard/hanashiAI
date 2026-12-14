@@ -317,7 +317,7 @@ describe("slash commands (ADR 029)", () => {
     const { calls, user, box } = await typed({
       [`POST /api/v1/sessions/${ID}/scene/act`]: () => ({
         status: 200,
-        body: scene({ narrations: [line] }),
+        body: { scene: scene({ narrations: [line] }), reaction_turn_id: null },
       }),
     });
     await user.type(box, "/do I flip a coin{Enter}");
@@ -327,6 +327,29 @@ describe("slash commands (ADR 029)", () => {
       action: "I flip a coin",
     });
     expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/turns"))).toBe(false);
+  });
+
+  it("plays the partner's own reaction when they choose to speak after /do", async () => {
+    const own = reply({
+      id: "r1",
+      sequence_no: 3,
+      in_reply_to_turn_id: null,
+      answered_text: null,
+      text: "あ、裏だね！",
+    });
+    const { user, box } = await typed({
+      [`POST /api/v1/sessions/${ID}/scene/act`]: () => ({
+        status: 200,
+        body: { scene: scene(), reaction_turn_id: "r1" },
+      }),
+      [`GET /api/v1/turns/r1/events`]: () => ({
+        status: 200,
+        body: { turn: own, reply: own, chunks: [], done: true, poll_after_ms: null },
+      }),
+    });
+    await user.type(box, "/do I flip a coin{Enter}");
+    const list = await screen.findByRole("list", { name: "Conversation turns" });
+    expect(await within(list).findByText("あ、裏だね！")).toBeInTheDocument();
   });
 
   it("explains an unknown command or a refusal", async () => {
