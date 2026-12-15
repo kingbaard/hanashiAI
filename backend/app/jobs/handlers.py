@@ -65,7 +65,7 @@ from app.domain.scenes import (
 )
 from app.domain.setup import about_learner, load_setup
 from app.domain.voices import VoiceCasting, match_voice, usable_voice
-from app.jobs.queue import ClaimedJob, enqueue
+from app.jobs.queue import ClaimedJob, enqueue, requeue
 from app.prompts import session_summary as summary_prompt
 from app.providers.errors import ProviderError, ProviderErrorCode
 from app.providers.protocols import AudioStore
@@ -452,9 +452,13 @@ async def _after_reply(ctx: JobContext, db: AsyncSession, session_id: uuid.UUID,
     reply = await db.get(Turn, reply_id)
     learner = await db.get(Turn, reply.in_reply_to_turn_id) if reply and reply.in_reply_to_turn_id else None
     if ctx.providers.embedding is not None and learner and learner.current_revision_no:  # memory (ADR 041)
-        await memory.enqueue_embed(
-            db, learner.id, learner.current_revision_no, max_attempts=ctx.settings.job_max_attempts
-        )
+        # A regenerated reply (ADR 016, 043) finds the revision's job already finished: run it again,
+        # so the exchange quotes the new reply.
+        key = memory.embed_dedupe_key(learner.id, learner.current_revision_no)
+        if not await requeue(db, key, succeeded=True):
+            await memory.enqueue_embed(
+                db, learner.id, learner.current_revision_no, max_attempts=ctx.settings.job_max_attempts
+            )
 
 
 async def _with_memory(

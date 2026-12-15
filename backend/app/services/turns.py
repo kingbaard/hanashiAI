@@ -24,6 +24,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from sqlalchemy import and_, func, or_, select
+from sqlalchemy import delete as sa_delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audio.normalize import AudioRejected, normalize
@@ -745,13 +746,19 @@ async def regenerate_reply(
     *,
     expected_revision_no: int,
     store: AudioStore,
+    reply_id: uuid.UUID | None = None,
+    discard_later: bool = False,
 ) -> TurnEvents:
-    """Replace the reply to a corrected learner turn with one to its current text (ADR 016).
+    """Replace the partner's reply to a learner turn with a new one (ADR 016, 043, 044).
 
-    Only the latest learner turn of an active session, and only if its text differs from what
-    the reply answered: a repeated request finds the turn pending (no-op) or already answered.
-    The old reply is deleted with its chunks, audio and what the scene manager recorded after
-    it, so the scene is again as it was before; the new reply is a new turn with a new id.
+    Without ``reply_id``: only after a correction, when the turn's text differs from what the
+    reply answered (ADR 016). With ``reply_id``: the learner asks for another reply to the same
+    words; if that reply is already gone (replaced or deleted), nothing changes, so a repeated
+    request cannot replace twice. Only the latest learner turn of an active session, unless
+    ``discard_later``: then an earlier turn too, and everything said after it is deleted first, so
+    the conversation goes on from there (ADR 044). The old reply is deleted with its chunks,
+    audio, what the scene manager recorded after it and the memory of the exchange; the new reply
+    is a new turn with a new id.
     """
     found = await _owned_turn(db, owner, turn_id)
     session = await _owned_session(db, owner, found.session_id, for_update=True)
@@ -768,23 +775,34 @@ async def regenerate_reply(
         if turn.status in PENDING:
             await db.commit()
             return await turn_events(db, owner, turn.id)
-        if turn.sequence_no != await _latest_learner_seq(db, session.id):
+        if turn.sequence_no != await _latest_learner_seq(db, session.id) and not discard_later:
             raise NotRegenerable("only the reply to your most recent turn can be regenerated")
         reply = await db.scalar(select(TurnRow).where(TurnRow.in_reply_to_turn_id == turn.id))
-        if reply is None:
-            raise NotRegenerable("this turn has no reply")
-        if await answered_text(db, reply) == await _revision_text(db, turn):
+        if reply_id is not None:
+            if reply is None or reply.id != reply_id:
+                await db.commit()  # already replaced or deleted: nothing to do
+                return await turn_events(db, owner, turn.id)
+        elif reply is None:
+            if not discard_later:
+                raise NotRegenerable("this turn has no reply")
+        elif await answered_text(db, reply) == await _revision_text(db, turn):
             raise NotRegenerable("the reply already answers this text")
-        if reply.status != "completed" or reply.ai_audio_status == "pending":
+        if reply is not None and (reply.status != "completed" or reply.ai_audio_status == "pending"):
+            raise TurnInProgress("wait until the current reply is finished")
+        if await _session_busy(db, session.id):
             raise TurnInProgress("wait until the current reply is finished")
         # The finished reply job runs again. It may still be closing, just after the audio.
         if not await requeue(db, dedupe_key(KIND_CONVERSATION_REPLY, turn.id), succeeded=True):
             raise TurnInProgress("wait until the current reply is finished")
-        chunk_keys = await db.scalars(
-            select(ReplyChunkRow.audio_key).where(ReplyChunkRow.turn_id == reply.id)
-        )
-        audio_keys = [k for k in (reply.ai_audio_key, *chunk_keys) if k]
-        await db.delete(reply)  # chunks and the scene version recorded after it cascade
+        if reply is not None:
+            audio_keys = await _discard_reply(db, turn, reply, reembed=False)
+        else:
+            from app.services import memory
+
+            audio_keys = []
+            await memory.forget_turn(db, turn.id)
+        if discard_later:
+            audio_keys += await _discard_after(db, session.id, turn.sequence_no)
         turn.status, turn.stage = "queued", "replying"
         turn.error_code = turn.error_stage = None
         await db.commit()
@@ -794,6 +812,92 @@ async def regenerate_reply(
     for key in audio_keys:
         await store.delete(key)
     return await turn_events(db, owner, turn.id)
+
+
+async def delete_reply(
+    db: AsyncSession,
+    owner: User,
+    turn_id: uuid.UUID,
+    *,
+    reply_id: uuid.UUID,
+    store: AudioStore,
+) -> TurnEvents:
+    """Delete the partner's reply to the latest learner turn, leaving the turn unanswered (ADR 043).
+
+    Only the latest learner turn of an active session, and only a finished reply. The reply goes
+    with its chunks, audio, what the scene manager recorded after it and the memory of the
+    exchange, as when it is regenerated. If ``reply_id`` is no longer the turn's reply (already
+    deleted or replaced), nothing changes. The learner may then simply say something else.
+    """
+    found = await _owned_turn(db, owner, turn_id)
+    session = await _owned_session(db, owner, found.session_id, for_update=True)
+    turn = await db.get(TurnRow, found.id, with_for_update=True, populate_existing=True)
+    try:
+        if turn is None or turn.speaker != "learner":
+            raise NotRegenerable("only the reply to a learner turn can be deleted")
+        if session.status != "active":
+            raise SessionNotActive(f"session is {session.status}; resume it to continue")
+        if turn.status in PENDING:
+            raise TurnInProgress("wait until the current reply is finished")
+        reply = await db.scalar(select(TurnRow).where(TurnRow.in_reply_to_turn_id == turn.id))
+        if reply is None or reply.id != reply_id:
+            await db.commit()  # already deleted or replaced: nothing to do
+            return await turn_events(db, owner, turn.id)
+        if turn.sequence_no != await _latest_learner_seq(db, session.id):
+            raise NotRegenerable("only the reply to your most recent turn can be deleted")
+        if reply.status != "completed" or reply.ai_audio_status == "pending":
+            raise TurnInProgress("wait until the current reply is finished")
+        audio_keys = await _discard_reply(db, turn, reply, reembed=True)
+        await db.commit()
+    except BaseException:
+        await db.rollback()
+        raise
+    for key in audio_keys:
+        await store.delete(key)
+    return await turn_events(db, owner, turn.id)
+
+
+async def _session_busy(db: AsyncSession, session_id: uuid.UUID) -> bool:
+    """Whether any turn of the session is still being transcribed or answered."""
+    pending = await db.scalar(
+        select(func.count())
+        .select_from(TurnRow)
+        .where(TurnRow.session_id == session_id, TurnRow.status.in_(PENDING))
+    )
+    return bool(pending)
+
+
+async def _discard_after(db: AsyncSession, session_id: uuid.UUID, sequence_no: int) -> list[str]:
+    """Delete every turn said after ``sequence_no`` (does not commit; ADR 044). Returns their audio
+    keys, to delete after commit. Revisions, chunks, feedback, scene versions, memory items and
+    usage rows cascade in the database; saved study items keep the word and lose the link."""
+    later = TurnRow.session_id == session_id, TurnRow.sequence_no > sequence_no
+    keys = (await db.execute(select(TurnRow.id, TurnRow.audio_key, TurnRow.ai_audio_key).where(*later))).all()
+    ids = [row.id for row in keys]
+    if not ids:
+        return []
+    chunk_keys = await db.scalars(select(ReplyChunkRow.audio_key).where(ReplyChunkRow.turn_id.in_(ids)))
+    await db.execute(sa_delete(TurnRow).where(*later).execution_options(synchronize_session=False))
+    return [k for row in keys for k in (row.audio_key, row.ai_audio_key) if k] + [k for k in chunk_keys if k]
+
+
+async def _discard_reply(db: AsyncSession, turn: TurnRow, reply: TurnRow, *, reembed: bool) -> list[str]:
+    """Delete a finished reply (does not commit). Returns its audio keys, to delete after commit.
+
+    Its chunks and the scene version recorded after it cascade. The memory of the exchange quoted
+    the reply, so it goes too (ADR 041); with ``reembed`` the turn's embedding job runs again now
+    (the learner's line alone). Otherwise the next reply queues it (``_after_reply``).
+    """
+    from app.services import memory
+
+    chunk_keys = await db.scalars(select(ReplyChunkRow.audio_key).where(ReplyChunkRow.turn_id == reply.id))
+    audio_keys = [k for k in (reply.ai_audio_key, *chunk_keys) if k]
+    await db.delete(reply)
+    await db.flush()  # gone before any later turns are selected
+    await memory.forget_turn(db, turn.id)
+    if reembed and turn.current_revision_no:
+        await requeue(db, memory.embed_dedupe_key(turn.id, turn.current_revision_no), succeeded=True)
+    return audio_keys
 
 
 async def list_turns(db: AsyncSession, owner: User, session_id: uuid.UUID) -> list[Turn]:

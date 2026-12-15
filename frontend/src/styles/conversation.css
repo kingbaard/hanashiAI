@@ -640,6 +640,19 @@ button.turn-action:hover:not(:disabled) {
   background: color-mix(in srgb, var(--text) 9%, transparent);
 }
 
+button.turn-action.danger {
+  color: var(--danger);
+}
+
+/* Asking before a reply is deleted (ADR 043). */
+.reply-confirm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 0.8125rem;
+}
+
 button.feedback-points,
 button.feedback-suggestions {
   color: var(--warning);

@@ -83,6 +83,11 @@ async def was_embedded(db: AsyncSession, turn_id: uuid.UUID) -> bool:
     )
 
 
+async def forget_turn(db: AsyncSession, turn_id: uuid.UUID) -> None:
+    """Delete a turn's memory items, e.g. when the reply they quote is deleted. Does not commit."""
+    await db.execute(delete(MemoryItem).where(MemoryItem.turn_id == turn_id))
+
+
 @dataclass(frozen=True)
 class _Source:
     owner: uuid.UUID

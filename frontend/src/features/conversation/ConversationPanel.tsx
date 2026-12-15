@@ -14,6 +14,7 @@ import {
   type ReactNode,
 } from "react";
 import { ArrowDown, Keyboard, MessageSquareText, RefreshCw, SlidersHorizontal } from "lucide-react";
+import { ReplyActions } from "./ReplyActions";
 import Link from "next/link";
 import { Popover } from "@/components/ui/Popover";
 import { RubyText } from "@/components/ui/RubyText";
@@ -272,6 +273,9 @@ export function ConversationPanel({
   const [bargingIn, setBargingIn] = useState(false);
   // The corrected turn (and revision) whose answer the learner chose to keep.
   const [keptReply, setKeptReply] = useState<string | null>(null);
+  // The learner's last saved edit ("turn:revision"): an earlier turn may then go on from there
+  // (ADR 044), until the learner keeps the conversation as it is.
+  const [edited, setEdited] = useState<string | null>(null);
   const interruptSent = useRef<Promise<void> | null>(null);
   const panel = useRef<HTMLElement>(null);
   // Streamed reply sentences playing or about to play (Web Audio, ADR 005).
@@ -313,7 +317,10 @@ export function ConversationPanel({
 
   /** A transcript edit, confirmation or revert (M4): the turn shows the current revision. */
   const onTranscript = useCallback(
-    (transcript: Transcript) => setTurns((turns) => applyTranscript(turns, transcript)),
+    (transcript: Transcript) => {
+      setTurns((turns) => applyTranscript(turns, transcript));
+      setEdited(`${transcript.turn_id}:${transcript.current_revision_no}`);
+    },
     [setTurns],
   );
 
@@ -558,6 +565,37 @@ export function ConversationPanel({
   const answered = active ? outdatedTurn(turns) : null;
   const outdated =
     answered && keptReply !== `${answered.id}:${answered.revision_no}` ? answered : null;
+  // After an edit to an earlier turn, the talk may go on from there instead (ADR 044).
+  const latestLearner = turns?.findLast((t) => t.speaker === "learner");
+  const editedTurn =
+    active && !pending && edited
+      ? turns?.find((t) => `${t.id}:${t.revision_no}` === edited && t.speaker === "learner")
+      : undefined;
+  const editedReply = editedTurn
+    ? turns?.find((t) => t.in_reply_to_turn_id === editedTurn.id)
+    : undefined;
+  const rewindable =
+    editedTurn &&
+    editedTurn.id !== latestLearner?.id &&
+    editedReply?.answered_text !== editedTurn.text
+      ? editedTurn
+      : null;
+  const laterCount = rewindable
+    ? (turns?.filter((t) => t.sequence_no > rewindable.sequence_no).length ?? 0)
+    : 0;
+  // The partner's latest finished reply can be deleted or tried again (ADR 043).
+  const lastReplyTurn =
+    active &&
+    !pending &&
+    lastTurn?.speaker === "assistant" &&
+    lastTurn.status === "completed" &&
+    lastTurn.in_reply_to_turn_id &&
+    lastTurn.audio?.status !== "pending"
+      ? lastTurn
+      : null;
+  const repliedTo = lastReplyTurn
+    ? turns?.find((t) => t.id === lastReplyTurn.in_reply_to_turn_id)
+    : undefined;
   // The robot avatar mirrors the conversation; the same states are given as text elsewhere.
   const mood: RobotMood = !active
     ? "sleeping"
@@ -801,27 +839,60 @@ export function ConversationPanel({
     }
   }
 
-  /** Replaces the partner's answer to a turn the learner has corrected since (ADR 016). */
-  async function regenerate(turn: Turn) {
+  /** Replaces the partner's answer: to a turn the learner has corrected since (ADR 016), or,
+   * with `replyId`, another try at the same words (ADR 043). */
+  async function regenerate(turn: Turn, replyId?: string, discardLater = false) {
     if (turn.revision_no === null) return;
     setSending(true);
     setSubmitError(null);
     const { data, error } = await api
       .POST("/api/v1/turns/{turn_id}/regenerate", {
         params: { path: { turn_id: turn.id } },
-        body: { expected_revision_no: turn.revision_no },
+        body: {
+          expected_revision_no: turn.revision_no,
+          ...(replyId && { reply_id: replyId }),
+          discard_later: discardLater,
+        },
       })
       .catch(() => ({ data: undefined, error: undefined }));
     setSending(false);
     if (data) {
       player.stop(); // the old answer may still be playing
       setAutoplayId(null);
+      // Going on from an earlier turn (ADR 044): what was said after it is gone.
+      if (discardLater) {
+        setTurns((current) => current?.filter((t) => t.sequence_no <= turn.sequence_no) ?? null);
+        setEdited(null);
+      }
       toEnd();
       applyEvents(data, { live: false });
       follow(data.turn.id, true);
     } else {
       setSubmitError(
         errorMessage(error, "Could not get a new reply. Check your connection and try again."),
+      );
+    }
+  }
+
+  /** Deletes the partner's latest reply; the learner's turn stays, unanswered (ADR 043). */
+  async function deleteReply(reply: Turn) {
+    if (!reply.in_reply_to_turn_id) return;
+    setSending(true);
+    setSubmitError(null);
+    const { data, error } = await api
+      .DELETE("/api/v1/turns/{turn_id}/reply", {
+        params: { path: { turn_id: reply.in_reply_to_turn_id }, query: { reply_id: reply.id } },
+      })
+      .catch(() => ({ data: undefined, error: undefined }));
+    setSending(false);
+    if (data) {
+      if (player.currentReply === reply.id) player.stop();
+      setAutoplayId(null);
+      upsert([data.turn], { learnerId: data.turn.id, id: data.reply?.id ?? null });
+      setAnnouncement("Your partner's reply was deleted.");
+    } else {
+      setSubmitError(
+        errorMessage(error, "Could not delete the reply. Check your connection and try again."),
       );
     }
   }
@@ -999,15 +1070,33 @@ export function ConversationPanel({
                       onPlaying={onTurnPlaying}
                       onRetry={() => void retry(t)}
                       notice={
-                        outdated?.id === t.id && (
+                        (outdated?.id === t.id && (
                           <NewReplyOffer
                             busy={!!pending || sending || handsFree.state === "hearing"}
                             onAccept={() => void regenerate(t)}
                             onKeep={() => setKeptReply(`${t.id}:${t.revision_no}`)}
                           />
-                        )
+                        )) ||
+                        (rewindable?.id === t.id && (
+                          <RewindOffer
+                            later={laterCount}
+                            busy={sending || handsFree.state === "hearing"}
+                            onAccept={() => void regenerate(t, editedReply?.id, true)}
+                            onKeep={() => setEdited(null)}
+                          />
+                        ))
                       }
                       onTranscript={onTranscript}
+                      replyActions={
+                        lastReplyTurn?.id === t.id &&
+                        repliedTo && (
+                          <ReplyActions
+                            busy={sending || handsFree.state === "hearing"}
+                            onNewReply={() => void regenerate(repliedTo, t.id)}
+                            onDelete={() => void deleteReply(t)}
+                          />
+                        )
+                      }
                       furigana={furigana}
                       workspace={workspace}
                     />
@@ -1247,6 +1336,7 @@ function TurnItem({
   onRetry,
   onTranscript,
   notice,
+  replyActions,
   furigana,
   workspace,
 }: {
@@ -1258,6 +1348,8 @@ function TurnItem({
   onTranscript: (transcript: Transcript) => void;
   /** Shown at the end of the turn (the offer of a new reply). */
   notice?: ReactNode;
+  /** The latest reply's delete and new-reply buttons (ADR 043). */
+  replyActions?: ReactNode;
   furigana: boolean;
   workspace?: WorkspaceLink;
 }) {
@@ -1359,6 +1451,7 @@ function TurnItem({
 
       {!(learner && turn.text) && audio}
       {!learner && turn.status === "completed" && turn.text && <TranslateReply turnId={turn.id} />}
+      {!learner && replyActions}
       {!learner && turn.status === "completed" && turn.audio?.status === "pending" && (
         <span className="muted turn-state">Generating speech…</span>
       )}
@@ -1434,6 +1527,37 @@ function NewReplyOffer({
         </button>
         <button type="button" onClick={onKeep}>
           Keep this one
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** After an edit to an earlier turn: go on from there, deleting what came after (ADR 044). */
+function RewindOffer({
+  later,
+  busy,
+  onAccept,
+  onKeep,
+}: {
+  later: number;
+  busy: boolean;
+  onAccept: () => void;
+  onKeep: () => void;
+}) {
+  return (
+    <div className="new-reply">
+      <p role="status">
+        The conversation went on from what was here before. Go on from your corrected words instead?
+        The {later === 1 ? "turn" : `${later} turns`} after this one will be deleted.
+      </p>
+      <div className="actions">
+        <button type="button" className="danger" disabled={busy} onClick={onAccept}>
+          <RefreshCw aria-hidden="true" size={15} />
+          Go on from here
+        </button>
+        <button type="button" onClick={onKeep}>
+          Keep the conversation
         </button>
       </div>
     </div>

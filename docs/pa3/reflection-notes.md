@@ -50,7 +50,7 @@ Candidates, with evidence:
 ## 4. What you would build differently
 
 - **Defer from the first transport failure.** Injection 1 lost one analysis permanently before the
-  breaker opened. (Done after the injection: connection failures now defer background jobs for up
+  breaker opened. (Done after the injection: connection failures now defer analysis-lane jobs for up
   to an hour, and a failed reply's feedback has a "Try again" button.)
 - **Store `embedding_model` on each memory item.**
 - **Verify citations by content,** not only by id (E12).

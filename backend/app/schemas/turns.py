@@ -87,12 +87,26 @@ class InterruptRequest(BaseModel):
 
 
 class RegenerateRequest(BaseModel):
-    """The learner corrected their turn and wants the partner to answer the new text (ADR 016)."""
+    """A new reply from the partner: to a corrected turn (ADR 016), or another try (ADR 043)."""
 
     model_config = ConfigDict(extra="forbid")
 
     expected_revision_no: int = Field(
         ge=1, description="The current revision the client saw; a different one is a 409 conflict."
+    )
+    reply_id: uuid.UUID | None = Field(
+        default=None,
+        description=(
+            "The reply to replace, even if the text is unchanged (ADR 043). If it is no longer the"
+            " turn's reply, nothing changes. Omitted: only after a correction (ADR 016)."
+        ),
+    )
+    discard_later: bool = Field(
+        default=False,
+        description=(
+            "Also allowed for an earlier turn: everything said after it is deleted first, and the"
+            " conversation goes on from there (ADR 044)."
+        ),
     )
 
 

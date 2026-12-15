@@ -18,7 +18,7 @@ If files conflict, **do not silently pick one**. Resolve with a narrow documente
 ## Architecture rules
 
 - Frontend: Next.js + React + TypeScript; target desktop Chrome, Firefox and Edge at 1280×720+. No smartphone-first UI.
-- Backend: FastAPI + Pydantic + PostgreSQL; Docker Compose and Caddy on CPU host. Do not add Kubernetes, microservices or a GPU to the Compose stack. (MVP demo: the conversation model may run on the developer's own GPU outside Compose, behind the OpenAI-compatible adapter; [ADR 003](docs/adr/003-local-conversation-llm-for-mvp-demo.md).)
+- Backend: FastAPI + Pydantic + PostgreSQL; Docker Compose and Caddy on CPU host. Do not add Kubernetes, microservices or a GPU to the Compose stack. (MVP demo: the conversation model may run on the developer's own GPU outside Compose, behind the OpenAI-compatible adapter; [ADR 003](docs/adr/003-local-conversation-llm-for-mvp-demo.md). The one exception is the opt-in grader stack in `grader/`, which runs the real models in Compose on an NVIDIA GPU ([ADR 042](docs/adr/042-grader-stack.md)); keep the main stack GPU-free.)
 - Keep `ConversationModel`, `AnalysisModel`, `SceneManager` ([ADR 009](docs/adr/009-scene-manager.md)), `SpeechRecognizer`, `SpeechSynthesizer`, `DictionaryProvider`, and `AudioStore` behind tested interfaces. Provider and model IDs are configuration, not frontend constants.
 - Conversation response path (ASR → **fast** conversation model → TTS; each hosted or local per ADR 003/004) **must never wait** for grammar or loanword analysis. Analysis is asynchronous via durable jobs with revision checks.
 - Keep immutable original audio, original ASR transcript, each confirmed/edited transcript revision, AI replies and analysis versions distinct.

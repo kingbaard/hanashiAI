@@ -216,12 +216,15 @@ async def retry_turn(turn_id: uuid.UUID, request: Request, db: DbSession, user: 
 async def regenerate_reply(
     turn_id: uuid.UUID, body: RegenerateRequest, request: Request, db: DbSession, user: CurrentUser
 ) -> TurnEvents:
-    """Replace the AI reply to a learner turn whose transcript was corrected since (ADR 016).
+    """Replace the AI reply to the latest learner turn with a new one (ADR 016, 043).
 
-    Only the latest learner turn of an active session. The old reply and its audio are deleted
-    and a new reply to the current text is generated. Repeating the call while it is being
-    generated changes nothing. 409 codes: ``not_regenerable`` (not the latest turn, or the reply
-    already answers this text), ``revision_conflict``, ``turn_in_progress``,
+    Without ``reply_id``, only when the transcript was corrected since the reply; with it, the
+    learner asks for another reply to the same words. Only the latest learner turn of an active
+    session, unless ``discard_later``: then an earlier one too, and every turn after it is deleted
+    first (ADR 044). The old reply, its audio, the scene changes after it and its memory are deleted and a
+    new reply to the current text is generated. Repeating the call (while it is generated, or with
+    a ``reply_id`` already replaced) changes nothing. 409 codes: ``not_regenerable`` (not the latest
+    turn, or the reply already answers this text), ``revision_conflict``, ``turn_in_progress``,
     ``session_not_active``. Returns the learner turn's events; follow them as after a submission.
     """
     return await turns.regenerate_reply(
@@ -230,7 +233,28 @@ async def regenerate_reply(
         turn_id,
         expected_revision_no=body.expected_revision_no,
         store=request.app.state.audio_store,
+        reply_id=body.reply_id,
+        discard_later=body.discard_later,
     )
+
+
+@router.delete(
+    "/turns/{turn_id}/reply",
+    response_model=TurnEvents,
+    operation_id="deleteReply",
+    responses=error_responses(403, 404, 409),
+)
+async def delete_reply(
+    turn_id: uuid.UUID, reply_id: uuid.UUID, request: Request, db: DbSession, user: CurrentUser
+) -> TurnEvents:
+    """Delete the partner's finished reply to the latest learner turn (ADR 043).
+
+    The reply, its audio, the scene changes after it and its memory are deleted; the learner turn
+    stays, unanswered. If ``reply_id`` is no longer the turn's reply, nothing changes (safe to
+    repeat). 409 codes: ``not_regenerable`` (not the latest turn), ``turn_in_progress`` (the reply
+    is not finished), ``session_not_active``. Returns the learner turn's events.
+    """
+    return await turns.delete_reply(db, user, turn_id, reply_id=reply_id, store=request.app.state.audio_store)
 
 
 @router.post(

@@ -142,6 +142,13 @@ curl: `curl -X POST -H 'Origin: http://localhost:8080' -H 'Content-Type: applica
 For backend tests only: `cd backend && uv sync && uv run pytest` (tests start an
 embedded PostgreSQL via the `pgserver` dev dependency unless `TEST_DATABASE_URL` is set).
 
+### Grader stack: everything in Docker (ADR 042)
+
+`grader/run.sh` (or `make grade`) runs the whole app with its real models in Compose: Gemma 4 12B
+with the LoRA adapters on an NVIDIA GPU, text-embeddings-inference for memory, a JMdict import job,
+and, with `--speech`, Whisper and VOICEVOX. It needs the NVIDIA Container Toolkit. The sections
+below describe the same services run by hand on the host.
+
 ### Embedding server (partner memory, ADR 041)
 
 Memory is off unless `EMBEDDING_PROVIDER` is set. Locally it runs on the CPU (no VRAM) with

@@ -1,5 +1,5 @@
 # Developer entrypoints. Each target is what CI runs (see .github/workflows/ci.yml).
-.PHONY: help setup check backend-check frontend-check format dev-up dev-down dev-logs openapi api-types whisper voicevox speech-bench analysis-model local-model llama-server
+.PHONY: grade grade-speech grade-down help setup check backend-check frontend-check format dev-up dev-down dev-logs openapi api-types whisper voicevox speech-bench analysis-model local-model llama-server
 
 COMPOSE_DEV = docker compose -f compose.yaml -f compose.dev.yaml
 
@@ -48,6 +48,15 @@ analysis-model:   ## previous analysis model qwen3.5-9b-ctx8k (M9; needs qwen3.5
 
 speech-bench:     ## ASR/TTS benchmark against the local servers (ADR 004)
 	uv run --no-project --with httpx python tools/speech-bench/bench.py
+
+grade:            ## the full stack with its real models, for grading (ADR 042; NVIDIA GPU)
+	grader/run.sh
+
+grade-speech:     ## the same, with Whisper and VOICEVOX
+	grader/run.sh --speech
+
+grade-down:       ## stop the grader stack
+	grader/run.sh --down
 
 dev-up:           ## start the full stack with mock providers on http://localhost:8080
 	test -f .env || cp .env.example .env

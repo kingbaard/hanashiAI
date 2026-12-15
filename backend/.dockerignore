@@ -4,6 +4,7 @@
 .pytest_cache
 __pycache__
 tests
-scripts
+scripts/*
+!scripts/import_jmdict.py
 *.pyc
 .env

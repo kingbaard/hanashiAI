@@ -1,0 +1,207 @@
+# hanashiAI grader stack (ADR 042): the whole app with its real models, in Compose.
+# Needs an NVIDIA GPU (about 12 GB of memory) and the NVIDIA Container Toolkit.
+# Use grader/run.sh, which checks the machine and starts this; by hand:
+#   docker compose -p hanashi-grader -f compose.yaml -f grader/compose.yaml up -d --build --wait
+#   add --profile speech for Whisper and VOICEVOX (then set GRADER_ASR_PROVIDER/GRADER_TTS_PROVIDER).
+# Plain HTTP on http://localhost:${GRADER_PORT:-8080}; nothing else is published.
+
+x-grader-env: &grader-env
+  APP_ENV: development
+  ALLOWED_ORIGINS: http://localhost:${GRADER_PORT:-8080}
+  # One Gemma 4 12B server for every LLM role, as in the report (ADR 003, 013).
+  LLAMA_SERVER_BASE_URL: http://llm:8080/v1
+  CONVERSATION_PROVIDER: openai_compatible
+  CONVERSATION_BASE_URL: http://llm:8080/v1
+  CONVERSATION_MODEL: gemma4-12b
+  CONVERSATION_REASONING_EFFORT: none
+  CONVERSATION_THINKING_EFFORT: medium
+  CONVERSATION_BLEND_ADAPTERS: "true"
+  CONVERSATION_LEVEL_ADAPTERS: '{"beginner":"level-beginner-v3"}'
+  CONVERSATION_STYLE_MODELS: '{"kansai":"style-kansai-v1","tsugaru":"style-tsugaru-v1"}'
+  ANALYSIS_PROVIDER: openai_compatible
+  ANALYSIS_BASE_URL: http://llm:8080/v1
+  ANALYSIS_MODEL: gemma4-12b
+  ANALYSIS_REASONING_EFFORT: none
+  ANALYSIS_TITLE_REASONING_EFFORT: none
+  SCENE_MANAGER_PROVIDER: openai_compatible
+  SCENE_MANAGER_BASE_URL: http://llm:8080/v1
+  SCENE_MANAGER_MODEL: gemma4-12b
+  SCENE_MANAGER_REASONING_EFFORT: none
+  # Memory (ADR 041): multilingual-e5-small on text-embeddings-inference, CPU.
+  EMBEDDING_PROVIDER: openai_compatible
+  EMBEDDING_BASE_URL: http://embeddings/v1
+  EMBEDDING_MODEL: multilingual-e5-small
+  # JMdict, imported by the dictionary job below.
+  DICTIONARY_PROVIDER: jmdict
+  # Speech: mocks unless run.sh --speech (profile "speech") turns them on.
+  ASR_PROVIDER: ${GRADER_ASR_PROVIDER:-fake}
+  ASR_BASE_URL: http://whisper:8090/v1
+  ASR_MODEL: kotoba-whisper-v2.0
+  TTS_PROVIDER: ${GRADER_TTS_PROVIDER:-fake}
+  TTS_BASE_URL: http://voicevox:50021
+  TTS_MODEL: voicevox
+  TTS_VOICE: "14"
+
+x-gpu: &gpu
+  deploy:
+    resources:
+      reservations:
+        devices:
+          - driver: nvidia
+            count: 1
+            capabilities: [gpu]
+
+services:
+  # Downloads Gemma, its draft model and the LoRA adapters once, checked by SHA-256.
+  models:
+    image: python:3.12-slim-bookworm
+    command: ["python", "/grader/fetch_models.py", "/models"]
+    volumes:
+      - ./grader:/grader:ro
+      - models:/models
+    networks: [app]
+    restart: "no"
+
+  # Imports JMdict once (about 60 MB download) into the dictionary volume.
+  dictionary:
+    image: hanashi-backend:local
+    build: ./backend
+    user: "10001"
+    command:
+      - sh
+      - -c
+      - >-
+        test -s /data/dictionary/jmdict.sqlite && echo "JMdict present" && exit 0;
+        python -c "import urllib.request; urllib.request.urlretrieve('http://ftp.edrdg.org/pub/Nihongo/JMdict_e.gz', '/tmp/JMdict_e.gz')"
+        && python scripts/import_jmdict.py /tmp/JMdict_e.gz /data/dictionary/jmdict.sqlite
+    volumes:
+      - dictionary:/data/dictionary
+    networks: [app]
+    restart: "no"
+
+  # Gemma 4 12B on llama.cpp, with the adapters loaded but off until a request asks (ADR 013).
+  llm:
+    <<: *gpu
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda-b13119
+    command:
+      - -m
+      - /models/gemma4-12b-q4_k_m.gguf
+      - -a
+      - gemma4-12b
+      - -ngl
+      - "99"
+      - -c
+      - "8192"
+      - -np
+      - "1"
+      - --spec-type
+      - draft-mtp
+      - --spec-draft-n-max
+      - "3"
+      - --spec-draft-backend-sampling
+      - --spec-draft-model
+      - /models/gemma4-12b-draft.gguf
+      - --top-k
+      - "64"
+      - --top-p
+      - "0.95"
+      - --min-p
+      - "0"
+      - --repeat-penalty
+      - "1.1"
+      - --repeat-last-n
+      - "64"
+      - --lora
+      - /models/level-beginner-v3.gguf
+      - --lora
+      - /models/style-kansai-v1.gguf
+      - --lora
+      - /models/style-tsugaru-v1.gguf
+      - --lora-init-without-apply
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+    volumes:
+      - models:/models:ro
+    networks: [app]
+    depends_on:
+      models:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 300s
+      retries: 6
+    restart: unless-stopped
+
+  embeddings:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.8
+    command: ["--model-id", "intfloat/multilingual-e5-small", "--port", "80"]
+    volumes:
+      - embeddings:/data
+    networks: [app]
+    restart: unless-stopped
+
+  whisper:
+    <<: *gpu
+    profiles: [speech]
+    build: ./tools/whisper-server
+    image: hanashi-whisper:local
+    environment:
+      WHISPER_HOST: 0.0.0.0
+      WHISPER_MODELS: kotoba-whisper-v2.0
+    volumes:
+      - whisper:/root/.cache/huggingface
+    networks: [app]
+    # Healthy once the model is downloaded (about 1.5 GB, first start only) and loaded.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/health')"]
+      interval: 10s
+      timeout: 5s
+      start_period: 900s
+      retries: 3
+    restart: unless-stopped
+
+  voicevox:
+    profiles: [speech]
+    image: voicevox/voicevox_engine:cpu-0.26.2
+    networks: [app]
+    healthcheck:  # the image has no curl or Python
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/50021"]
+      interval: 10s
+      timeout: 5s
+      start_period: 120s
+      retries: 3
+    restart: unless-stopped
+
+  migrate:
+    environment: *grader-env
+
+  api:
+    environment: *grader-env
+    depends_on:
+      dictionary:
+        condition: service_completed_successfully
+
+  worker:
+    environment: *grader-env
+    depends_on:
+      dictionary:
+        condition: service_completed_successfully
+      llm:
+        condition: service_healthy
+      embeddings:
+        condition: service_started
+
+  caddy:
+    environment:
+      SITE_ADDRESS: http://localhost
+    ports: !override
+      - "127.0.0.1:${GRADER_PORT:-8080}:80"
+
+volumes:
+  models:
+  embeddings:
+  whisper:

@@ -79,7 +79,7 @@ describe("a new reply after a correction (ADR 016)", () => {
     expect(screen.queryByText("友達に？")).not.toBeInTheDocument();
     expect(offer()).not.toBeInTheDocument();
     expect(calls.filter((c) => c.method === "POST").map((c) => c.body)).toEqual([
-      { expected_revision_no: 2 },
+      { expected_revision_no: 2, discard_later: false },
     ]);
   });
 

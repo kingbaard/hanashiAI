@@ -16,6 +16,8 @@ RUN uv sync --locked --no-dev --no-install-project
 COPY alembic.ini ./
 COPY alembic ./alembic
 COPY app ./app
+# The JMdict importer, which the grader stack runs (ADR 042).
+COPY scripts/import_jmdict.py ./scripts/
 RUN useradd --system --uid 10001 --home /app hanashi \
     && mkdir -p /data/audio /data/dictionary \
     && chown -R hanashi /data

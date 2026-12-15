@@ -665,17 +665,45 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Answer the corrected text (new reply)
-     * @description ADR 016. Replaces the AI reply to a learner turn whose transcript was corrected since
-     *     (`answered_text` of the reply differs from the learner turn's `text`). Only the latest
-     *     learner turn of an active session. The old reply and its audio are deleted, with what the
-     *     scene manager recorded after it, and a reply to the current text is generated. Repeating
-     *     the call while it is being generated changes nothing. Returns the learner turn's events.
-     *     409 codes: `not_regenerable` (not the latest turn, or the reply already answers this
-     *     text), `revision_conflict`, `turn_in_progress`, `session_not_active`.
+     * A new reply to the latest turn
+     * @description ADR 016, 043, 044. Replaces the AI reply to the latest learner turn of an active session
+     *     (with `discard_later`, an earlier one too: every turn after it is deleted first).
+     *     Without `reply_id`, only when the transcript was corrected since (`answered_text` of the
+     *     reply differs from the learner turn's `text`); with it, another reply to the same words,
+     *     and nothing changes if that reply is no longer the turn's reply. The old reply and its
+     *     audio are deleted, with what the scene manager recorded after it and the memory of the
+     *     exchange, and a reply to the current text is generated. Repeating the call while it is
+     *     being generated changes nothing. Returns the learner turn's events. 409 codes:
+     *     `not_regenerable` (not the latest turn, or the reply already answers this text),
+     *     `revision_conflict`, `turn_in_progress`, `session_not_active`.
      */
     post: operations["regenerateReply"];
     delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/turns/{turn_id}/reply": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Delete the partner's reply
+     * @description ADR 043. Deletes the finished AI reply to the latest learner turn of an active session,
+     *     with its audio, what the scene manager recorded after it and the memory of the exchange.
+     *     The learner turn stays, unanswered. If `reply_id` is no longer the turn's reply, nothing
+     *     changes (safe to repeat). Returns the learner turn's events. 409 codes: `not_regenerable`
+     *     (not the latest turn), `turn_in_progress` (the reply is not finished),
+     *     `session_not_active`.
+     */
+    delete: operations["deleteReply"];
     options?: never;
     head?: never;
     patch?: never;
@@ -2267,6 +2295,13 @@ export interface components {
     RegenerateRequest: {
       /** @description The current revision the client saw; a different one is a 409 conflict. */
       expected_revision_no: number;
+      /** @description The reply to replace, even if the text is unchanged (ADR 043). If it is no longer the turn's reply, nothing changes. Omitted: only after a correction (ADR 016). */
+      reply_id?: string | null;
+      /**
+       * @description Also allowed for an earlier turn: everything said after it is deleted first, and the conversation goes on from there (ADR 044).
+       * @default false
+       */
+      discard_later: boolean;
     };
     InterruptRequest: {
       /**
@@ -4911,6 +4946,35 @@ export interface operations {
       409: components["responses"]["InvalidTransition"];
       422: components["responses"]["ValidationFailed"];
       503: components["responses"]["NotReady"];
+    };
+  };
+  deleteReply: {
+    parameters: {
+      query: {
+        /** @description The reply the client saw. */
+        reply_id: string;
+      };
+      header?: never;
+      path: {
+        turn_id: components["parameters"]["TurnId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The learner turn's events, without a reply */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TurnEvents"];
+        };
+      };
+      403: components["responses"]["OriginNotAllowed"];
+      404: components["responses"]["NotFound"];
+      409: components["responses"]["InvalidTransition"];
+      422: components["responses"]["ValidationFailed"];
     };
   };
   translateReply: {
