@@ -71,5 +71,9 @@ def test_its_voices_are_offered_only_when_configured(tmp_path: Path) -> None:
     assert not any(v.id.startswith("sbv2-") for v in plain.tts_voices)
     both = build_providers(make_settings(tmp_path, sbv2_base_url="http://127.0.0.1:8096"))
     assert isinstance(both.tts, RoutedSpeechSynthesizer)
-    assert [v.id for v in both.tts_voices if v.id.startswith("sbv2-")] == ["sbv2-jvnv-F1-jp"]
-    assert len(both.tts_voices) == len(plain.tts_voices) + 1
+    assert [v.id for v in both.tts_voices if v.id.startswith("sbv2-")] == [
+        "sbv2-jvnv-F1-jp",
+        "sbv2-jvnv-F2-jp",
+        "sbv2-jvnv-M1-jp",
+    ]
+    assert len(both.tts_voices) == len(plain.tts_voices) + 3

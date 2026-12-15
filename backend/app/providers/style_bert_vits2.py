@@ -32,6 +32,22 @@ VOICES = (
         age="adult",
         credit=_CREDIT,
     ),
+    Voice(
+        id=f"{PREFIX}jvnv-F2-jp",
+        name="JVNV F2",
+        description="Natural, expressive adult woman, a second speaker (Style-Bert-VITS2, experimental)",
+        gender="female",
+        age="adult",
+        credit=_CREDIT,
+    ),
+    Voice(
+        id=f"{PREFIX}jvnv-M1-jp",
+        name="JVNV M1",
+        description="Natural, expressive adult man (Style-Bert-VITS2, experimental)",
+        gender="male",
+        age="adult",
+        credit=_CREDIT,
+    ),
 )
 _LABELS = {v.id: v.name for v in VOICES}
 

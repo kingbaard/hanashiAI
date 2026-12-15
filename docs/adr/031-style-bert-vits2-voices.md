@@ -32,4 +32,11 @@ Dependencies needed pins: `transformers<5` (5 loads the BERT in float16), `numpy
 - Another GPU process; with every model loaded about 1.4 GB of the 16 GB is left.
 - Emotional styles would need the feeling before the reply is spoken: for example a guess per sentence from its
   words in the TTS path, or the previous reply's feeling. Not decided.
-- Only one voice so far; JVNV has F2, M1 and M2 too (about 250 MB each).
+- Only one voice at first; JVNV has F2, M1 and M2 too (about 250 MB each).
+
+## Revision (2026-12-15): two more voices
+
+JVNV F2 (a second woman) and M1 (a man) were added at the learner's request, from the same repository
+at revision `205830ca`, with the same credit. Before, a male partner could only get a VOICEVOX voice.
+The server loads every voice at start, so it must be restarted after one is added. Their sound has not
+been judged by a listener here.

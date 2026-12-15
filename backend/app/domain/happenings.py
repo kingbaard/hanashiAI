@@ -1,6 +1,7 @@
 """Ideas for outside events in a scene (ADR 014).
 
-Product content, like the scenario catalog. The scene manager fits one idea to the moment and
+Product content, like the scenario catalog. An idea tied to a time of day says so in brackets, so
+the manager can see it does not fit another hour. The scene manager fits one idea to the moment and
 writes the line; without an idea, the local model narrated thunder nearly every time. Each session
 deals its scenario's ideas in its own order, so nothing repeats until they are used up. What the
 partner does is not dealt: it comes from what they just said (ADR 024). Written by an AI
@@ -25,11 +26,11 @@ IDEAS: dict[str, tuple[str, ...]] = {
         "a strong wind blows",
         "a street vendor's sweet potato truck passes",
         "a dog barks nearby",
-        "the sun comes out from behind the clouds",
+        "the sun comes out from behind the clouds (daytime only)",
         "children run past laughing",
         "somebody starts to play the guitar",
         "a helicopter flies over",
-        "the five o'clock chime sounds across the town",
+        "a bicycle bell rings close by",
         "a good smell comes from a bakery",
         "a balloon drifts past in the wind",
         "somebody's phone rings loudly",
@@ -64,11 +65,11 @@ IDEAS: dict[str, tuple[str, ...]] = {
         "a person in a mascot costume walks past",
         "a shop starts handing out free samples",
         "the clock tower chimes",
-        "school children on a trip walk past in a line",
+        "school children on a trip walk past in a line (daytime only)",
         "a strong wind blows somebody's hat away",
         "a taxi stops right in front",
         "a festival procession goes by",
-        "the sun comes out and it gets hot",
+        "the sun comes out and it gets hot (daytime only)",
         "somebody drops a suitcase with a loud noise",
         "a bus arrives full of people",
     ),

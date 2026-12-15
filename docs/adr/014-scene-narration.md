@@ -81,3 +81,20 @@ library; a phone in a snowed-in hut is borderline. In unusual places (spaceship,
 model now mostly lets nothing happen rather than writing its own event, so events there are rarer.
 An intermediate wording that also allowed "nothing would naturally happen" made it quiet in 14 of
 16 cases, including the office and the station, and was not kept.
+
+## Revision (2026-12-15): the time of day
+
+**Problem.** In a session set after overtime (evening), the five o'clock chime was narrated. The
+manager is shown the situation but nothing about time; it chose the chime in 10 of 30 runs of that
+exact request (Gemma 4 12B, narration-prompt-6).
+
+**Decision.** Ideas tied to a time of day say so in brackets ("the five o'clock chime … (only
+around 5 p.m.)", sunshine and school trips "(daytime only)"). The prompt is unchanged: a rule about
+the time of day, in two wordings, stopped the wrong events but made the manager call
+nothing_happens in all 30 runs of that session, so events would have disappeared there.
+
+**Result** (same request, 30 runs each): the chime 1 of 30 in each of two runs (was 10 of 30); an
+event still in 14–20 of 30. Evening, late-night and morning test situations with the chime offered
+first: no event at the wrong hour in 90 runs. The remaining chime was then removed from the
+free-conversation ideas at the learner's request and replaced by one for any hour (a bicycle bell
+rings close by).
