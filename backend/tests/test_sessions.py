@@ -187,3 +187,17 @@ async def test_concurrent_transitions_stay_consistent(api: httpx.AsyncClient) ->
 async def test_timestamps_are_utc(api: httpx.AsyncClient) -> None:
     s = await _create(api)
     assert str(s["created_at"]).endswith(("Z", "+00:00"))
+
+
+async def test_list_shows_where_the_partner_last_was(api: httpx.AsyncClient, migrated_db_url: str) -> None:
+    """For the session's picture (ADR 022): the partner's place in the latest scene version."""
+    sid = (await _create(api))["id"]
+    place = '{"ja": "駅のホーム", "en": "A station platform"}'
+    with psycopg.connect(migrated_db_url.replace("postgresql+psycopg://", "postgresql://", 1)) as conn:
+        conn.execute(
+            "UPDATE scene_states SET state = jsonb_set(state, '{setting}', "
+            "jsonb_build_object('learner', %s::jsonb, 'partner', %s::jsonb)) WHERE session_id = %s",
+            (place, place, sid),
+        )
+    items = (await api.get("/api/v1/sessions")).json()["items"]
+    assert items[0]["place"] == {"ja": "駅のホーム", "en": "A station platform"}

@@ -466,6 +466,19 @@ input[type="radio"] {
   fill: var(--scene-fg);
 }
 
+/* A new place fades in when the partner moves (PlaceArt); not for those who ask for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .place-art {
+    animation: place-in 0.6s ease-out;
+  }
+}
+
+@keyframes place-in {
+  from {
+    opacity: 0;
+  }
+}
+
 .scenario-art .art-cut {
   fill: var(--scene-bg);
 }

@@ -37,6 +37,8 @@ class ClaimedJob:
     lease_owner: str
     # Time between becoming due and being claimed (queue wait telemetry, FR-116).
     wait_ms: int = 0
+    # Seconds since the job was queued: bounds how long a background job waits out an outage.
+    age_seconds: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -120,7 +122,8 @@ _CLAIM_SQL = text(
         LIMIT 1
     )
     RETURNING id, kind, lane, attempts, max_attempts, payload_json,
-              GREATEST(0, (EXTRACT(EPOCH FROM (clock_timestamp() - run_after)) * 1000))::int AS wait_ms
+              GREATEST(0, (EXTRACT(EPOCH FROM (clock_timestamp() - run_after)) * 1000))::int AS wait_ms,
+              EXTRACT(EPOCH FROM (clock_timestamp() - created_at))::float AS age_s
     """  # noqa: S608 - only a constant is interpolated
 )
 
@@ -153,6 +156,7 @@ async def claim(
         payload=row.payload_json,
         lease_owner=owner,
         wait_ms=row.wait_ms,
+        age_seconds=row.age_s,
     )
 
 
@@ -178,9 +182,9 @@ async def release(db: AsyncSession, job: ClaimedJob) -> bool:
 
 
 async def defer(db: AsyncSession, job: ClaimedJob, *, seconds: float, error: str) -> bool:
-    """Put back a job whose service's circuit breaker is open (ADR 040): it costs no attempt and
-    runs again when the breaker lets a trial call through. Only background jobs are deferred, so a
-    job may wait as long as the service is down, but never spins: it waits ``seconds`` each time."""
+    """Put back a background job whose service is unreachable or whose circuit breaker is open
+    (ADR 040): it costs no attempt and runs again after ``seconds``. The runner stops deferring a
+    job once it is ``background_wait_max_seconds`` old, so an outage cannot keep it forever."""
     result = await db.execute(
         text(
             "UPDATE jobs SET state = 'queued', attempts = GREATEST(attempts - 1, 0), last_error = :error, "

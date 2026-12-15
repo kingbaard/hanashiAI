@@ -3,6 +3,7 @@ wait, and background jobs wait for the service without spending attempts."""
 
 from __future__ import annotations
 
+import dataclasses
 from typing import Any
 
 import httpx
@@ -186,3 +187,38 @@ async def test_readiness_reports_breakers_by_role_not_address(client_factory: An
     breakers = r.json()["breakers"]
     assert {"roles": ["conversation"], "state": "closed", "failures": 0} in breakers
     assert "10.9.8.7" not in r.text
+
+
+class _Unreachable(_Refused):
+    """A handler whose service refuses connections; its breaker has not opened yet."""
+
+    async def run(self, ctx: Any, job: Any) -> None:
+        raise ProviderError(ProviderErrorCode.UNAVAILABLE, role="analysis", provider="p", message="refused")
+
+
+@pytest.mark.db
+async def test_background_jobs_wait_out_an_unreachable_service_but_not_forever(
+    job_ctx: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Before the breaker opens, a refused connection also costs a background job no attempt
+    (PA3 injection 1 lost one analysis this way). Past ``background_wait_max_seconds`` the job
+    fails as usual, so a dead service cannot keep it queued forever."""
+    handler = _Unreachable()
+    monkeypatch.setitem(HANDLERS, "test_unreachable", handler)
+    old = dataclasses.replace(
+        job_ctx, settings=job_ctx.settings.model_copy(update={"background_wait_max_seconds": 0.001})
+    )
+    lane: Lane = "analysis"
+    for key, ctx in (("young", job_ctx), ("old", old)):
+        async with job_ctx.sessionmaker() as db:
+            await queue.enqueue(
+                db, kind="test_unreachable", lane=lane, dedupe_key=key, payload={}, max_attempts=1
+            )
+            await db.commit()
+        assert await runner.process_one(ctx, lane=lane, owner="w")
+    async with job_ctx.sessionmaker() as db:
+        jobs = {j.dedupe_key: j for j in (await db.scalars(select(Job))).all()}
+    young = jobs["young"]
+    assert (young.state, young.attempts) == ("queued", 0)
+    assert 4 <= (young.run_after - young.updated_at).total_seconds() <= 6
+    assert jobs["old"].state == "failed" and handler.failed == ["unavailable"]

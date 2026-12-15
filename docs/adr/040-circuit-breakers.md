@@ -59,3 +59,19 @@ The worker's analysis model was pointed at a port with nothing listening.
 - **Gap: a stream that stalls after its headers is not counted** (it times out above the
   transport).
 - Tests: `tests/test_breaker.py`, with a fake clock and fake transports.
+
+## Revision 2026-12-14: waiting from the first failure, and a limit
+
+PA3 injection 1 lost one analysis: its three attempts were spent before the breaker opened.
+- **From the first failure:** an analysis-lane job (feedback, summaries, titles, memory; not scene
+  jobs, whose quick fallbacks such as the default voice the learner is waiting for) whose service is unreachable
+  (`UNAVAILABLE`: a connection error or 5xx) is now also deferred without spending an attempt, for
+  5 s, while breakers are on. Within a few failures the breaker opens and sets the wait itself.
+  Timeouts still spend attempts: a request can be slow on its own.
+- **A limit:** a background job stops waiting `BACKGROUND_WAIT_MAX_SECONDS` (default 1 h) after it
+  was queued, then fails as before. This covers both kinds of wait, so a dead service, or a
+  request that always gets a 5xx, cannot keep a job queued forever.
+- **Recovery:** a reply whose analysis failed for good can be analysed again
+  (`POST /turns/{id}/analysis/retry`, the "Try again" button). Only the current revision's failed
+  run is replaced; it held no findings.
+- Tests: `tests/test_breaker.py` (waiting and the limit), `tests/test_analysis.py` (retry).

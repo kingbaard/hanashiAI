@@ -5,7 +5,7 @@ import { Trash2 } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import type { Scenario, Session } from "@/lib/api/client";
 import { REGISTER_LABELS, STATUS_LABELS, STYLE_LABELS, formatDateTime } from "@/lib/labels";
-import { ScenarioArt } from "@/components/ui/ScenarioArt";
+import { PlaceArt } from "@/components/ui/PlaceArt";
 import { confirmDelete, deleteSession } from "./deleteSession";
 import type { Sessions } from "./useSessions";
 
@@ -83,7 +83,7 @@ export function SessionList({
             <li key={s.id}>
               <Link href={`/sessions/${s.id}`}>
                 <span className="session-thumb" data-scenario={s.scenario}>
-                  <ScenarioArt scenario={s.scenario} />
+                  <PlaceArt place={s.place} scenario={s.scenario} />
                 </span>
                 <span className="session-text">
                   <span className="session-title">{name(s)}</span>

@@ -234,6 +234,27 @@ describe("ReplyAnalysis", () => {
     await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 
+  it("a failed analysis can be tried again, then shows the new result", async () => {
+    let failed = true;
+    const calls = mockApi({
+      [ROUTE]: () => ({
+        status: 200,
+        body: failed
+          ? analysis({ state: "failed", assessments: null, items: [], error_code: "unavailable" })
+          : analysis(),
+      }),
+      [`POST /api/v1/turns/${TID}/analysis/retry`]: () => {
+        failed = false;
+        return { status: 200, body: analysis({ state: "pending", assessments: null, items: [] }) };
+      },
+    });
+    const user = userEvent.setup();
+    render(<ReplyAnalysis turnId={TID} revisionNo={1} text={TEXT} pollMs={5} />);
+    await user.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Feedback: 1 correction")).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
+  });
+
   it("offers to check again after a load error", async () => {
     let fail = true;
     mockApi({

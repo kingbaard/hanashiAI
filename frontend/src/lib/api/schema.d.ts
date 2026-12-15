@@ -1221,6 +1221,28 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/turns/{turn_id}/analysis/retry": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Retry Turn Analysis
+     * @description Analyse a learner reply again after its feedback failed for good (the analysis model was
+     *     unavailable). Returns ``pending``; poll ``GET /turns/{turn_id}/analysis`` as before. 409
+     *     ``not_retryable`` unless the current revision's analysis failed.
+     */
+    post: operations["retryTurnAnalysis"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/sessions/{session_id}/voices": {
     parameters: {
       query?: never;
@@ -2096,6 +2118,16 @@ export interface components {
        */
       grammar_goals?: string[];
     };
+    /**
+     * SessionPlace
+     * @description Where the partner was at the latest scene version (ADR 022), for the session's picture.
+     */
+    SessionPlace: {
+      /** Ja */
+      ja: string;
+      /** En */
+      en: string;
+    };
     /** Session */
     Session: {
       /**
@@ -2140,6 +2172,8 @@ export interface components {
       status: "active" | "paused" | "ended";
       /** Turn Count */
       turn_count: number;
+      /** @description Where the partner is (or last was), once known (ADR 022). */
+      place?: components["schemas"]["SessionPlace"] | null;
       /**
        * Created At
        * Format: date-time
@@ -6112,6 +6146,64 @@ export interface operations {
       };
       /** @description Not found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  retryTurnAnalysis: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        turn_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TurnAnalysis"];
+        };
+      };
+      /** @description Origin not allowed */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
         headers: {
           [name: string]: unknown;
         };

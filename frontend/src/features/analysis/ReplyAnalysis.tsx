@@ -56,6 +56,8 @@ export type AnalysisState = {
   failed: boolean;
   gaveUp: boolean;
   retry: () => void;
+  /** Asks the server to analyse the reply again after its analysis failed for good. */
+  reanalyze: () => Promise<boolean>;
 };
 
 /**
@@ -114,6 +116,14 @@ export function useTurnAnalysis(
     failed: !!current?.failed,
     gaveUp: !!current?.gaveUp,
     retry: () => setAttempt((n) => n + 1),
+    reanalyze: async () => {
+      const { data: again } = await api
+        .POST("/api/v1/turns/{turn_id}/analysis/retry", { params: { path: { turn_id: turnId } } })
+        .catch(() => ({ data: undefined }));
+      // Polling resumes either way: on a 409 someone else already asked, and it shows that.
+      setAttempt((n) => n + 1);
+      return !!again;
+    },
   };
 }
 
@@ -196,9 +206,30 @@ export function ReplyAnalysisView({
               Check again
             </button>
           )}
+          {!state.failed && state.matches && state.data?.state === "failed" && (
+            <TryAgain onTry={state.reanalyze} />
+          )}
         </p>
       )}
     </div>
+  );
+}
+
+/** Asks for the reply to be analysed again; disabled while the request is on its way. */
+function TryAgain({ onTry }: { onTry: () => Promise<boolean> }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      type="button"
+      className="link-button"
+      disabled={busy}
+      onClick={() => {
+        setBusy(true);
+        void onTry().finally(() => setBusy(false));
+      }}
+    >
+      Try again
+    </button>
   );
 }
 

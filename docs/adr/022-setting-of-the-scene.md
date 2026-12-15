@@ -54,3 +54,7 @@ scenario colour). It is anchored to the bottom like a horizon and does not scrol
 Bubbles keep their own backgrounds. The low opacity is meant to keep text outside them readable
 (checked by eye at 1280×720 in the light theme; contrast not measured). It shows in
 ended sessions too.
+
+A new place fades in over 0.6 s when the partner moves (not when the learner asks for reduced
+motion). The session list shows each session's place as its picture: the partner's place in the
+latest scene version (`place` on a session), else the scenario's art.

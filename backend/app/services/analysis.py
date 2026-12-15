@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import AnalysisRun, FeedbackItem, TranscriptRevision, User
+from app.db.models import AnalysisRun, FeedbackItem, Job, TranscriptRevision, User
 from app.providers.fake import PROVIDER as FAKE_PROVIDER
 from app.schemas.analysis import AnalysisProvenance, Assessments, FeedbackItemOut, TurnAnalysis
 from app.services.transcripts import ANALYSIS_ROLE, current_analysis
-from app.services.turns import _owned_turn
+from app.services.turns import KIND_ANALYZE_REPLY, NotRetryable, _owned_turn, dedupe_key, enqueue_analysis
 
 
 def _item(row: FeedbackItem) -> FeedbackItemOut:
@@ -102,3 +102,31 @@ async def turn_analysis(db: AsyncSession, owner: User, turn_id: uuid.UUID) -> Tu
             "provenance": provenance,
         }
     )
+
+
+async def retry_analysis(
+    db: AsyncSession, owner: User, turn_id: uuid.UUID, *, max_attempts: int
+) -> TurnAnalysis:
+    """Analyse the current revision again after its analysis failed for good.
+
+    Only a failed run of the current revision is replaced: it held no findings, so nothing the
+    learner saw is lost. Its spent job is removed and a fresh one queued under the same dedupe
+    key, so repeating the call queues one job. 409 ``not_retryable`` otherwise."""
+    turn = await _owned_turn(db, owner, turn_id)
+    await db.refresh(turn, with_for_update=True)
+    if turn.speaker != "learner" or turn.current_revision_no is None:
+        raise NotRetryable("only a learner reply's feedback can be retried")
+    run = await current_analysis(db, turn)
+    if run is None or run.state != "failed":
+        raise NotRetryable("this reply's feedback has not failed")
+    revision_no = turn.current_revision_no
+    await db.execute(delete(AnalysisRun).where(AnalysisRun.id == run.id))
+    await db.execute(
+        delete(Job).where(
+            Job.dedupe_key == dedupe_key(KIND_ANALYZE_REPLY, turn.id, revision_no),
+            Job.state.in_(("failed", "succeeded")),
+        )
+    )
+    await enqueue_analysis(db, turn.id, revision_no, max_attempts=max_attempts)
+    await db.commit()
+    return await turn_analysis(db, owner, turn_id)

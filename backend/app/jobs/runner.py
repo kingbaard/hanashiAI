@@ -10,7 +10,7 @@ from app.jobs import queue
 from app.jobs.handlers import HANDLERS, Handler, JobContext, record_queue_wait, target_deleted
 from app.jobs.hold import reply_hold
 from app.jobs.queue import ClaimedJob, Hold, Lane
-from app.providers.errors import ProviderError
+from app.providers.errors import ProviderError, ProviderErrorCode
 from app.services.deletion import PurgeBusy
 
 log = logging.getLogger("hanashi.jobs")
@@ -90,12 +90,14 @@ async def process_one(ctx: JobContext, *, lane: Lane, owner: str) -> bool:
             log.info("job gave way to a reply", extra=extra)
             return True
     except ProviderError as exc:
-        if exc.retry_after is not None and job.lane != "voice":
-            # The service's breaker is open (ADR 040): wait for it, without spending an attempt.
-            # A reply (voice lane) fails as usual, so the learner hears about it quickly.
+        wait = _outage_wait(ctx, job, exc)
+        if wait is not None:
+            # The service is down or its breaker is open (ADR 040): wait for it without spending
+            # an attempt, so an outage does not use up a background job's attempts.
             async with ctx.sessionmaker() as db:
-                await queue.defer(db, job, seconds=exc.retry_after, error=str(exc))
-            log.warning("job deferred: circuit open", extra={**extra, "retry_after_s": exc.retry_after})
+                await queue.defer(db, job, seconds=wait, error=str(exc))
+            reason = "circuit open" if exc.retry_after is not None else "service unavailable"
+            log.warning(f"job deferred: {reason}", extra={**extra, "retry_after_s": wait})
             return True
         code, retryable, detail = exc.code.value, exc.retryable, str(exc)
     except PurgeBusy as exc:
@@ -118,3 +120,30 @@ async def process_one(ctx: JobContext, *, lane: Lane, owner: str) -> bool:
     if outcome == "failed":
         await handler.on_permanent_failure(ctx, job, code)
     return True
+
+
+# How long a background job waits before trying an unreachable service again, while its breaker
+# has not opened yet (it opens after a few such failures and then sets the wait itself).
+UNAVAILABLE_WAIT_SECONDS = 5.0
+
+
+def _outage_wait(ctx: JobContext, job: queue.ClaimedJob, exc: ProviderError) -> float | None:
+    """Seconds to defer a job that met an outage, or None to handle the error as usual.
+
+    Only background jobs wait; a reply (voice lane) fails at once so the learner hears about it.
+    A refused connection defers only analysis-lane jobs; an open breaker defers scene jobs too.
+    A job older than ``background_wait_max_seconds`` stops waiting and fails as usual, so a dead
+    service, or a request the service always rejects with 5xx, cannot keep it queued forever."""
+    if job.lane == "voice" or job.age_seconds >= ctx.settings.background_wait_max_seconds:
+        return None
+    if exc.retry_after is not None:
+        return exc.retry_after
+    # Before the breaker opens, only the analysis lane waits: nobody is waiting on its work. Scene
+    # jobs (voice casting, narration, /do) have quick fallbacks the learner is waiting for.
+    if (
+        job.lane == "analysis"
+        and exc.code is ProviderErrorCode.UNAVAILABLE
+        and ctx.settings.breaker_failures_to_open > 0
+    ):
+        return UNAVAILABLE_WAIT_SECONDS
+    return None

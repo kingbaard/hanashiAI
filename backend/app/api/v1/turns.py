@@ -334,6 +334,23 @@ async def get_turn_analysis(turn_id: uuid.UUID, db: DbSession, user: CurrentUser
     return await analysis.turn_analysis(db, user, turn_id)
 
 
+@router.post(
+    "/turns/{turn_id}/analysis/retry",
+    response_model=TurnAnalysis,
+    operation_id="retryTurnAnalysis",
+    responses=error_responses(403, 404, 409),
+)
+async def retry_turn_analysis(
+    turn_id: uuid.UUID, request: Request, db: DbSession, user: CurrentUser
+) -> TurnAnalysis:
+    """Analyse a learner reply again after its feedback failed for good (the analysis model was
+    unavailable). Returns ``pending``; poll ``GET /turns/{turn_id}/analysis`` as before. 409
+    ``not_retryable`` unless the current revision's analysis failed."""
+    return await analysis.retry_analysis(
+        db, user, turn_id, max_attempts=request.app.state.settings.job_max_attempts
+    )
+
+
 @router.get(
     "/turns/{turn_id}/audio",
     operation_id="getTurnAudio",

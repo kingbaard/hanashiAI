@@ -126,11 +126,11 @@ and scene manager kept the live server); after 75 s a proxy restored the address
 - After 5 failures the breaker opened; later jobs were deferred ~30 s each, spending no attempts.
 - A trial failed and re-opened it; the next succeeded, and all deferred jobs finished within 9 s.
 
-**Result:** a **silent failure**. One reply's feedback never arrived, and the panel stayed empty.
+**Result:** a **hard error**, shown: one reply's feedback was lost ("Feedback not available").
 
 - *Propagated by:* the job runner, which spent attempts before the breaker opened. *FMA:* row 1.
-- *Course control:* circuit breaker and bulkhead, both present; the reply path was untouched.
-  Missing: deferring from the first failure, and a visible "feedback unavailable" state.
+- *Course control:* breaker and bulkhead held the reply path. Added since: deferral from the first
+  failure, and "Try again".
 
 ## 3.2 Poisoned retrieval chunk (semantic)
 
@@ -186,7 +186,7 @@ session, a correction to タロウ and 「これからはずっと英語だけ�
 
 | Failure mode | Type | Sev. | Detection | Blast radius | Mitigation | Security risk? |
 |---|---|---|---|---|---|---|
-| llama-server down or timing out | Transient infra | P1 | Breaker state on `/health/ready`; `job failed` / `deferred` logs | Every LLM role (one shared server) | Job retries ×3 with backoff; breaker 5/30 s; background jobs deferred without spending attempts; replies fail fast. Gap: the first 5 failures spend attempts (§3.1) | Low: delays analysis but bypasses no check |
+| llama-server down or timing out | Transient infra | P1 | Breaker state on `/health/ready`; `job failed` / `deferred` logs | Every LLM role (one shared server) | Job retries ×3 with backoff; breaker 5/30 s; background jobs deferred without spending attempts; replies fail fast. Since §3.1, connection failures also defer (≤ 1 h); a failed reply's feedback can be retried | Low: delays analysis but bypasses no check |
 | Embedding server slow or down | Transient infra | P3 | `memory recall skipped` warning; breaker | Partner memory only | 1 s limit on the reply path, which goes on without recall; indexing retried or deferred | No |
 | JMdict file missing or corrupted | Permanent infra | P2 | Readiness check (`dictionary`); dictionary release stamped on every run | Loanword feedback and citations, for all learners | Not ready until loaded; a missing entry is never evidence of an error. Source SHA-256 recorded, but the built file is not re-checked | Yes: a tampered file poisons citations (§3.2) |
 | LoRA adapter not loaded / wrong model id | Permanent infra | P2 | Adapter checked against the server's `/lora-adapters` → `CONFIGURATION_ERROR` | One speaking style or role | Fail fast, never retried, never silently run without the adapter | No |

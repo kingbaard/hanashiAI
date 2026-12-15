@@ -426,3 +426,23 @@ async def test_analysis_endpoint_states_and_errors(api: httpx.AsyncClient, job_c
     assert (await _analysis(api, tid))["state"] == "pending"
     r = await api.get(f"/api/v1/turns/{uuid.uuid4()}/analysis")
     assert r.status_code == 404
+
+
+@pytest.mark.db
+async def test_failed_feedback_can_be_tried_again(api: httpx.AsyncClient, job_ctx: Any) -> None:
+    """After the analyzer failed for good, the learner can ask again: once, from the right
+    origin, and only while the current revision's analysis is the one that failed."""
+    down = with_providers(job_ctx, analysis=FakeAnalysisModel("down", fail_with=ProviderErrorCode.TIMEOUT))
+    sid = await _session(api)
+    tid = await _say(api, sid, TEXT)
+    await drain(down, "voice")
+    url = f"/api/v1/turns/{tid}/analysis/retry"
+    assert (await api.post(url)).status_code == 409  # still pending, nothing to retry
+    await drain(down, "analysis")
+    assert (await _analysis(api, tid))["state"] == "failed"
+    assert (await api.post(url, headers={"Origin": "https://evil.example"})).status_code == 403
+    r = await api.post(url)
+    assert r.status_code == 200 and r.json()["state"] == "pending"
+    assert (await api.post(url)).status_code == 409  # queued once, not twice
+    await drain(job_ctx, "analysis")
+    assert (await _analysis(api, tid))["state"] == "completed"

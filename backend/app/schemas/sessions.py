@@ -131,6 +131,13 @@ class SessionTitle(BaseModel):
     )
 
 
+class SessionPlace(BaseModel):
+    """Where the partner was at the latest scene version (ADR 022), for the session's picture."""
+
+    ja: str
+    en: str
+
+
 class Session(BaseModel):
     model_config = _ALIASED
 
@@ -149,6 +156,9 @@ class Session(BaseModel):
     )
     status: SessionStatus
     turn_count: int
+    place: SessionPlace | None = Field(
+        default=None, description="Where the partner is (or last was), once known (ADR 022)."
+    )
     created_at: datetime
     updated_at: datetime
     ended_at: datetime | None

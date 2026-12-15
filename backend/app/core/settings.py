@@ -175,6 +175,9 @@ class Settings(BaseSettings):
     # Circuit breakers (ADR 040): after this many failures in a row a service is not called for
     # BREAKER_OPEN_SECONDS, then one trial call is let through. 0 turns breakers off.
     breaker_failures_to_open: int = Field(default=5, ge=0, le=100)
+    # A background job waits out an outage (service unreachable, or its breaker open) without
+    # spending attempts for at most this long after it was queued; then it fails as usual (ADR 040).
+    background_wait_max_seconds: float = Field(default=3600, gt=0)
     breaker_open_seconds: float = Field(default=30.0, gt=0, le=600)
 
     dictionary_provider: str = FAKE_PROVIDER

@@ -15,7 +15,7 @@ from typing import Literal
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import ConversationSession, Turn, User
+from app.db.models import ConversationSession, SceneStateRow, Turn, User
 from app.domain.catalog import SCENARIOS_BY_ID
 from app.domain.styles import needs_adapter
 from app.domain.voices import Voice
@@ -49,7 +49,24 @@ async def _turn_counts(db: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID
     return {sid: n for sid, n in rows}
 
 
-def _to_schema(s: ConversationSession, turn_count: int) -> Session:
+async def _places(db: AsyncSession, session_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, dict[str, str]]:
+    """Where the partner is in each session's latest scene version, if known (one query)."""
+    if not session_ids:
+        return {}
+    rows = await db.execute(
+        select(SceneStateRow.session_id, SceneStateRow.state["setting"]["partner"])
+        .where(SceneStateRow.session_id.in_(session_ids))
+        .distinct(SceneStateRow.session_id)
+        .order_by(SceneStateRow.session_id, SceneStateRow.version.desc())
+    )
+    places: dict[uuid.UUID, dict[str, str]] = {}
+    for session_id, place in rows.all():
+        if isinstance(place, dict) and isinstance(place.get("ja"), str) and isinstance(place.get("en"), str):
+            places[session_id] = {"ja": place["ja"], "en": place["en"]}
+    return places
+
+
+def _to_schema(s: ConversationSession, turn_count: int, place: dict[str, str] | None = None) -> Session:
     return Session.model_validate(
         {
             "id": s.id,
@@ -75,6 +92,7 @@ def _to_schema(s: ConversationSession, turn_count: int) -> Session:
             "choosing_voice": choosing_voice(s),
             "status": s.status,
             "turn_count": turn_count,
+            "place": place,
             "created_at": s.created_at,
             "updated_at": s.updated_at,
             "ended_at": s.ended_at,
@@ -158,8 +176,9 @@ async def list_sessions(db: AsyncSession, owner: User, *, limit: int) -> list[Se
             .limit(limit)
         )
     ).all()
-    counts = await _turn_counts(db, [s.id for s in rows])
-    return [_to_schema(s, counts.get(s.id, 0)) for s in rows]
+    ids = [s.id for s in rows]
+    counts, places = await _turn_counts(db, ids), await _places(db, ids)
+    return [_to_schema(s, counts.get(s.id, 0), places.get(s.id)) for s in rows]
 
 
 async def get_session(db: AsyncSession, owner: User, session_id: uuid.UUID) -> Session:

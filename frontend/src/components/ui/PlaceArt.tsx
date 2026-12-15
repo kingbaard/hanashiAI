@@ -341,6 +341,8 @@ export function PlaceArt({
   if (!kind) return <ScenarioArt scenario={scenario} />;
   return (
     <svg
+      // A new place mounts afresh, so it fades in (base.css) instead of snapping.
+      key={kind}
       className="scenario-art place-art"
       data-place={kind}
       viewBox="0 0 320 160"
