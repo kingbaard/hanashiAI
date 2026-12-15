@@ -28,9 +28,20 @@ class ReadinessCheck(BaseModel):
     detail: str | None = None
 
 
+class BreakerState(BaseModel):
+    """A model or speech service's circuit breaker in this process (ADR 040), named by the roles
+    that use it, not by its address."""
+
+    roles: list[str]
+    state: Literal["closed", "open", "half_open"]
+    failures: int
+
+
 class ReadyResponse(BaseModel):
     status: Literal["ready", "not_ready"]
     checks: list[ReadinessCheck]
+    # Reported, not checked: a model being down does not make the API unready (ADR 040).
+    breakers: list[BreakerState] = []
 
 
 @router.get("/live", response_model=LiveResponse, operation_id="getLiveness")
@@ -96,4 +107,9 @@ async def ready(request: Request, response: Response) -> ReadyResponse:
     ok = all(c.status == "ok" for c in checks)
     if not ok:
         response.status_code = 503
-    return ReadyResponse(status="ready" if ok else "not_ready", checks=checks)
+    breakers = state.providers.breakers.all() if state.providers.breakers else []
+    return ReadyResponse(
+        status="ready" if ok else "not_ready",
+        checks=checks,
+        breakers=[BreakerState(roles=sorted(b.roles), state=b.state, failures=b.failures) for b in breakers],
+    )

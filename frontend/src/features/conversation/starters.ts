@@ -15,6 +15,10 @@ const STARTERS: Record<string, Partial<Record<Register, readonly Piece[]>>> = {
   travel: {
     polite: ["すみません、ちょっと", ["聞", "き"], "いてもいいですか。"],
   },
+  storytelling: {
+    casual: ["ねえ、", ["聞", "き"], "いて。この", ["前", "まえ"], "ね、"],
+    polite: ["ちょっと", ["聞", "き"], "いてください。この", ["前", "まえ"], "、"],
+  },
   work_school: {
     polite: ["すみません、", ["今", "いま"], "、", ["少", "すこ"], "しいいですか。"],
     formal: [

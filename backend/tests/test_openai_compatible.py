@@ -95,6 +95,43 @@ async def test_reasoning_effort_is_sent_only_when_configured() -> None:
     assert seen[1]["reasoning_effort"] == "none" and seen[2]["reasoning_effort"] == "none"
 
 
+async def test_a_thinking_partner_is_asked_to_think_with_room_for_it() -> None:
+    """ADR 038: only when the learner chose it and the server is set up for it."""
+    seen: list[dict[str, object]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.content))
+        if seen[-1]["stream"]:
+            body = _sse(_delta("はい。"))
+            return httpx.Response(200, content=body, headers={"content-type": "text/event-stream"})
+        return httpx.Response(200, json=_ok())
+
+    thinking = CTX.model_copy(update={"thinking": True})
+    plain = _model(handler, reasoning_effort="none")
+    await plain.generate(thinking)  # not set up for it: no change
+    able = OpenAICompatibleConversationModel(
+        base_url="http://llm.test/v1",
+        model_id="gemma",
+        api_key=None,
+        timeout_seconds=5,
+        max_tokens=123,
+        temperature=0.5,
+        reasoning_effort="none",
+        thinking_effort="medium",
+        thinking_tokens=1000,
+        transport=httpx.MockTransport(handler),
+    )
+    await able.generate(CTX)  # not chosen: no change
+    await able.generate(thinking)
+    await _collect(able, thinking)
+    assert [(b["reasoning_effort"], b["max_tokens"]) for b in seen] == [
+        ("none", 123),
+        ("none", 123),
+        ("medium", 1123),
+        ("medium", 1123),
+    ]
+
+
 async def test_api_key_sent_as_bearer() -> None:
     seen: list[httpx.Request] = []
 
@@ -186,13 +223,15 @@ def _delta(text: str) -> dict[str, object]:
     }
 
 
-async def _collect(model: OpenAICompatibleConversationModel) -> tuple[list[str], object]:
+async def _collect(
+    model: OpenAICompatibleConversationModel, context: ConversationContext = CTX
+) -> tuple[list[str], object]:
     deltas: list[str] = []
 
     async def on_delta(d: str) -> None:
         deltas.append(d)
 
-    reply = await model.stream(CTX, on_delta)
+    reply = await model.stream(context, on_delta)
     return deltas, reply
 
 

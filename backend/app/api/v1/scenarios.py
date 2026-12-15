@@ -3,8 +3,16 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 
 from app.domain.catalog import SCENARIOS
+from app.domain.story_prompts import STORY_PROMPTS
 from app.domain.styles import STYLES
-from app.schemas.sessions import ScenarioList, ScenarioOut, SpeakingStyleList, SpeakingStyleOut
+from app.schemas.sessions import (
+    ScenarioList,
+    ScenarioOut,
+    SpeakingStyleList,
+    SpeakingStyleOut,
+    StoryPromptList,
+    StoryPromptOut,
+)
 from app.services.sessions import style_available
 
 router = APIRouter(tags=["sessions"])
@@ -26,6 +34,13 @@ async def list_scenarios() -> ScenarioList:
             for s in SCENARIOS
         ]
     )
+
+
+@router.get("/story-prompts", response_model=StoryPromptList, operation_id="listStoryPrompts")
+async def list_story_prompts() -> StoryPromptList:
+    """Ideas for a story (ADR 036), for a learner who cannot think of one; the browser picks one
+    at random."""
+    return StoryPromptList(items=[StoryPromptOut(en=p.en, ja=p.ja) for p in STORY_PROMPTS])
 
 
 @router.get("/speaking-styles", response_model=SpeakingStyleList, operation_id="listSpeakingStyles")

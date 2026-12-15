@@ -40,6 +40,49 @@ open http://localhost:8080
 
 Checks (what CI runs): `make check` — or individually `make backend-check` / `make frontend-check`. Backend tests start an embedded PostgreSQL automatically when `TEST_DATABASE_URL` is unset. See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for services, production TLS/secret requirements and health checks.
 
+## PA3 (agentic prototype): how to run and grade it
+
+The report, failure-mode table, eval suite and injection write-ups are in
+[`docs/pa3/`](docs/pa3/). The PDF is `docs/pa3/report.pdf`.
+
+**1. Eval suite: no GPU, no model server, about 30 s.** Needs Python with
+[uv](https://docs.astral.sh/uv/). PostgreSQL is started automatically.
+
+```sh
+cd backend && uv sync && uv run pytest tests/test_pa3_eval_suite.py -v
+```
+
+Expected: 14 passed, 1 xfailed. E12 is a known gap, described in the report.
+
+**2. Full stack with mock models: Docker only.** This runs every agent, the job queue, the
+breakers and memory, with deterministic fake models, so the replies are canned:
+
+```sh
+cp .env.example .env
+cat >> .env <<'EOF'
+CONVERSATION_PROVIDER=fake
+ASR_PROVIDER=fake
+TTS_PROVIDER=fake
+EMBEDDING_PROVIDER=fake
+EOF
+make dev-up      # then open http://localhost:8080
+```
+
+**3. Full stack with real models: the configuration used for the report.** This needs an NVIDIA
+GPU with about 16 GB of memory, and makes real network tool calls to:
+- **llama-server** running Gemma 4 12B (OpenAI-compatible, port 8095), for the partner, scene
+  manager, analyzer and summariser;
+- **a CPU llama-server** with multilingual-e5-small (port 8097), for memory. See "Embedding
+  server" in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md);
+- **Whisper and VOICEVOX** (optional: set `ASR_PROVIDER=fake` and `TTS_PROVIDER=fake` to type
+  instead of speaking).
+
+Point `CONVERSATION_BASE_URL`, `ANALYSIS_BASE_URL`, `SCENE_MANAGER_BASE_URL` and
+`EMBEDDING_BASE_URL` in `.env` at them (see `.env.example`), set `ANALYSIS_PROVIDER`,
+`SCENE_MANAGER_PROVIDER` and `EMBEDDING_PROVIDER` to `openai_compatible`, and import JMdict
+(`DICTIONARY_PROVIDER=jmdict`; see the DEPLOYMENT guide). The live injection runs are reproduced
+by `docs/pa3/injections/poisoned_dictionary.py` and by the steps in the report, section 6.
+
 ## Read in this order
 
 1. [`AGENTS.md`](AGENTS.md) — development constraints and coding-agent instructions.

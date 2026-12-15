@@ -96,6 +96,44 @@ async def test_history_is_bounded(api: httpx.AsyncClient, job_ctx: Any) -> None:
     assert conv.contexts[-1].history[0].text == "二"
 
 
+def test_history_fits_its_budget_and_moves_its_start_in_blocks() -> None:
+    from app.providers.types import ConversationTurn
+    from app.services.turns import fit_history
+
+    def turns(first: int, last: int, size: int = 10) -> list[tuple[int, ConversationTurn]]:
+        return [(n, ConversationTurn(speaker="learner", text="あ" * size)) for n in range(first, last + 1)]
+
+    whole = turns(1, 30)  # 300 characters
+    assert len(fit_history(whole, None)) == 30 and len(fit_history(whole, 300)) == 30
+    # Over budget: the start jumps to the next block boundary (sequence 10, 20…), not one turn on.
+    assert len(fit_history(whole, 290)) == 21  # from sequence 10
+    assert len(fit_history(turns(1, 31), 290)) == 22  # one more turn: the start stays put
+    assert len(fit_history(turns(1, 40), 290)) == 21  # until it must move again, to 20
+    # A block too long for the budget: the oldest turns go one by one.
+    long = turns(1, 3, size=100)
+    assert len(fit_history(long, 150)) == 1
+    scene = [(1, ConversationTurn(speaker="assistant", text="はい", narration="い" * 50))]
+    assert fit_history(scene, 40) == []  # scene lines count too
+
+
+async def test_the_partner_hears_the_whole_session_within_the_budget(
+    api: httpx.AsyncClient, job_ctx: Any
+) -> None:
+    conv = RecordingConversation()
+    ctx = with_providers(job_ctx, conversation=conv)
+    sid = await _session(api)
+    for n in range(12):  # 24 turns and more: beyond the old fixed 20
+        await _say(api, sid, f"話{n}")
+        await drain(ctx)
+    assert conv.contexts[-1].history[0].text == "話0"
+    tight = ctx.settings.model_copy(update={"conversation_history_chars": 200})
+    ctx = dataclasses.replace(ctx, settings=tight)
+    await _say(api, sid, "最後")
+    await drain(ctx)
+    assert sum(len(t.text) for t in conv.contexts[-1].history) <= 200
+    assert conv.contexts[-1].history[0].text != "話0"
+
+
 async def test_analysis_outage_does_not_block_reply(api: httpx.AsyncClient, job_ctx: Any) -> None:
     """FR-113 / NFR-09: analysis lane failing does not affect the conversation lane."""
     analysis = FakeAnalysisModel("analysis-down", fail_with=ProviderErrorCode.TIMEOUT)

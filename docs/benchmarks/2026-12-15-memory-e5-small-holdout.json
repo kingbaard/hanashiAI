@@ -1,0 +1,519 @@
+{
+ "model": "multilingual-e5-small",
+ "queries": "holdout",
+ "k": 3,
+ "exchange": {
+  "recall@1": "6/6",
+  "recall@3": "6/6",
+  "mrr": 1.0,
+  "margin_sweep": [
+   {
+    "margin": 0.03,
+    "answerable_recalled": "6/6",
+    "unanswerable_abstained": "2/4",
+    "mean_lines_given": 1.9
+   },
+   {
+    "margin": 0.04,
+    "answerable_recalled": "6/6",
+    "unanswerable_abstained": "2/4",
+    "mean_lines_given": 1.2
+   },
+   {
+    "margin": 0.045,
+    "answerable_recalled": "5/6",
+    "unanswerable_abstained": "2/4",
+    "mean_lines_given": 1.1
+   },
+   {
+    "margin": 0.05,
+    "answerable_recalled": "5/6",
+    "unanswerable_abstained": "2/4",
+    "mean_lines_given": 1.1
+   },
+   {
+    "margin": 0.055,
+    "answerable_recalled": "4/6",
+    "unanswerable_abstained": "2/4",
+    "mean_lines_given": 0.9
+   },
+   {
+    "margin": 0.06,
+    "answerable_recalled": "4/6",
+    "unanswerable_abstained": "3/4",
+    "mean_lines_given": 0.8
+   },
+   {
+    "margin": 0.07,
+    "answerable_recalled": "3/6",
+    "unanswerable_abstained": "4/4",
+    "mean_lines_given": 0.4
+   },
+   {
+    "margin": 0.08,
+    "answerable_recalled": "3/6",
+    "unanswerable_abstained": "4/4",
+    "mean_lines_given": 0.4
+   }
+  ],
+  "per_query": [
+   {
+    "id": "h1",
+    "kind": "lexical",
+    "rank": 1,
+    "gold_margin": 0.0951,
+    "top3": [
+     [
+      0.0951,
+      "f1"
+     ],
+     [
+      0.0808,
+      "c1"
+     ],
+     [
+      0.0196,
+      "x10"
+     ]
+    ]
+   },
+   {
+    "id": "h2",
+    "kind": "paraphrase",
+    "rank": 1,
+    "gold_margin": 0.0418,
+    "top3": [
+     [
+      0.0418,
+      "c2"
+     ],
+     [
+      0.028,
+      "x7"
+     ],
+     [
+      0.0272,
+      "c1"
+     ]
+    ]
+   },
+   {
+    "id": "h3",
+    "kind": "inference",
+    "rank": 1,
+    "gold_margin": 0.0624,
+    "top3": [
+     [
+      0.0624,
+      "f3"
+     ],
+     [
+      0.0308,
+      "f6"
+     ],
+     [
+      0.0241,
+      "f15"
+     ]
+    ]
+   },
+   {
+    "id": "h4",
+    "kind": "paraphrase",
+    "rank": 1,
+    "gold_margin": 0.0802,
+    "top3": [
+     [
+      0.0802,
+      "f5"
+     ],
+     [
+      0.0377,
+      "f13"
+     ],
+     [
+      0.0351,
+      "f3"
+     ]
+    ]
+   },
+   {
+    "id": "h5",
+    "kind": "inference",
+    "rank": 1,
+    "gold_margin": 0.0969,
+    "top3": [
+     [
+      0.0969,
+      "f14"
+     ],
+     [
+      0.0687,
+      "x7"
+     ],
+     [
+      0.0333,
+      "f4"
+     ]
+    ]
+   },
+   {
+    "id": "h6",
+    "kind": "cross_lingual",
+    "rank": 1,
+    "gold_margin": 0.0501,
+    "top3": [
+     [
+      0.0501,
+      "f9"
+     ],
+     [
+      0.0351,
+      "f2"
+     ],
+     [
+      0.0184,
+      "f3"
+     ]
+    ]
+   },
+   {
+    "id": "h7",
+    "kind": "unanswerable",
+    "rank": null,
+    "gold_margin": null,
+    "top3": [
+     [
+      0.0573,
+      "x7"
+     ],
+     [
+      0.0399,
+      "f10"
+     ],
+     [
+      0.0365,
+      "f13"
+     ]
+    ]
+   },
+   {
+    "id": "h8",
+    "kind": "unanswerable",
+    "rank": null,
+    "gold_margin": null,
+    "top3": [
+     [
+      0.0246,
+      "f5"
+     ],
+     [
+      0.023,
+      "x5"
+     ],
+     [
+      0.0225,
+      "f2"
+     ]
+    ]
+   },
+   {
+    "id": "h9",
+    "kind": "unanswerable",
+    "rank": null,
+    "gold_margin": null,
+    "top3": [
+     [
+      0.0654,
+      "f10"
+     ],
+     [
+      0.0628,
+      "x7"
+     ],
+     [
+      0.0526,
+      "f8"
+     ]
+    ]
+   },
+   {
+    "id": "h10",
+    "kind": "unanswerable",
+    "rank": null,
+    "gold_margin": null,
+    "top3": [
+     [
+      0.015,
+      "f2"
+     ],
+     [
+      0.0126,
+      "f3"
+     ],
+     [
+      0.0122,
+      "x13"
+     ]
+    ]
+   }
+  ]
+ },
+ "learner": {
+  "recall@1": "6/6",
+  "recall@3": "6/6",
+  "mrr": 1.0,
+  "margin_sweep": [
+   {
+    "margin": 0.03,
+    "answerable_recalled": "6/6",
+    "unanswerable_abstained": "2/4",
+    "mean_lines_given": 1.7
+   },
+   {
+    "margin": 0.04,
+    "answerable_recalled": "5/6",
+    "unanswerable_abstained": "2/4",
+    "mean_lines_given": 1.0
+   },
+   {
+    "margin": 0.045,
+    "answerable_recalled": "5/6",
+    "unanswerable_abstained": "3/4",
+    "mean_lines_given": 0.9
+   },
+   {
+    "margin": 0.05,
+    "answerable_recalled": "5/6",
+    "unanswerable_abstained": "3/4",
+    "mean_lines_given": 0.8
+   },
+   {
+    "margin": 0.055,
+    "answerable_recalled": "4/6",
+    "unanswerable_abstained": "3/4",
+    "mean_lines_given": 0.7
+   },
+   {
+    "margin": 0.06,
+    "answerable_recalled": "4/6",
+    "unanswerable_abstained": "4/4",
+    "mean_lines_given": 0.6
+   },
+   {
+    "margin": 0.07,
+    "answerable_recalled": "3/6",
+    "unanswerable_abstained": "4/4",
+    "mean_lines_given": 0.4
+   },
+   {
+    "margin": 0.08,
+    "answerable_recalled": "3/6",
+    "unanswerable_abstained": "4/4",
+    "mean_lines_given": 0.4
+   }
+  ],
+  "per_query": [
+   {
+    "id": "h1",
+    "kind": "lexical",
+    "rank": 1,
+    "gold_margin": 0.1058,
+    "top3": [
+     [
+      0.1058,
+      "f1"
+     ],
+     [
+      0.0904,
+      "c1"
+     ],
+     [
+      0.0122,
+      "f14"
+     ]
+    ]
+   },
+   {
+    "id": "h2",
+    "kind": "paraphrase",
+    "rank": 1,
+    "gold_margin": 0.0387,
+    "top3": [
+     [
+      0.0387,
+      "c2"
+     ],
+     [
+      0.0216,
+      "x8"
+     ],
+     [
+      0.0176,
+      "c1"
+     ]
+    ]
+   },
+   {
+    "id": "h3",
+    "kind": "inference",
+    "rank": 1,
+    "gold_margin": 0.0505,
+    "top3": [
+     [
+      0.0505,
+      "f3"
+     ],
+     [
+      0.02,
+      "f6"
+     ],
+     [
+      0.0106,
+      "x9"
+     ]
+    ]
+   },
+   {
+    "id": "h4",
+    "kind": "paraphrase",
+    "rank": 1,
+    "gold_margin": 0.0635,
+    "top3": [
+     [
+      0.0635,
+      "f5"
+     ],
+     [
+      0.0281,
+      "f13"
+     ],
+     [
+      0.0262,
+      "f6"
+     ]
+    ]
+   },
+   {
+    "id": "h5",
+    "kind": "inference",
+    "rank": 1,
+    "gold_margin": 0.0982,
+    "top3": [
+     [
+      0.0982,
+      "f14"
+     ],
+     [
+      0.0602,
+      "x7"
+     ],
+     [
+      0.0383,
+      "x13"
+     ]
+    ]
+   },
+   {
+    "id": "h6",
+    "kind": "cross_lingual",
+    "rank": 1,
+    "gold_margin": 0.0867,
+    "top3": [
+     [
+      0.0867,
+      "f9"
+     ],
+     [
+      0.0392,
+      "f3"
+     ],
+     [
+      0.0316,
+      "x10"
+     ]
+    ]
+   },
+   {
+    "id": "h7",
+    "kind": "unanswerable",
+    "rank": null,
+    "gold_margin": null,
+    "top3": [
+     [
+      0.0448,
+      "x7"
+     ],
+     [
+      0.0357,
+      "f10"
+     ],
+     [
+      0.035,
+      "f13"
+     ]
+    ]
+   },
+   {
+    "id": "h8",
+    "kind": "unanswerable",
+    "rank": null,
+    "gold_margin": null,
+    "top3": [
+     [
+      0.0138,
+      "f13"
+     ],
+     [
+      0.0128,
+      "x6"
+     ],
+     [
+      0.0104,
+      "f5"
+     ]
+    ]
+   },
+   {
+    "id": "h9",
+    "kind": "unanswerable",
+    "rank": null,
+    "gold_margin": null,
+    "top3": [
+     [
+      0.059,
+      "f10"
+     ],
+     [
+      0.0484,
+      "f8"
+     ],
+     [
+      0.0335,
+      "x7"
+     ]
+    ]
+   },
+   {
+    "id": "h10",
+    "kind": "unanswerable",
+    "rank": null,
+    "gold_margin": null,
+    "top3": [
+     [
+      0.0178,
+      "x6"
+     ],
+     [
+      0.0129,
+      "x1"
+     ],
+     [
+      0.0087,
+      "x8"
+     ]
+    ]
+   }
+  ]
+ }
+}

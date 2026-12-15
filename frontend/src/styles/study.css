@@ -274,3 +274,71 @@
 .study-new-list select {
   width: auto;
 }
+
+/* The story review after a storytelling session (ADR 036). */
+.story-review {
+  margin: 20px 0;
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+.story-review h3 {
+  margin-top: 0;
+}
+
+.story-review h4 {
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+}
+
+.story-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  margin-bottom: 12px;
+}
+
+.story-columns p {
+  margin: 0 0 6px;
+  line-height: 1.8;
+}
+
+.story-polished {
+  white-space: pre-line;
+}
+
+.story-tips {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.story-tips li {
+  padding: 10px 12px;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.story-tips p {
+  margin: 4px 0 0;
+}
+
+.story-tip-kind {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.story-tip-example {
+  line-height: 1.8;
+}
+
+@media (max-width: 720px) {
+  .story-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

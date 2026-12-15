@@ -10,6 +10,7 @@ import type {
 } from "@/lib/api/client";
 import { ObjectivesCard } from "@/features/scene/ObjectivesCard";
 import { StudySuggestions } from "@/features/study/StudySuggestions";
+import { StoryReview } from "./StoryReview";
 import { CATEGORY_LABELS } from "@/features/analysis/ReplyAnalysis";
 import { REGISTER_LABELS } from "@/lib/labels";
 import { duration, overview, type Finding, type Reply } from "./aggregate";
@@ -59,6 +60,10 @@ export function ConversationTab({
         replies={replies}
         onOpen={onOpen}
       />
+
+      {session.scenario === "storytelling" && (
+        <StoryReview sessionId={session.id} ended={session.status === "ended"} />
+      )}
 
       <ObjectivesCard objectives={summary.objectives} heading="Objectives" />
 

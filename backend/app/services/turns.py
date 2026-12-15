@@ -20,13 +20,14 @@ import hashlib
 import json
 import logging
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audio.normalize import AudioRejected, normalize
-from app.db.models import ConversationSession, ProviderUsageEvent, TranscriptRevision, User
+from app.db.models import ConversationSession, Profile, ProviderUsageEvent, TranscriptRevision, User
 from app.db.models import ReplyChunk as ReplyChunkRow
 from app.db.models import Turn as TurnRow
 from app.domain.ages import may_involve_minor
@@ -440,8 +441,12 @@ async def react(
     *,
     history_turns: int,
     max_attempts: int,
+    poked: bool = False,
+    history_chars: int | None = None,
+    responded: bool = False,
 ) -> uuid.UUID | None:
-    """After the learner's /do (ADR 034) the partner decides: say something now, or wait for the
+    """After the learner's /do (ADR 034), or what the partner did on a /poke (``poked``, ADR 037),
+    the partner decides: say something now, or wait for the
     learner. Speaking adds a partner turn of its own (no learner turn before it) and queues its
     speech; waiting adds nothing. Nothing is added if anything else happened meanwhile, or the
     model fails: the learner can always just go on."""
@@ -461,7 +466,21 @@ async def react(
         await db.commit()
         return None
     probe = TurnRow(session_id=session_id, speaker="assistant", sequence_no=last + 1, reaction=True)
-    context = await build_context(db, session, probe, history_turns=history_turns)
+    context = await build_context(
+        db, session, probe, history_turns=history_turns, history_chars=history_chars
+    )
+    if poked or responded:
+        context = context.model_copy(update={"poked": poked, "responded": responded})
+    if responded and context.scene and context.scene.narrations:
+        lines = context.scene.narrations
+        did = next((n for n in reversed(lines) if n.kind == "direction"), None)
+        done = next((n for n in reversed(lines) if n.kind == "character"), None)
+        context = context.model_copy(
+            update={
+                "learner_did": did.text if did else None,  # the English says "You …"
+                "partner_did": (done.en or done.text) if done else None,
+            }
+        )
     await db.commit()  # nothing held while the model thinks
     try:
         reply = await model.generate(context)
@@ -928,10 +947,43 @@ async def turn_audio(db: AsyncSession, owner: User, turn_id: uuid.UUID) -> tuple
     raise AudioNotAvailable("this turn has no audio")
 
 
+HISTORY_BLOCK = 10  # turns are dropped from the start ten at a time (see ``fit_history``)
+
+
+def fit_history(
+    turns: Sequence[tuple[int, ConversationTurn]], budget_chars: int | None
+) -> list[ConversationTurn]:
+    """The most recent turns that fit ``budget_chars`` (text and scene lines). When the start has
+    to move it moves to a block boundary of the sequence numbers, so the beginning of the prompt
+    stays the same for about ten turns and a server's prompt cache can be reused. If even the
+    last block is too long, the oldest turns are dropped one by one."""
+    size = [len(t.text) + len(t.narration or "") for _, t in turns]
+    if budget_chars is None or sum(size) <= budget_chars:
+        return [t for _, t in turns]
+    for i, (seq, _) in enumerate(turns):
+        boundary = i > 0 and seq // HISTORY_BLOCK != turns[i - 1][0] // HISTORY_BLOCK
+        if boundary and sum(size[i:]) <= budget_chars:
+            return [t for _, t in turns[i:]]
+    kept: list[ConversationTurn] = []
+    total = 0
+    for (_, t), n in zip(reversed(turns), reversed(size), strict=True):
+        if total + n > budget_chars:
+            break
+        kept.append(t)
+        total += n
+    return kept[::-1]
+
+
 async def build_context(
-    db: AsyncSession, session: ConversationSession, learner: TurnRow, *, history_turns: int
+    db: AsyncSession,
+    session: ConversationSession,
+    learner: TurnRow,
+    *,
+    history_turns: int,
+    history_chars: int | None = None,
 ) -> ConversationContext:
-    """Bounded history (most recent ``history_turns`` before this turn) plus the current text.
+    """Bounded history (at most ``history_turns`` before this turn, and within ``history_chars``,
+    see ``fit_history``) plus the current text.
 
     Failed learner turns are skipped: the partner never answered them. Current learner text
     (latest revision) is used, so later turns see transcript corrections (TDD §5.3).
@@ -958,7 +1010,7 @@ async def build_context(
     narrated: dict[str, list[Narration]] = {}
     for n in scene.narrations if scene else ():
         narrated.setdefault(n.after_turn_id, []).append(n)
-    history = []
+    numbered: list[tuple[int, ConversationTurn]] = []
     for t in reversed(rows):
         if t.speaker == "learner":
             text = await _revision_text(db, t)
@@ -968,18 +1020,32 @@ async def build_context(
             text = t.ai_text
         lines = narrated.get(str(t.id), [])
         if text:
-            history.append(
-                ConversationTurn(
-                    speaker=t.speaker,
-                    text=text,
-                    interrupted=t.ai_interrupted_at is not None,
-                    narration=" ".join(n.text for n in lines) or None,
-                    by_partner=bool(lines) and all(n.kind == "character" for n in lines),
+            numbered.append(
+                (
+                    t.sequence_no,
+                    ConversationTurn(
+                        speaker=t.speaker,
+                        text=text,
+                        interrupted=t.ai_interrupted_at is not None,
+                        narration=" ".join(n.text for n in lines) or None,
+                        by_partner=bool(lines) and all(n.kind == "character" for n in lines),
+                    ),
                 )
             )
+    history = fit_history(numbered, history_chars)
+    # Where history starts, if anything older was left out (ADR 041): by the budget, or by the
+    # turn limit (then there may be older turns than those loaded).
+    history_from = (
+        numbered[len(numbered) - len(history)][0]
+        if numbered and (len(history) < len(numbered) or len(rows) >= history_turns > 0)
+        else None
+    )
+    thinks = bool(
+        await db.scalar(select(Profile.partner_thinks).where(Profile.user_id == session.owner_user_id))
+    )
     if is_opening(learner):
         start = _context(session, scene).model_copy(
-            update={"grammar_goals": await grammar_goals.hints(db, session)}
+            update={"grammar_goals": await grammar_goals.hints(db, session), "thinking": thinks}
         )
         if not learner.reaction:
             return start
@@ -989,6 +1055,7 @@ async def build_context(
                 "opening": False,
                 "reacting": True,
                 "history": tuple(history),
+                "history_from": history_from,
                 "minor_possible": await _minor_mentioned(db, session.id),
             }
         )
@@ -1004,10 +1071,12 @@ async def build_context(
         update={
             "opening": False,
             "history": tuple(history),
+            "history_from": history_from,
             "learner_text": revision.text,
             "learner_text_source": "confirmed" if is_confirmed(revision) else "asr",
             "minor_possible": await _minor_mentioned(db, session.id),
             "grammar_goals": await grammar_goals.hints(db, session),
+            "thinking": thinks,
         }
     )
 

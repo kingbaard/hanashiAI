@@ -45,12 +45,18 @@ class SessionSetup(BaseModel):
         description="Who the learner is in this conversation (job, where from, ...), in any language.",
     )
 
+    story: str | None = Field(
+        default=None,
+        max_length=MAX_DESCRIPTION_CHARS,
+        description="What the learner wants to tell a story about (ADR 036), in any language.",
+    )
+
     group: bool | None = Field(
         default=None,
         description="Experimental: the learner's friend joins the conversation (ADR 027).",
     )
 
-    @field_validator("situation", "partner", "partner_name", "learner_name", "learner")
+    @field_validator("situation", "partner", "partner_name", "learner_name", "learner", "story")
     @classmethod
     def _one_line(cls, value: str | None) -> str | None:
         """One line without control characters or double quotes (the prompts' delimiter)."""

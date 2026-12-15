@@ -311,3 +311,73 @@ async def test_adapter_sends_conversation_as_data_and_parses_summary() -> None:
     with pytest.raises(ProviderError) as exc:
         await _adapter([json.dumps(answer), json.dumps({"recap": "  "})], seen).analyze_session(CONTEXT)
     assert exc.value.code is ProviderErrorCode.INVALID_RESPONSE and len(seen) == 2
+
+
+def _long(replies: int) -> SessionAnalysisInput:
+    from app.providers.types import SummaryFinding
+
+    turns: list[SummaryTurn] = []
+    for n in range(1, replies + 1):
+        turns.append(SummaryTurn(speaker="assistant", text="そうなんだ。" * 20))
+        turns.append(SummaryTurn(speaker="learner", text=f"きのうは{n}時に起きました。", label=f"R{n}"))
+    findings = tuple(
+        SummaryFinding(
+            reply=f"R{n}",
+            category="grammar",
+            disposition="correction",
+            original_text="起きました",
+            suggestion="起きた",
+        )
+        for n in range(1, replies + 1)
+        for _ in range(3)
+    )
+    return SessionAnalysisInput(
+        session_id="s",
+        scenario="free_conversation",
+        target_register="casual",
+        turns=tuple(turns),
+        accepted_findings=findings,
+    )
+
+
+def test_a_long_session_is_shrunk_to_fit_and_says_what_was_left_out() -> None:
+    from app.prompts import session_summary as summary_prompt
+
+    small = _long(3)
+    assert summary_prompt.fit_input(small, 100_000) is small  # fits: unchanged
+    big = _long(80)
+    assert summary_prompt.data_chars(big) > 20_000
+    fitted = summary_prompt.fit_input(big, 9000)
+    assert summary_prompt.data_chars(fitted) <= 9000
+    learner = [t for t in fitted.turns if t.speaker == "learner"]
+    assert len(learner) == 80  # every reply the summary may cite is kept
+    assert all(
+        len(t.text) <= summary_prompt.PARTNER_LINE_CHARS + 1 for t in fitted.turns if t.speaker == "assistant"
+    )
+    assert fitted.omitted and "left out" in fitted.omitted
+    assert "left_out_for_length" in summary_prompt.build_messages(fitted)[1]["content"]
+    # The first and last partner lines stay: how the talk began and ended.
+    assert fitted.turns[0].speaker == "assistant" and fitted.turns[-2].speaker == "assistant"
+    tiny = summary_prompt.fit_input(big, 2000)
+    assert summary_prompt.data_chars(tiny) <= 2000 or len([t for t in tiny.turns if t.label]) == 2
+
+
+async def test_a_refused_summary_is_tried_once_more_at_half_size(
+    api: httpx.AsyncClient, job_ctx: Any
+) -> None:
+    class TooLong(FakeAnalysisModel):
+        async def analyze_session(self, context: SessionAnalysisInput) -> SessionAnalysisOutput:
+            if not self.session_inputs:
+                self.session_inputs.append(context)
+                raise ProviderError(
+                    ProviderErrorCode.CONFIGURATION_ERROR,
+                    role="analysis",
+                    provider="fake",
+                    message="HTTP 400",
+                )
+            return await super().analyze_session(context)
+
+    model = TooLong("fake-analysis")
+    sid, _ = await _ended(api, with_providers(job_ctx, analysis=model), ERROR, FIXED)
+    assert (await _summary(api, sid))["state"] == "completed"
+    assert len(model.session_inputs) == 2

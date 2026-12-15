@@ -17,6 +17,7 @@ import {
 import { REGISTER_LABELS, SKILL_LABELS } from "@/lib/labels";
 import { NO_SCENE, SceneFields, toSetup, type Scene } from "./SceneFields";
 import { AboutYou, loadMe, saveMe, withMe, type Me } from "./AboutYou";
+import { StoryTopic } from "./StoryTopic";
 import { useScenarios } from "./useScenarios";
 import { useSpeakingStyles } from "./useSpeakingStyles";
 
@@ -41,6 +42,7 @@ export function NewSessionForm({ initialScenario }: { initialScenario?: string }
   const [partnerFirst, setPartnerFirst] = useState(false);
   const [group, setGroup] = useState(false);
   const [scene, setScene] = useState<Scene>(NO_SCENE);
+  const [topic, setTopic] = useState("");
   const [me, setMe] = useState<Me>(loadMe);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
@@ -59,12 +61,15 @@ export function NewSessionForm({ initialScenario }: { initialScenario?: string }
 
   // Elsewhere the role decides, and close friends know each other.
   const asksAcquainted = selected?.id === "free_conversation" && style?.id !== "close_friend";
+  const storytelling = selected?.id === "storytelling";
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (!selected) return;
+    const story = storytelling && topic.trim() ? topic.trim() : null;
     const own = withMe(toSetup(scene, asksAcquainted), me);
-    const setup = group ? { ...own, group: true } : own;
+    const told = story ? { ...own, story } : own;
+    const setup = group ? { ...told, group: true } : told;
     saveMe(me);
     setStarting(true);
     setError(null);
@@ -73,7 +78,7 @@ export function NewSessionForm({ initialScenario }: { initialScenario?: string }
         scenario: selected.id,
         register: effectiveRegister,
         speaking_style: style?.id ?? "standard",
-        objectives,
+        objectives: objectives && !storytelling,
         first_speaker: partnerFirst ? "partner" : "learner",
         ...(setup && { setup }),
       },
@@ -113,6 +118,7 @@ export function NewSessionForm({ initialScenario }: { initialScenario?: string }
             ))}
           </div>
         </fieldset>
+        {storytelling && <StoryTopic topic={topic} onChange={setTopic} />}
         <AboutYou me={me} onChange={setMe} />
         <SceneFields
           scenarioId={selected.id}
@@ -194,19 +200,21 @@ export function NewSessionForm({ initialScenario }: { initialScenario?: string }
             My partner
           </label>
         </fieldset>
-        <label className="check-field">
-          <input
-            type="checkbox"
-            checked={objectives}
-            onChange={(e) => setObjectives(e.target.checked)}
-          />
-          <span>
-            Give me objectives
-            <span className="option-note">
-              A few goals, ticked off as you reach them. Your partner is not told them.
+        {!storytelling && (
+          <label className="check-field">
+            <input
+              type="checkbox"
+              checked={objectives}
+              onChange={(e) => setObjectives(e.target.checked)}
+            />
+            <span>
+              Give me objectives
+              <span className="option-note">
+                A few goals, ticked off as you reach them. Your partner is not told them.
+              </span>
             </span>
-          </span>
-        </label>
+          </label>
+        )}
         <label className="check-field">
           <input type="checkbox" checked={group} onChange={(e) => setGroup(e.target.checked)} />
           <span>

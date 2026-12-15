@@ -12,6 +12,7 @@ from app.schemas.export import SessionExport
 from app.schemas.insights import SessionAnalyses, SessionGrammar, SessionVocabulary
 from app.schemas.scenes import MoveAnswer, SceneAction, SceneActResult, SceneDirection, SessionScene
 from app.schemas.sessions import Session, SessionCreate, SessionList
+from app.schemas.story import StoryReviewOut
 from app.schemas.summary import SessionSummary
 from app.schemas.turns import SuggestionRequest, Suggestions
 from app.schemas.voices import SessionVoices, VoiceChoice
@@ -22,6 +23,7 @@ from app.services import (
     session_insights,
     session_summary,
     sessions,
+    story,
     suggestions,
     turns,
     voices,
@@ -239,17 +241,74 @@ async def act_in_scene(
     makes, not from the model. Then the partner decides whether to react aloud at once
     (``reaction_turn_id``) or to wait for the learner. Errors as for ``/scene/direct``."""
     providers, settings = request.app.state.providers, request.app.state.settings
-    scene = await scenes.direct(
-        db, user, session_id, body.action.strip(), providers.scene_manager, acting=True
-    )
+    scene, responds = await scenes.act(db, user, session_id, body.action.strip(), providers.scene_manager)
+    # If it concerns the partner they may act on it at once, such as calling the police (ADR 039).
+    response = await scenes.respond(db, user, session_id, providers.scene_manager) if responds else None
     reaction = await turns.react(
         db,
         scene.session_id,
         providers.conversation,
         history_turns=settings.conversation_history_turns,
+        history_chars=settings.conversation_history_chars,
         max_attempts=settings.job_max_attempts,
+        responded=response is not None,
+    )
+    return SceneActResult(scene=response or scene, reaction_turn_id=reaction)
+
+
+@router.post(
+    "/{session_id}/scene/poke",
+    response_model=SceneActResult,
+    operation_id="pokePartner",
+    responses=error_responses(403, 404, 409, 503),
+)
+async def poke_partner(
+    session_id: uuid.UUID, request: Request, db: DbSession, user: CurrentUser
+) -> SceneActResult:
+    """The learner's /poke (ADR 037): the partner does something that suits the moment, first anything
+    they said they would do, shown as their action after the latest reply; then they may say
+    something with it (``reaction_turn_id``). 409 ``nothing_to_direct`` before the partner has
+    replied, ``cannot_direct`` if nothing fitting was found; 503 ``direction_unavailable``."""
+    providers, settings = request.app.state.providers, request.app.state.settings
+    scene = await scenes.poke(db, user, session_id, providers.scene_manager)
+    reaction = await turns.react(
+        db,
+        scene.session_id,
+        providers.conversation,
+        history_turns=settings.conversation_history_turns,
+        history_chars=settings.conversation_history_chars,
+        max_attempts=settings.job_max_attempts,
+        poked=True,
     )
     return SceneActResult(scene=scene, reaction_turn_id=reaction)
+
+
+@router.get(
+    "/{session_id}/story",
+    response_model=StoryReviewOut,
+    operation_id="getStoryReview",
+    responses=error_responses(403, 404, 409),
+)
+async def get_story_review(session_id: uuid.UUID, db: DbSession, user: CurrentUser) -> StoryReviewOut:
+    """The review of a storytelling session (ADR 036): ``waiting`` until it ends, then written in the
+    background. 409 ``not_storytelling`` for other scenarios."""
+    return await story.review(db, user, session_id)
+
+
+@router.post(
+    "/{session_id}/story/again",
+    response_model=StoryReviewOut,
+    operation_id="reviewStoryAgain",
+    responses=error_responses(403, 404, 409),
+)
+async def review_story_again(
+    session_id: uuid.UUID, request: Request, db: DbSession, user: CurrentUser
+) -> StoryReviewOut:
+    """Write the story review again, after a failure or an edit (ADR 036). 409 before the session
+    has ended."""
+    return await story.ask_again(
+        db, user, session_id, max_attempts=request.app.state.settings.job_max_attempts
+    )
 
 
 @router.post(

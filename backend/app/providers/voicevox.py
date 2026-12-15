@@ -13,6 +13,7 @@ from typing import Any
 import httpx
 
 from app.domain.voices import Age, Gender, Voice
+from app.providers.breaker import Breaker
 from app.providers.errors import ProviderError, ProviderErrorCode
 from app.providers.http import json_body, make_client, send
 from app.providers.types import ProviderUsage, SynthesizedAudio
@@ -60,8 +61,11 @@ class VoicevoxSpeechSynthesizer:
         base_url: str,
         timeout_seconds: float,
         transport: httpx.AsyncBaseTransport | None = None,
+        breaker: Breaker | None = None,
     ) -> None:
-        self._client = make_client(base_url, timeout_seconds=timeout_seconds, transport=transport)
+        self._client = make_client(
+            base_url, timeout_seconds=timeout_seconds, transport=transport, breaker=breaker
+        )
         self._styles: dict[int, tuple[str, str]] | None = None  # style id -> (character, style)
         self._version: str | None = None
         self._lock = asyncio.Lock()

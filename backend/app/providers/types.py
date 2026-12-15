@@ -107,6 +107,19 @@ class ConversationContext(_Frozen):
     grammar_goals: tuple[GrammarGoalHint, ...] = ()
     # After the learner's /do (ADR 034): no learner text; the partner may react or wait.
     reacting: bool = False
+    poked: bool = False  # reacting to what the partner did on the learner's /poke (ADR 037)
+    thinking: bool = False  # the learner chose a slower partner that thinks first (ADR 038)
+    responded: bool = False  # reacting after acting on the learner's /do themselves (ADR 039)
+    # Memory (ADR 041). ``history_from``: sequence number of the oldest turn in ``history`` when
+    # older ones were left out (None: nothing was). ``recalled``: earlier exchanges of this
+    # session; ``remembered``: what the learner said in earlier sessions. Quoted in the prompt.
+    history_from: int | None = None
+    recalled: tuple[str, ...] = ()
+    remembered: tuple[str, ...] = ()
+    # With ``responded``: what the learner did and what the partner did about it, said plainly,
+    # since the scene lines have no subject.
+    learner_did: str | None = None
+    partner_did: str | None = None
 
 
 class ConversationReply(_Frozen):
@@ -283,6 +296,9 @@ class SessionAnalysisInput(_Frozen):
     unanalyzed_replies: tuple[str, ...] = ()
     explanation_language: Literal["en", "ja"] = "en"
     speaking_style: str = "standard"
+    # What was left out to fit the model's window (``session_summary.fit_input``), for the model to
+    # know it is not seeing everything; None if nothing was.
+    omitted: str | None = None
 
 
 class SummaryPoint(_Frozen):
@@ -432,9 +448,14 @@ class SceneManagerInput(_Frozen):
     acting: bool = (
         False  # ``direction`` is what the learner does; the manager says how it turns out (ADR 034)
     )
-    chance: dict[str, str | int] | None = None  # with ``acting``: the server's fair draws for luck
-    refused: str | None = None  # with ``acting``: why the previous outcome was not accepted
+    chance: dict[str, str | int] | None = (
+        None  # with ``acting`` or ``action``: the server's fair draws (ADR 034)
+    )
+    refused: str | None = None  # with ``acting`` or ``action``: why the previous outcome was not accepted
+    poked: bool = False  # with ``action``: the learner's /poke, so the partner must do something (ADR 037)
+    responding: bool = False  # with ``action``: what the partner does about the learner's /do (ADR 039)
     idea: str | None = None  # with ``narration``: what happens, for the manager to fit and phrase
+    ideas: tuple[str, ...] = ()  # with ``narration``: suggestions it may use, adapt or pass over
     moves: bool = False  # asks only about where the characters are (ADR 022, 023)
     locate: bool = False  # asks where the learner's own scene starts; no turns yet (ADR 022)
 
@@ -459,6 +480,33 @@ class StudySuggestionInput(_Frozen):
     explanation_language: str = "en"
     turns: tuple[str, ...] = ()
     corrections: tuple[str, ...] = ()
+
+
+class StoryReviewInput(_Frozen):
+    """A storytelling session to review (ADR 036). ``turns`` are labelled "R1 Learner: …" and
+    "P1 Partner: …"."""
+
+    target_register: str
+    skill_level: str = "beginner"
+    explanation_language: str = "en"
+    topic: str | None = None
+    turns: tuple[str, ...] = ()
+
+
+class StoryTip(_Frozen):
+    kind: str
+    tip: str
+    quote: str = ""
+    better: str = ""
+
+
+class StoryReviewOutput(_Frozen):
+    polished: str
+    tips: tuple[StoryTip, ...] = ()
+    provider: str
+    model_id: str
+    prompt_version: str
+    usage: ProviderUsage | None = None
 
 
 class SuggestedWord(_Frozen):

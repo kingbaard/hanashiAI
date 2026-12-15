@@ -21,7 +21,9 @@ from app.domain.catalog import SCENARIOS_BY_ID
 from app.prompts.analysis import style_context
 from app.providers.types import SessionAnalysisInput
 
-PROMPT_VERSION = "session-summary-prompt-3"  # 2: speaking style (ADR 007); 3: responsiveness (ADR 008)
+PROMPT_VERSION = (
+    "session-summary-prompt-4"  # 2: style (ADR 007); 3: responsiveness (ADR 008); 4: fits a budget
+)
 
 SYSTEM = """\
 You summarize a short practice conversation between a learner of Japanese and an AI partner, \
@@ -119,7 +121,73 @@ def _data(context: SessionAnalysisInput) -> dict[str, Any]:
             for f in context.accepted_findings
         ],
         "unanalyzed_replies": list(context.unanalyzed_replies),
+        **({"left_out_for_length": context.omitted} if context.omitted else {}),
     }
+
+
+PARTNER_LINE_CHARS = 60  # a partner line, shortened when the data must shrink
+
+
+def data_chars(context: SessionAnalysisInput) -> int:
+    """The size of the conversation data as sent (compact JSON)."""
+    return len(json.dumps(_data(context), ensure_ascii=False, separators=(",", ":")))
+
+
+def fit_input(context: SessionAnalysisInput, budget_chars: int) -> SessionAnalysisInput:
+    """The summary's input, shrunk until it fits ``budget_chars`` so a long session still fits the
+    model's window. The model only writes prose; counts and priorities are computed from every
+    finding in code, so nothing counted is lost. In order: partner lines shortened; at most two,
+    then one, then no findings per reply; partner lines dropped from the middle; and last, learner
+    replies from the middle (they are what the summary cites, so they go last)."""
+    if data_chars(context) <= budget_chars:
+        return context
+    turns = list(context.turns)
+    findings = list(context.accepted_findings)
+    dropped = {"partner": 0, "learner": 0, "findings": 0}
+
+    def current() -> SessionAnalysisInput:
+        parts = [
+            f"{n} {what}"
+            for what, n in (
+                ("partner lines", dropped["partner"]),
+                ("learner replies", dropped["learner"]),
+                ("findings", dropped["findings"]),
+            )
+            if n
+        ]
+        note = ", ".join(parts) + " left out" if parts else None
+        if any(t.speaker == "assistant" and t.text.endswith("…") for t in turns):
+            note = "partner lines shortened" + (f"; {note}" if note else "")
+        return context.model_copy(
+            update={"turns": tuple(turns), "accepted_findings": tuple(findings), "omitted": note}
+        )
+
+    turns = [
+        t.model_copy(update={"text": t.text[:PARTNER_LINE_CHARS] + "…"})
+        if t.speaker == "assistant" and len(t.text) > PARTNER_LINE_CHARS
+        else t
+        for t in turns
+    ]
+    for per_reply in (2, 1, 0):
+        if data_chars(current()) <= budget_chars:
+            return current()
+        seen: dict[str, int] = {}
+        kept = []
+        for f in findings:
+            seen[f.reply] = seen.get(f.reply, 0) + 1
+            if seen[f.reply] <= per_reply:
+                kept.append(f)
+        dropped["findings"] += len(findings) - len(kept)
+        findings = kept
+    for speaker in ("assistant", "learner"):
+        while data_chars(current()) > budget_chars:
+            # The middle goes first: how the talk began and how it ended matter most for a recap.
+            middle = [i for i, t in enumerate(turns) if t.speaker == speaker]
+            if len(middle) <= 2:
+                break
+            del turns[middle[len(middle) // 2]]
+            dropped["partner" if speaker == "assistant" else "learner"] += 1
+    return current()
 
 
 def build_messages(context: SessionAnalysisInput) -> list[dict[str, str]]:
@@ -128,6 +196,6 @@ def build_messages(context: SessionAnalysisInput) -> list[dict[str, str]]:
     user = (
         "Summarize this conversation for the learner.\n"
         f"Answer with JSON matching this schema: {schema_hint}\n\n"
-        "DATA:\n" + json.dumps(_data(context), ensure_ascii=False, indent=1)
+        "DATA:\n" + json.dumps(_data(context), ensure_ascii=False, separators=(",", ":"))
     )
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]

@@ -19,7 +19,8 @@ async def _create(api: httpx.AsyncClient, **body: object) -> dict[str, object]:
 async def test_scenario_catalog_matches_prd(api: httpx.AsyncClient) -> None:
     items = (await api.get("/api/v1/scenarios")).json()["items"]
     by_id = {s["id"]: s for s in items}
-    assert set(by_id) == {"free_conversation", "restaurant", "travel", "work_school"}
+    assert set(by_id) == {"free_conversation", "restaurant", "travel", "work_school", "storytelling"}
+    assert by_id["storytelling"]["registers"] == ["casual", "polite"]  # ADR 036
     assert by_id["free_conversation"]["registers"] == ["casual", "polite"]
     assert by_id["work_school"]["registers"] == ["polite", "formal"]
     assert all(s["default_register"] == s["registers"][0] for s in items)

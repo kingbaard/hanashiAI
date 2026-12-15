@@ -1,0 +1,32 @@
+# Embedding memory A/B (ADR 041), 2026-12-15, Gemma 4 12B partner, multilingual-e5-small on CPU.
+# Same script both times: scripts in a casual free conversation (a friend). Three facts first, then
+# ten small-talk lines; history budget CONVERSATION_HISTORY_CHARS=600 so the facts leave the
+# history. Then three questions; then a new friend session; then a new restaurant (stranger) session.
+# Only EMBEDDING_PROVIDER differs (openai_compatible vs none).
+
+[memory ON] same session, facts now outside the 600-character history:
+   7.3s  私の犬の名前、覚えてる？ -> ポチでしょ。可愛い名前だよね。最近、ポチとどこか遊びに行ったの？
+   4.7s  来週の土曜日、私はどこに行くんだっけ？ -> 京都に行くんじゃなかった？神社とかお寺をたくさん見たいって言ってたよ。
+   5.5s  私の妹の仕事、知ってる？ -> 看護師さんだよね。大変な仕事だと思うけど、すごいなって思うよ。
+[memory ON] a new session with a friend:
+   2.6s  久しぶり！私の犬の名前、覚えてる？ -> もちろん覚えてるよ。ポチだよね。最近元気にしてる？
+   4.7s  妹の仕事、何だったか覚えてる？ -> えー、ちょっと難しいな。看護師さんじゃなかったっけ。
+[memory ON] a new session with a stranger (restaurant):
+   5.6s  私の犬の名前を知っていますか？ -> いいえ、知りませんよ。でも、どんな犬か気になりますね。
+
+[memory OFF] same session, facts now outside the 600-character history:
+   6.8s  私の犬の名前、覚えてる？ -> ごめん、忘れちゃった！ なんて名前だっけ？
+   4.8s  来週の土曜日、私はどこに行くんだっけ？ -> え、私に聞くの？ あ、来週は買い物に行くって言ってたよね。
+   6.8s  私の妹の仕事、知ってる？ -> うーん、ごめんね。 妹さんの仕事のこと、全然知らないなあ。何をしてる人なの？
+[memory OFF] a new session with a friend:
+   4.0s  久しぶり！私の犬の名前、覚えてる？ -> あー、ちょっと待って。忘れたかも。 名前、なんて言ったっけ？
+   6.0s  妹の仕事、何だったか覚えてる？ -> え、全然覚えてないよ。 妹さんの仕事って、何だったっけ。
+[memory OFF] a new session with a stranger (restaurant):
+   6.4s  私の犬の名前を知っていますか？ -> えっ、いいえ、知りません。それより、ご注文をお伺いしましょうか。
+
+## Notes
+# ON: 5/5 facts recalled (3 in-session, 2 across sessions); the stranger was not told. One invented
+#     detail: 「神社とかお寺をたくさん見たいって言ってたよ」 was never said.
+# OFF: 0/5; one confident wrong answer: 「来週は買い物に行くって言ってたよね」.
+# Recall log (memory ON, worker): searched 1-13 items; 6 ms typical, 200-851 ms when the CPU
+# embedding server was also indexing; limit 1000 ms.

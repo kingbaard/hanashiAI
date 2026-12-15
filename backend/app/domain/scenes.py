@@ -214,6 +214,19 @@ class Narration(_Model):
     en: str | None = None  # the same line in English, for beginners who choose it
 
 
+class Thread(_Model):
+    """Something still to come from what happened (ADR 039): "The owner called the police; officers
+    will come." Opened by a line with ``follows``, carried on by a later event, closed by one with
+    ``continues``. English, for the models only; the learner sees the lines."""
+
+    text: str
+    after_turn_id: str
+
+
+MAX_THREADS = 3
+MAX_THREAD_CHARS = 160
+
+
 class Place(_Model):
     ja: str
     en: str
@@ -250,6 +263,7 @@ class SceneState(_Model):
     # Objectives reached so far (ADR 011); the objectives themselves are stored per session.
     objectives_met: tuple[ObjectiveMet, ...] = ()
     feeling: PartnerFeeling | None = None  # ADR 030
+    threads: tuple[Thread, ...] = ()  # consequences still to come, oldest first (ADR 039)
 
     def met_ids(self) -> set[str]:
         return {m.objective_id for m in self.objectives_met}
@@ -496,6 +510,33 @@ def move_english(place: Place) -> str:
     return f"You went to {place.en}."
 
 
+def _threads(threads: tuple[Thread, ...], args: dict[str, Any], reply_turn_id: str) -> tuple[Thread, ...]:
+    """Open threads after a line: the one it ``continues`` (1 = oldest) is closed, and what it says
+    ``follows`` is opened. Bad values are ignored: a thread is a hint, never a reason to refuse."""
+    kept = list(threads)
+    try:
+        done = int(args.get("continues") or 0)
+    except (TypeError, ValueError):
+        done = 0
+    if 1 <= done <= len(kept):
+        del kept[done - 1]
+    follows = args.get("follows")
+    if isinstance(follows, str) and follows.strip():
+        kept.append(Thread(text=follows.strip()[:MAX_THREAD_CHARS], after_turn_id=reply_turn_id))
+    return tuple(kept[-MAX_THREADS:])
+
+
+# What a line sets in motion (ADR 039): the referee, an event or the partner may open a thread.
+FOLLOWS_PROPERTY: dict[str, Any] = {
+    "follows": {
+        "type": "string",
+        "description": "Only if this sets something in motion that will happen later (someone calls "
+        "the police, the manager is fetched, a friend storms off): what will follow, in one short "
+        "English sentence. Omit otherwise.",
+    }
+}
+
+
 def narration_tools() -> list[dict[str, Any]]:
     """The tools of the separate narration request (ADR 014)."""
     return [
@@ -505,6 +546,12 @@ def narration_tools() -> list[dict[str, Any]]:
             {
                 "text": {"type": "string", "description": "One short Japanese sentence."},
                 "en": {"type": "string", "description": _EN},
+                "continues": {
+                    "type": "integer",
+                    "description": "If this line carries on an open thread: its number in open_threads. "
+                    "That thread is then closed.",
+                },
+                **FOLLOWS_PROPERTY,
             },
             ["text", "en"],
         ),
@@ -512,19 +559,34 @@ def narration_tools() -> list[dict[str, Any]]:
     ]
 
 
+# An attempt that luck decides (ADR 034): the model writes both outcomes and its honest odds,
+# without seeing the draw; the server chooses (``app.services.scenes.settle_luck``).
+LUCK_PROPERTIES: dict[str, Any] = {
+    "odds": {
+        "type": "integer",
+        "description": "Only for an attempt that luck decides (not a coin or dice): how many times in "
+        "100 the one trying gets what they tried for, 1 to 99. Then text and en say they get it, "
+        "text_if_fails and en_if_fails that they do not; which happens is decided for you.",
+    },
+    "text_if_fails": {"type": "string", "description": "With odds: the line if it fails."},
+    "en_if_fails": {"type": "string", "description": "With odds: its English."},
+    "follows_if_fails": {"type": "string", "description": "With odds: what follows if it fails."},
+}
+
+
 def act_tools() -> list[dict[str, Any]]:
-    """The tools for the outcome of a learner's /do (ADR 034): as for a direction, and narrate
-    states the odds of an attempt that luck decides, so the server can check it kept to its draw."""
+    """The tools for the outcome of a learner's /do (ADR 034): as for a direction, and narrate may
+    give both outcomes of an attempt that luck decides, with its odds."""
     tools = direction_tools()
     narrate = tools[0]["function"]
     narrate["description"] = "Show one short line: what the learner does and how it turns out."
-    narrate["parameters"]["properties"] |= {
-        "odds": {
-            "type": "integer",
-            "description": "Only for an attempt whose success is down to luck (not coins or dice): how "
-            "many times in 100 it would succeed, 1 to 99.",
-        },
-        "succeeds": {"type": "boolean", "description": "With odds: whether it succeeds this time."},
+    narrate["parameters"]["properties"] |= LUCK_PROPERTIES
+    narrate["parameters"]["properties"] |= FOLLOWS_PROPERTY | {
+        "partner_responds": {
+            "type": "boolean",
+            "description": "True if the partner would do something about this at once (it was done "
+            "to them, their shop or their things, or in front of them and it is serious).",
+        }
     }
     return tools
 
@@ -563,6 +625,8 @@ def action_tools() -> list[dict[str, Any]]:
                     "description": "The action: one short Japanese sentence without a subject.",
                 },
                 "en": {"type": "string", "description": _EN},
+                **LUCK_PROPERTIES,
+                **FOLLOWS_PROPERTY,
             },
             ["text", "en"],
         ),
@@ -651,6 +715,7 @@ def _apply_one(
     narration: NarrationKind | None,
     actor: str | None,
     repeat_ok: bool = False,
+    asked: bool = False,
 ) -> tuple[SceneState, AppliedCall]:
     args = call.arguments
 
@@ -675,15 +740,21 @@ def _apply_one(
             text = _action_text(text, actor)
         if (narration == "character") != (call.name == "act"):
             return rejected("not asked for")
+        # One line of the job's own per reply; the learner may ask for more (/scene, /do, /poke).
         if narration is None or (
-            narration != "direction" and any(n.after_turn_id == reply_turn_id for n in state.narrations)
+            narration != "direction"
+            and not asked
+            and any(n.after_turn_id == reply_turn_id for n in state.narrations)
         ):
             return rejected("not now")
         problem = narration_problem(state, text, repeat_ok=repeat_ok)
         if problem:
             return rejected(problem)
         line = Narration(kind=narration, text=text, after_turn_id=reply_turn_id, en=_english(args.get("en")))
-        return accepted(state.model_copy(update={"narrations": (*state.narrations, line)}))
+        threads = _threads(state.threads, args, reply_turn_id)
+        return accepted(
+            state.model_copy(update={"narrations": (*state.narrations, line), "threads": threads})
+        )
     if call.name == "complete_objective":
         objective_id = str(args.get("objective_id", ""))
         if objective_id not in {o.id for o in objectives}:
@@ -769,6 +840,7 @@ def apply_calls(
     narration: NarrationKind | None = None,
     actor: str | None = None,
     repeat_ok: bool = False,
+    asked: bool = False,
 ) -> tuple[SceneState, list[AppliedCall]]:
     """Apply the manager's calls for one exchange, checking each against the scene. Invalid calls
     are rejected and recorded, never applied. An offer to end or to go somewhere belongs to the
@@ -781,6 +853,8 @@ def apply_calls(
         if n >= MAX_CALLS:
             applied.append(AppliedCall(call.name, call.arguments, ok=False, note="too many calls"))
             continue
-        current, result = _apply_one(current, call, reply_turn_id, objectives, narration, actor, repeat_ok)
+        current, result = _apply_one(
+            current, call, reply_turn_id, objectives, narration, actor, repeat_ok, asked
+        )
         applied.append(result)
     return current, applied

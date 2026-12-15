@@ -1,6 +1,6 @@
 import { ChevronDown } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
-import { ScenarioArt } from "@/components/ui/ScenarioArt";
+import { PlaceArt } from "@/components/ui/PlaceArt";
 import type { SessionScene } from "@/lib/api/client";
 import { SettingCard } from "@/features/scene/SettingCard";
 import { RobotAvatar, type RobotFeeling, type RobotMood } from "./RobotAvatar";
@@ -11,6 +11,7 @@ const ROLES: Record<string, string> = {
   restaurant: "Restaurant staff",
   travel: "Someone you meet on your trip",
   work_school: "Someone from work or school",
+  storytelling: "A friend who wants to hear your story",
 };
 
 const STATUS: Record<RobotMood, string> = {
@@ -58,7 +59,8 @@ export function PartnerStage({
   return (
     <div className={`stage${open ? " stage-open" : ""}`} data-scenario={scenario}>
       <div className="stage-scene">
-        <ScenarioArt scenario={scenario} />
+        {/* Where the partner is, once known (ADR 022); else the scenario's own art. */}
+        <PlaceArt place={setting?.partner} scenario={scenario} />
         {avatar && <RobotAvatar mood={mood} feeling={feeling} />}
       </div>
       <div className="stage-who">

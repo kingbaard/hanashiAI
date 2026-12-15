@@ -53,6 +53,24 @@ const ART: Record<string, ReactNode> = {
       <path className="art-cut-line" d="M276 49l6 6-6 6" />
     </>
   ),
+  storytelling: (
+    <>
+      <circle cx="58" cy="40" r="44" opacity="0.08" />
+      <circle cx="276" cy="132" r="52" opacity="0.08" />
+      <rect x="0" y="136" width="320" height="24" opacity="0.2" />
+      <path opacity="0.55" d="M160 74c-26-14-58-16-86-8v66c28-8 60-6 86 8Z" />
+      <path d="M160 74c26-14 58-16 86-8v66c-28-8-60-6-86 8Z" />
+      <path
+        className="art-cut-line"
+        d="M176 88c18-6 38-7 56-4M176 102c18-6 38-7 56-4M176 116c18-6 38-7 56-4"
+      />
+      <path
+        opacity="0.35"
+        d="M196 14h78a16 16 0 0 1 16 16v20a16 16 0 0 1-16 16h-38l-18 14V66h-22a16 16 0 0 1-16-16V30a16 16 0 0 1 16-16Z"
+      />
+      <path className="art-cut-line" d="M204 36h60M204 46h40" />
+    </>
+  ),
   work_school: (
     <>
       <rect x="40" y="16" width="84" height="62" rx="6" opacity="0.14" />

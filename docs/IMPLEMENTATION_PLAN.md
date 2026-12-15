@@ -604,6 +604,59 @@ Actions menu beside Options. No migration.
 - [x] Then the partner decides whether to react aloud at once or let the learner speak (migration
   `0023_partner_reactions`).
 
+- [x] The partner's own actions may have an outcome left to luck, and the server, not the model, picks
+  it: the model gives honest odds and both lines without seeing the draw (ADR 034 revision).
+
+### Nudging the partner (2026-12-14, ADR 037)
+
+- [x] `/poke` and "Nudge your partner" in the Actions menu: the partner does something that suits
+  the moment, first anything they said they would do; then they may say something with it.
+- [x] Partner actions in the background may also show what the line says they are doing right now.
+
+### Partner memory (2026-12-15, ADR 041)
+
+- [x] `EmbeddingModel` (OpenAI-compatible `/v1/embeddings`; fake for tests), `memory_items` (migration
+  0026), background `embed_memory` jobs, bounded recall on the reply path, long-term recall for
+  partners who know the learner, retrieval eval with a holdout, live A/B.
+- [ ] A way for the learner to see and delete memories; contradiction handling.
+
+### Circuit breakers (2026-12-15, ADR 040)
+
+- [x] One breaker per service address in the HTTP transport; background jobs wait for an open breaker
+  without spending attempts; states on `/health/ready`. Live check: analysis model unreachable.
+
+### Consequences (2026-12-15, ADR 039)
+
+- [x] `/do` may allow misdeeds; what follows becomes an open thread, the partner may act on it at once,
+  and later events carry it on.
+
+### Longer memory, summaries that fit, and a thinking partner (2026-12-15, ADR 038)
+
+- [x] The partner's history is a character budget, not 20 turns, moved in blocks of ten.
+- [x] The session summary's input is shrunk to a budget, and a refused request is retried at half size.
+- [x] Preference "Let your partner think before replying" (migration `0025_partner_thinks`), offered when
+  `CONVERSATION_THINKING_EFFORT` is set.
+- [ ] Later, only if sessions outgrow the budget: a running memory note of the older part of the talk.
+
+### Place backdrops (2026-12-14, ADR 022 revision)
+
+- [x] The robot stands in front of a picture of where the partner is (17 kinds, matched by name).
+
+### Storytelling (2026-12-14, ADR 036)
+
+- [x] A "Tell a story" scenario: topic or a random idea, a listening partner, no scene events, and a
+  story review after the session (told again, tips with verified quotes). Migration `0024_story_reviews`.
+
+### Scene events that fit (2026-12-14, ADR 014 revision)
+
+- [x] Events use ideas as suggestions, must fit the place, and stay away from serious talk.
+
+### Grammar goals (2026-12-11, ADR 035, in progress)
+
+- [x] Backend: goals chosen at the start, met by the detector, hinted to the partner, counted as a
+  review at the end (migration `0022_grammar_goals`).
+- [ ] Frontend: goal picker on the New session form and a goals checklist; ADR 035.
+
 ### Style-Bert-VITS2 voices (2026-12-11, experimental, ADR 031)
 
 A second local TTS engine beside VOICEVOX, on with `SBV2_BASE_URL`; one voice so far (JVNV F1).

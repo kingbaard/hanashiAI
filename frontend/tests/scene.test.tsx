@@ -352,6 +352,44 @@ describe("slash commands (ADR 029)", () => {
     expect(await within(list).findByText("あ、裏だね！")).toBeInTheDocument();
   });
 
+  it("nudges the partner: shows what they did and plays what they say with it", async () => {
+    const line = {
+      kind: "character",
+      text: "美咲がお茶を入れます。",
+      ruby: [{ text: "美咲がお茶を入れます。", reading: null }],
+      after_turn_id: "a1",
+      en: "Pours some tea.",
+    };
+    const own = reply({
+      id: "r2",
+      sequence_no: 3,
+      in_reply_to_turn_id: null,
+      answered_text: null,
+      text: "熱いから気をつけてね。",
+    });
+    const shown = scene({ narrations: [] }) as { narrations: unknown[] };
+    const { calls, user, box } = await typed(
+      {
+        [`POST /api/v1/sessions/${ID}/scene/poke`]: () => {
+          shown.narrations.push(line); // later reloads include it, as the server's would
+          return { status: 200, body: { scene: shown, reaction_turn_id: "r2" } };
+        },
+        [`GET /api/v1/turns/r2/events`]: () => ({
+          status: 200,
+          body: { turn: own, reply: own, chunks: [], done: true, poll_after_ms: null },
+        }),
+      },
+      shown,
+    );
+    expect(screen.queryByText("美咲がお茶を入れます。")).toBeNull();
+    await user.type(box, "/poke{Enter}");
+    const list = await screen.findByRole("list", { name: "Conversation turns" });
+    expect(await within(list).findByText("美咲がお茶を入れます。")).toBeInTheDocument();
+    expect(await within(list).findByText("熱いから気をつけてね。")).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/turns"))).toBe(false);
+    expect(box).toHaveValue("");
+  });
+
   it("explains an unknown command or a refusal", async () => {
     const { user, box } = await typed({
       [`POST /api/v1/sessions/${ID}/scene/direct`]: () => ({

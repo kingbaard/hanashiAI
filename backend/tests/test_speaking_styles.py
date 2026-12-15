@@ -128,6 +128,9 @@ def _context(style: str) -> ConversationContext:
         *("私、17歳なんだ。", "１６才です", "十七歳", "高校生だよ", "まだ高2", "未成年だから"),
         *("I'm 15", "I'm 15です", "a 16-year-old", "16 years old", "We are classmates.", "JKだよ"),
         *("二人とも生徒で、放課後の教室にいる", "じゅうななさい"),
+        # Real signals still count next to adult phrases.
+        *("大学生の兄と高校生の私", "a university student and her 16-year-old sister", "students"),
+        *("料理教室に来た中学生", "子供の頃の話じゃなくて、今10歳"),
     ],
 )
 def test_the_adult_part_is_left_out_if_anyone_may_be_a_minor(text: str) -> None:
@@ -145,7 +148,16 @@ def test_the_adult_part_is_left_out_if_anyone_may_be_a_minor(text: str) -> None:
         assert adult not in prompt and "out of the question" in prompt
 
 
-@pytest.mark.parametrize("text", ["二十歳です", "28歳", "十八歳", "I'm 25", "三十七歳", "会社で働いてる"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        *("二十歳です", "28歳", "十八歳", "I'm 25", "三十七歳", "会社で働いてる"),
+        # Adults and an adult's past: a university student persona once turned the rule on.
+        *("美咲, a university student", "a graduate student in Kyoto", "大学生です", "大学院生だよ"),
+        *("子供の頃、よく川で遊んだ", "子どものころの夢", "When I was a kid I lived in Osaka"),
+        *("幼なじみとご飯", "料理教室に通ってる", "It took ten minutes.", "my childhood home"),
+    ],
+)
 def test_adult_ages_are_not_taken_for_minors(text: str) -> None:
     assert not may_involve_minor([text])
 

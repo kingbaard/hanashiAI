@@ -8,6 +8,7 @@ import pytest
 
 from app.core.settings import Settings
 from app.providers import protocols
+from app.providers.embeddings import FakeEmbeddingModel
 from app.providers.errors import ProviderError, ProviderErrorCode
 from app.providers.fake import (
     FakeAnalysisModel,
@@ -45,6 +46,7 @@ def test_fakes_satisfy_protocols(settings: Settings) -> None:
     assert isinstance(p.tts, protocols.SpeechSynthesizer)
     assert isinstance(p.dictionary, protocols.DictionaryProvider)
     assert isinstance(InMemoryAudioStore(), protocols.AudioStore)
+    assert isinstance(FakeEmbeddingModel(), protocols.EmbeddingModel)
 
 
 def test_unknown_provider_is_typed_configuration_error(tmp_path: Path) -> None:

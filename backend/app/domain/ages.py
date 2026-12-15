@@ -29,5 +29,30 @@ _MINOR = re.compile(
 )
 
 
+# Phrases that only describe adults, or an adult's own past, though they contain a word above:
+# blanked before the check. A university student persona turned the rule on in every session it
+# was in (13 of 67 local sessions, all from "student"). Real signals are untouched: an age under
+# 18, 高校, 生徒, "high school", "classmates" still count.
+_ADULT_ONLY = re.compile(
+    r"""
+    (?<![a-z])(?:university|college|grad(?:uate)?|post-?grad(?:uate)?|ph\.?d|master'?s|doctoral
+        |exchange|international|medical|law|nursing|mature|adult)\s+students?(?![a-z])
+    | 大学生 | 大学院生 | 院生 | 留学生 | 専門学校生 | 専門学校
+    | (?:子供|子ども|こども)(?:の|だった)?(?:頃|ころ|時|とき|時代)
+    | (?<![a-z])(?:when\s+i\s+was\s+a|as\s+a)\s+(?:kid|child)(?![a-z])
+    | (?<![a-z])childhood(?![a-z])
+    | 幼なじみ | 幼馴染 | 幼い頃 | 幼いころ
+    | (?:料理|英会話|ヨガ|ダンス|音楽|ピアノ|書道|陶芸|ギター|絵画|料理の)教室
+    | (?<![a-z])ten\s+(?:minutes?|hours?|days?|weeks?|months?|years?|yen|dollars?|people|times
+        |percent)(?![a-z])
+    """,
+    re.VERBOSE | re.IGNORECASE,
+)
+
+
 def may_involve_minor(texts: Iterable[str | None]) -> bool:
-    return any(t and _MINOR.search(unicodedata.normalize("NFKC", t)) for t in texts)
+    def hit(text: str) -> bool:
+        plain = _ADULT_ONLY.sub(" ", unicodedata.normalize("NFKC", text))
+        return _MINOR.search(plain) is not None
+
+    return any(t and hit(t) for t in texts)

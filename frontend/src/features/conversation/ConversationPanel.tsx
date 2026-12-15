@@ -749,6 +749,22 @@ export function ConversationPanel({
         } else failed(error, "Nothing could be decided. Try again.");
         return;
       }
+      case "poke": {
+        setOutcome({ kind: "busy", label: "Your partner is thinking what to do…" });
+        const { data, error } = await api
+          .POST("/api/v1/sessions/{session_id}/scene/poke", {
+            params: { path: { session_id: sessionId } },
+          })
+          .catch(() => ({ data: undefined, error: undefined }));
+        if (data) {
+          workspace?.onScene?.(data.scene);
+          setOutcome(null);
+          toEnd();
+          // What they say with it (ADR 037), unless they let the action speak for itself.
+          if (data.reaction_turn_id) follow(data.reaction_turn_id, true);
+        } else failed(error, "Your partner could not decide what to do. Try again.");
+        return;
+      }
     }
   }
 

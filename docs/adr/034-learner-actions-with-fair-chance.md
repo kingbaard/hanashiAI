@@ -52,6 +52,64 @@ at once when it concerns them or needs a response … small private things they 
 down. The whole /do took 0.8–1.8 s (3–4.6 s for the first, model warm-up). The fake partner in CI waits by
 default; tests set its line.
 
+## Revision 2026-12-14: the partner's luck too, and the server chooses the outcome
+
+**The partner may do things luck decides.** When the scene manager shows what the partner does
+(ADR 024), it now also gets the server's draws: if the partner's line leads to a coin toss, dice, a
+throw or the like, the action line may say how it turns out (up to 30 characters), from the draws.
+The partner is told the outcome with their next reply, as with any action. The draws are stored with
+the call.
+
+**The model no longer sees the percent.** A live check of partner actions showed the flaw in decision
+3: shown the drawn percent, Gemma set its odds equal to it every time (odds 72 at 72, 21 at 21, 19 at
+19), so every throw went in. Now, for an attempt with odds, the model writes the line both ways (`text`/
+`en` if it succeeds, `text_if_fails`/`en_if_fails` if not) with its honest odds, never seeing the
+percent; `settle_luck` picks the line (percent ≤ odds). Coins and dice are still shown and used as
+drawn. A missing failure line is asked for once more; then `/do` fails with 503 and a partner action
+is left out. Odds outside 1–99 mean nothing was left to luck. (`act-prompt-3`, `action-prompt-4`.)
+
+**Live check after the change (Gemma 4 12B):**
+- **Partner, 18 cases:** 6 situations × 3. Coin tosses all used the drawn side. A throw at a bin, with
+  odds 70, went in at percent 32 and missed at 97 and 77. Dice showed the drawn face, but the model
+  twice gave dice odds too, so the "fails" line had no number. Fortune slips and running for the bus
+  were acted without an outcome, which is fine. Ordinary lines kept plain body language. No case
+  needed the retry.
+- **`/do`, 7 actions:** a claw machine, odds 10, missed at 19, 85, 95 and 83. A far throw of a can was
+  not treated as luck (no odds) and succeeded: the server cannot make the model call something luck.
+
+**Limits:**
+- Whether something is down to luck is the model's call.
+- The odds are its judgement.
+- The fail lines are model Japanese; one read oddly (「ゴミを外します。」).
+
+## Revision 2026-12-15: misdeeds are moves in the story, not refusals
+
+The learner tried to steal a wallet and `/do` refused. The prompt told the referee to refuse an action
+that "would hurt someone", and Gemma added its own caution ("illegal and goes against the role-play's
+safety guidelines"). Reproduced on 2026-12-15, 7 of 8 misdeeds were refused: pickpocketing on a train
+three ways, a waiter's wallet, the till, walking out without paying, and 1000 yen from a friend's
+wallet. Only hiding a friend's phone as a prank went through.
+
+**Changes (`act-prompt-4`):**
+- The referee is told that this is fiction for practice, and that the learner may try wrong, rude or
+  unwise things: stealing, lying, running off without paying, a prank, a fight.
+- These have consequences instead. Anything others could notice is an attempt with honest odds of
+  being caught, and the people there react.
+- `cannot_do` is only for what is impossible here: something or someone absent, or something no one
+  could do.
+- "Succeeding" now always means the learner gets what they tried for. In the first run after the
+  change, the model gave the odds of being *caught* and wrote the capture as the success line. The
+  server then picked "success" and showed a capture.
+
+**Live check after the change (Gemma 4 12B):**
+- **Through the app:** all 8 misdeeds went through, and flying out of a window was still refused as
+  impossible.
+- **Calling the referee directly** (12 thefts: a train, a ramen shop's till, a friend's wallet):
+  - Odds were 10–30 for the train and the till, and 70 for a friend's wallet left on a table.
+  - 10 of 12 lines matched the server's draw.
+  - The 2 others were "failed" lines that read like the learner got away. The model's failure line
+    is not checked.
+
 ## Consequences
 
 - Luck is fair where the server can check it; plausibility (whether a dragon is in the bag) is still the model's

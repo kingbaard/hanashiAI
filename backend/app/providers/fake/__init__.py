@@ -49,6 +49,9 @@ from app.providers.types import (
     SessionAnalysisOutput,
     SessionTitleInput,
     SessionTitleOutput,
+    StoryReviewInput,
+    StoryReviewOutput,
+    StoryTip,
     StudySuggestionInput,
     StudySuggestionOutput,
     SuggestedPoint,
@@ -177,6 +180,7 @@ class FakeAnalysisModel(_FailureInjection):
         self.suggestion_inputs: list[SuggestionInput] = []
         self.study_inputs: list[StudySuggestionInput] = []
         self.grammar_inputs: list[StudySuggestionInput] = []
+        self.story_inputs: list[StoryReviewInput] = []
         self.drill_inputs: list[DrillInput] = []
         self.judge_inputs: list[JudgeInput] = []
 
@@ -311,6 +315,26 @@ class FakeAnalysisModel(_FailureInjection):
                     points.append(SuggestedPoint(id=match.pattern.id, reason="Fixture reason.", turn=label))
         return GrammarSuggestionOutput(
             points=tuple(points[:4]),
+            provider=PROVIDER,
+            model_id=self.model_id,
+            prompt_version=FAKE_PROMPT_VERSION,
+        )
+
+    async def review_story(self, context: StoryReviewInput) -> StoryReviewOutput:
+        """The learner's lines joined, and one tip quoting the first; one tip with a quote that
+        was never said, which the service must drop."""
+        self._enter()
+        self.story_inputs.append(context)
+        said = [line.partition(": ")[2] for line in context.turns if line.startswith("R")]
+        tips = (
+            [StoryTip(kind="connecting", tip="Fixture tip.", quote=said[0][:6], better="それで、")]
+            if said
+            else []
+        )
+        tips.append(StoryTip(kind="other", tip="Fixture tip on words never said.", quote="言っていない言葉"))
+        return StoryReviewOutput(
+            polished="".join(said),
+            tips=tuple(tips),
             provider=PROVIDER,
             model_id=self.model_id,
             prompt_version=FAKE_PROMPT_VERSION,

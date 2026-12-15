@@ -418,6 +418,26 @@
   gap: 8px;
 }
 
+/* Storytelling: the topic and a button for an idea (ADR 036). */
+.story-topic {
+  padding: 16px;
+}
+.story-topic-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.story-topic-row input {
+  flex: 1;
+  min-width: 0;
+}
+.story-topic-row button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
 .scene-row {
   display: grid;
   grid-template-columns: minmax(120px, 200px) minmax(0, 1fr);

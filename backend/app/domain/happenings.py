@@ -93,6 +93,16 @@ IDEAS: dict[str, tuple[str, ...]] = {
 }
 
 
+IDEAS_OFFERED = 4  # suggestions per event; the manager picks one that fits, writes its own, or none
+
+
+def next_ideas(scenario: str, session_id: uuid.UUID, happened: int) -> tuple[str, ...]:
+    """Suggestions for a session's next event, after ``happened`` events: the next few of its
+    scenario's ideas in the session's order. Only suggestions: the place or the talk may suit
+    none of them (ADR 014, revised 2026-12-14)."""
+    return tuple(next_idea(scenario, session_id, happened + n) for n in range(IDEAS_OFFERED))
+
+
 def next_idea(scenario: str, session_id: uuid.UUID, happened: int) -> str:
     """The idea for a session's next event, after ``happened`` events."""
     ideas = list(IDEAS.get(scenario) or IDEAS["free_conversation"])

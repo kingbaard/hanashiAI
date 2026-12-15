@@ -507,8 +507,9 @@ async def test_something_happens_now_and_then_and_the_partner_notices(
     replies = [await _exchange(api, ctx, sid, f"こんにちは{n}。") for n in range(3)]
     # The server asks for it only after the third reply.
     assert (len(manager.inputs), len(manager.narration_inputs)) == (3, 1)
-    first = next_idea("free_conversation", uuid.UUID(sid), 0)
-    assert manager.narration_inputs[0].idea == first
+    # Suggestions only: the manager picks one that fits the place, writes its own, or none.
+    offered = manager.narration_inputs[0].ideas
+    assert len(offered) == 4 and offered[0] == next_idea("free_conversation", uuid.UUID(sid), 0)
     [line] = (await _scene_api(api, sid))["narrations"]
     ruby = line.pop("ruby")
     assert line.pop("en") is None  # the fake gave no English
@@ -598,7 +599,7 @@ async def test_nothing_happens_once_the_partner_wraps_up(api: httpx.AsyncClient,
 
 
 def test_every_scenario_deals_its_own_ideas_without_repeats() -> None:
-    assert set(IDEAS) == set(SCENARIOS_BY_ID)
+    assert set(IDEAS) == {k for k, s in SCENARIOS_BY_ID.items() if s.events}  # none in storytelling
     for scenario, ideas in IDEAS.items():
         dealt = [next_idea(scenario, SID, n) for n in range(len(ideas))]
         assert sorted(dealt) == sorted(ideas)

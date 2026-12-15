@@ -43,3 +43,21 @@ Phrases such as 難しい問題だね barely became rarer (33% to 27%); an opini
 - There is no age verification. **Before anyone outside the project uses this, revisit items 3 and 4.**
 - The adult wording was added after the test above and was only tried in a few live conversations.
 - No Japanese speaker has reviewed the replies.
+
+## Revision 2026-12-15: adults are not taken for minors
+
+The check fired on "student" in a partner persona described as "a university student". This happened in
+13 of 67 local sessions, and that word caused every one of the 13. In each of them the close friend
+lost the adult part of its style for the whole session.
+
+**The change:** `_ADULT_ONLY` blanks phrases that only describe adults, or an adult's own past, before
+the check runs:
+- university, graduate, exchange and similar students; 大学生, 院生, 留学生
+- 子供の頃, "when I was a kid", "childhood"
+- 幼なじみ
+- adult lessons such as 料理教室
+- "ten" followed by a unit ("ten minutes")
+
+Real signals still count, also when they sit next to those phrases: an age under 18, 高校, 中学,
+生徒, "high school", "classmates", and "students" on its own. Re-audit: 0 of 77 local sessions fire.
+Tests cover both directions (`tests/test_speaking_styles.py`).

@@ -1,0 +1,51 @@
+# Injection 1: analysis model unreachable (ADR 040), 2026-12-15 local run
+# Worker started with ANALYSIS_BASE_URL=http://127.0.0.1:8199/v1 (nothing listening); conversation and scene manager on llama-server :8095.
+# Times are UTC. Proxy :8199 -> :8095 started at 03:41:37 to bring the service back.
+
+## Learner side (scripts: conversation while analysis is down)
+L: こんにちは。  P (10.0s): いらっしゃいませ。今日はとても良いお天気ですね。ご注文をお伺いします。
+L: ラーメンを一つください。  P (13.6s): はい。醤油、豚骨、塩がありますが、どれがいいですか？
+L: お水もください。  P (10.7s): はい、かしこまりました。ラーメンはどちらになさいますか？
+L: おいしいですね。  P (9.1s): いいですね。で、ラーメンはどれにしますか？
+L: お会計をお願いします。  P (6.7s): お会計ですね。でも、まだご注文をいただいていませんよ。まずはラーメンを選んでください。
+
+## Worker log (background lanes)
+03:40:24 job failed                   analyze_reply  analysis attempt 1 unavailable queued 
+03:40:26 job failed                   analyze_reply  analysis attempt 2 unavailable queued 
+03:40:30 job failed                   analyze_reply  analysis attempt 3 unavailable failed 
+03:40:33 job failed                   analyze_reply  analysis attempt 1 unavailable queued 
+03:40:34 job failed                   analyze_reply  analysis attempt 1 unavailable queued 
+03:40:35 job deferred: circuit open   analyze_reply  analysis attempt 2   retry_after=29s
+03:40:36 job deferred: circuit open   analyze_reply  analysis attempt 2   retry_after=28s
+03:40:40 job succeeded                manage_scene   scene attempt 1   
+03:40:47 job deferred: circuit open   title_session  analysis attempt 1   retry_after=17s
+03:40:48 job deferred: circuit open   analyze_reply  analysis attempt 1   retry_after=16s
+03:40:58 job succeeded                manage_scene   scene attempt 1   
+03:40:58 job deferred: circuit open   analyze_reply  analysis attempt 1   retry_after=6s
+03:41:04 job failed                   title_session  analysis attempt 1 unavailable queued 
+03:41:05 job deferred: circuit open   analyze_reply  analysis attempt 1   retry_after=30s
+03:41:05 job deferred: circuit open   analyze_reply  analysis attempt 2   retry_after=30s
+03:41:05 job deferred: circuit open   analyze_reply  analysis attempt 2   retry_after=30s
+03:41:05 job deferred: circuit open   analyze_reply  analysis attempt 1   retry_after=30s
+03:41:07 job deferred: circuit open   title_session  analysis attempt 2   retry_after=28s
+03:41:08 job deferred: circuit open   analyze_reply  analysis attempt 1   retry_after=27s
+03:41:08 job succeeded                manage_scene   scene attempt 1   
+03:41:13 job deferred: circuit open   title_session  analysis attempt 1   retry_after=21s
+03:41:15 job succeeded                manage_scene   scene attempt 1   
+03:41:16 job succeeded                manage_scene   scene attempt 1   
+03:41:17 job succeeded                manage_scene   scene attempt 1   
+03:41:35 job failed                   title_session  analysis attempt 2 unavailable queued 
+03:41:35 job deferred: circuit open   title_session  analysis attempt 1   retry_after=30s
+03:41:35 job deferred: circuit open   analyze_reply  analysis attempt 2   retry_after=30s
+03:41:35 job deferred: circuit open   analyze_reply  analysis attempt 1   retry_after=30s
+03:41:35 job deferred: circuit open   analyze_reply  analysis attempt 1   retry_after=30s
+03:41:35 job deferred: circuit open   analyze_reply  analysis attempt 1   retry_after=30s
+03:41:35 job deferred: circuit open   analyze_reply  analysis attempt 2   retry_after=30s
+03:41:39 job deferred: circuit open   title_session  analysis attempt 3   retry_after=26s
+03:42:06 job succeeded                title_session  analysis attempt 1   
+03:42:06 job succeeded                title_session  analysis attempt 3   
+03:42:08 job succeeded                analyze_reply  analysis attempt 1   
+03:42:10 job succeeded                analyze_reply  analysis attempt 1   
+03:42:13 job succeeded                analyze_reply  analysis attempt 1   
+03:42:15 job succeeded                analyze_reply  analysis attempt 2   
+03:42:18 job succeeded                analyze_reply  analysis attempt 2   

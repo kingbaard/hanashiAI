@@ -21,6 +21,9 @@ class Scenario:
     title_ja: str
     goal: str
     registers: tuple[RegisterId, ...]
+    # Outside events and partner actions in the scene (ADR 014, 024); off where they would
+    # interrupt the learner, as in storytelling (ADR 036).
+    events: bool = True
 
     @property
     def default_register(self) -> RegisterId:
@@ -43,6 +46,14 @@ SCENARIOS: tuple[Scenario, ...] = (
         "職場・学校",
         "Explain tasks and ask clarifying questions",
         ("polite", "formal"),
+    ),
+    Scenario(
+        "storytelling",
+        "Tell a story",
+        "ストーリー",
+        "Tell a story; your partner listens and asks what happened",
+        ("casual", "polite"),
+        events=False,
     ),
 )
 

@@ -142,6 +142,29 @@ curl: `curl -X POST -H 'Origin: http://localhost:8080' -H 'Content-Type: applica
 For backend tests only: `cd backend && uv sync && uv run pytest` (tests start an
 embedded PostgreSQL via the `pgserver` dev dependency unless `TEST_DATABASE_URL` is set).
 
+### Embedding server (partner memory, ADR 041)
+
+Memory is off unless `EMBEDDING_PROVIDER` is set. Locally it runs on the CPU (no VRAM) with
+`intfloat/multilingual-e5-small` (MIT licence, 118M parameters, 384 dimensions) converted to GGUF:
+
+```sh
+# once: download (~470 MB) and convert; the model is a BERT with an XLM-R tokenizer, which
+# llama.cpp's converter only accepts through its XLM-R path, so the config is adjusted and all
+# 512 position embeddings are kept (see tools/convert_e5.py)
+python tools/convert_e5.py ~/models/multilingual-e5-small ~/models/multilingual-e5-small-f16.gguf
+llama-server -m ~/models/multilingual-e5-small-f16.gguf -a multilingual-e5-small \
+  --embeddings --pooling mean -ngl 0 -c 2048 -b 2048 -ub 2048 -np 4 --host 127.0.0.1 --port 8097
+```
+
+If importing `sentencepiece_model_pb2` fails with ``cannot import name 'runtime_version'``, the
+protobuf in that environment is too old: install a newer one into a separate folder
+(`uv pip install --target /tmp/pb protobuf`) and run with `PYTHONPATH=/tmp/pb`.
+
+Then `EMBEDDING_PROVIDER=openai_compatible` and `EMBEDDING_BASE_URL=http://127.0.0.1:8097/v1`. Any
+`/v1/embeddings` service works (a hosted one too); after changing model, re-run
+`backend/scripts/eval_memory.py` and set `MEMORY_MIN_MARGIN` from it, and expect old memories made
+with the other model to be ignored (their vectors have another size, or another meaning).
+
 ## Production requirements
 
 The API and worker **refuse to start** with `APP_ENV=production` unless all of the following

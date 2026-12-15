@@ -20,18 +20,19 @@ from app.db.models import Turn as TurnRow
 from app.domain import scenes as scene_rules
 from app.domain.happenings import NarrationKind
 from app.domain.objectives import Objective
-from app.domain.personas import persona_for, relationship, says_own_name
+from app.domain.personas import Persona, persona_for, relationship, says_own_name
 from app.domain.scenes import (
     Narration,
     Place,
     RestaurantScene,
     SceneState,
     Setting,
+    Thread,
     ToolCall,
     needs_locating,
     new_scene,
 )
-from app.domain.setup import load_setup
+from app.domain.setup import SessionSetup, load_setup
 from app.jobs.queue import enqueue
 from app.providers.errors import ProviderError
 from app.providers.fake import PROVIDER as FAKE_PROVIDER
@@ -141,12 +142,21 @@ async def narration_due(
     happened = [n for n in state.narrations if n.kind == "event"]
     if events > 0 and await _replies_since(db, session_id, happened) >= events:
         return "event"
+    # Something still to come (ADR 039): carried on soon, two replies after it was set in motion
+    # and not right after another event.
+    if (
+        events > 0
+        and state.threads
+        and await _replies_since(db, session_id, state.threads[:1]) >= 2
+        and await _replies_since(db, session_id, happened) >= 1
+    ):
+        return "event"
     if actions > 0 and await _replies_since(db, session_id, state.narrations) >= actions:
         return "character"
     return None
 
 
-async def _replies_since(db: AsyncSession, session_id: uuid.UUID, lines: Sequence[Narration]) -> int:
+async def _replies_since(db: AsyncSession, session_id: uuid.UUID, lines: Sequence[Narration | Thread]) -> int:
     """AI replies since the one the last of ``lines`` followed, or since the session started."""
     after = -1
     if lines:
@@ -377,8 +387,9 @@ DIRECTION_HISTORY_TURNS = 6
 
 
 def draw_chance() -> dict[str, str | int]:
-    """Fair draws for anything in a learner's action left to luck (ADR 034): a language model
-    choosing "at random" favours some outcomes, so the server draws and the model must use them."""
+    """Fair draws for anything left to luck (ADR 034): a language model choosing "at random"
+    favours some outcomes. The model is shown the coin and dice to use; ``percent`` it never sees:
+    it decides an attempt with odds (``settle_luck``)."""
     return {
         "coin": secrets.choice(("表 (heads)", "裏 (tails)")),
         "die": secrets.randbelow(6) + 1,
@@ -387,40 +398,47 @@ def draw_chance() -> dict[str, str | int]:
     }
 
 
-def luck_problem(calls: tuple[ToolCall, ...], chance: dict[str, str | int] | None) -> str | None:
-    """Why an outcome does not keep to the server's draw, or None. With odds stated, the attempt
-    succeeds exactly when the drawn percent is at most the odds."""
-    narrate = next((c for c in calls if c.name == "narrate"), None)
-    if narrate is None or chance is None or narrate.arguments.get("odds") is None:
-        return None
-    try:
-        odds = int(narrate.arguments["odds"])
-    except (TypeError, ValueError):
-        return "odds must be a whole number from 1 to 99."
-    if not 1 <= odds <= 99:
-        return "odds must be a whole number from 1 to 99."
-    percent = int(chance["percent"])
-    should = percent <= odds
-    if narrate.arguments.get("succeeds") is not should:
-        verdict = "succeed" if should else "fail"
-        return f"with odds {odds} and percent {percent} the attempt must {verdict}; say so in the line."
-    return None
+def settle_luck(
+    calls: tuple[ToolCall, ...], chance: dict[str, str | int] | None
+) -> tuple[tuple[ToolCall, ...], str | None]:
+    """Decides an attempt that luck decides (ADR 034), for the learner's /do and for what the
+    partner does: the model gave its odds and both outcomes without seeing the draw; the server's
+    percent picks one. Returns the calls with the chosen line, and why they cannot be used, if so.
+    Odds outside 1–99 mean nothing was left to luck."""
+    settled: list[ToolCall] = []
+    for call in calls:
+        args = call.arguments
+        if call.name not in ("narrate", "act") or chance is None or args.get("odds") is None:
+            settled.append(call)
+            continue
+        try:
+            odds = int(args["odds"])
+        except (TypeError, ValueError):
+            return calls, "odds must be a whole number from 1 to 99."
+        if not 1 <= odds <= 99:
+            settled.append(call)
+            continue
+        if not str(args.get("text_if_fails") or "").strip():
+            return calls, "with odds, also give text_if_fails and en_if_fails: the line if it fails."
+        succeeded = int(chance["percent"]) <= odds
+        chosen = (
+            {"text": args.get("text"), "en": args.get("en")}
+            if succeeded
+            else {
+                "text": args.get("text_if_fails"),
+                "en": args.get("en_if_fails"),
+                "follows": args.get("follows_if_fails"),
+            }
+        )
+        settled.append(ToolCall(call.name, {**args, **chosen, "succeeded": succeeded}))
+    return tuple(settled), None
 
 
-async def direct(
-    db: AsyncSession,
-    owner: User,
-    session_id: uuid.UUID,
-    wish: str,
-    manager: SceneManager,
-    *,
-    acting: bool = False,
-    chance: dict[str, str | int] | None = None,
-) -> SessionScene:
-    """The learner's /scene wish (ADR 029): the scene manager turns it into a line after the latest
-    reply, and a move if it takes them somewhere. With ``acting`` (/do, ADR 034) it is something
-    the learner does, and the line says how it turns out, using the server's ``chance`` draws for
-    luck. The partner notices it with the next reply."""
+async def _scene_start(
+    db: AsyncSession, owner: User, session_id: uuid.UUID
+) -> tuple[ConversationSession, TurnRow, SceneStateRow, SessionSetup | None, Persona, list[ConversationTurn]]:
+    """What a learner's /scene, /do or /poke starts from: the active session, the partner's latest
+    reply (409 before there is one), its scene and the talk so far."""
     from app.services.sessions import _load
 
     session = await _load(db, owner, session_id)
@@ -444,6 +462,171 @@ async def direct(
     turns = await load_turns(
         db, session.id, upto_sequence_no=reply.sequence_no, limit=DIRECTION_HISTORY_TURNS
     )
+    return session, reply, row, setup, persona, turns
+
+
+def _poke_problem(
+    state: SceneState,
+    calls: tuple[ToolCall, ...],
+    reply_id: str,
+    actor: str | None,
+    *,
+    required: bool = True,
+) -> str | None:
+    """Why the partner's action would not be shown (a repeat, speech, the learner's doing), so it
+    can be asked for once more with the reason; None if it would. ``required``: doing nothing is
+    not an answer (a /poke); a response to the learner's /do may be nothing."""
+    if not any(c.name == "act" for c in calls):
+        return "call act: the partner must do something now." if required else None
+    _, applied = scene_rules.apply_calls(
+        state, calls, reply_turn_id=reply_id, narration="character", actor=actor, asked=True
+    )
+    if any(a.ok and a.name == "act" for a in applied):
+        return None
+    notes = "; ".join(a.note for a in applied if not a.ok)
+    return f"that action cannot be shown ({notes}); do something different."
+
+
+async def poke(db: AsyncSession, owner: User, session_id: uuid.UUID, manager: SceneManager) -> SessionScene:
+    """The learner's /poke (ADR 037): the partner does something that suits the moment, first
+    anything they said they would do; it is shown as their action after the latest reply. Luck in it
+    comes from the server's draws (ADR 034). 409 ``cannot_direct`` if nothing fitting is found."""
+    scene = await _partner_acts(db, owner, session_id, manager, responding=False)
+    if scene is None:  # not reached: a poke must act, and raises if it cannot
+        raise CannotDirect("your partner found nothing to do just now")
+    return scene
+
+
+async def respond(
+    db: AsyncSession, owner: User, session_id: uuid.UUID, manager: SceneManager
+) -> SessionScene | None:
+    """After a /do the referee said concerns the partner (ADR 039): they do something about it at
+    once, such as calling the police or asking the learner to leave, shown as their action. None if
+    they do nothing visible or it cannot be decided: the /do stands either way."""
+    try:
+        return await _partner_acts(db, owner, session_id, manager, responding=True)
+    except (CannotDirect, DirectionUnavailable):
+        return None
+
+
+async def _partner_acts(
+    db: AsyncSession, owner: User, session_id: uuid.UUID, manager: SceneManager, *, responding: bool
+) -> SessionScene | None:
+    from app.services.sessions import _load
+
+    session, reply, row, setup, persona, turns = await _scene_start(db, owner, session_id)
+    chance = draw_chance()
+    context = SceneManagerInput(
+        session_id=str(session.id),
+        scenario=session.scenario,
+        target_register=session.register,
+        state=SceneState.model_validate(row.state),
+        # A poke must act; a response may be nothing (no_action).
+        tools=tuple(scene_rules.action_tools() if responding else scene_rules.action_tools()[:1]),
+        turns=tuple(turns),
+        skill_level=session.skill_level,
+        situation=setup.situation if setup else None,
+        partner=f"{persona.name}, {persona.described or persona.who}",
+        action=True,
+        poked=not responding,
+        responding=responding,
+        chance=chance,
+    )
+    reply_id = reply.id
+    actor = await partner_subject(db, session)
+    await db.commit()  # nothing held while the model writes
+    try:
+        output = await manager.manage(context)
+        calls, problem = settle_luck(output.calls, chance)
+        problem = problem or _poke_problem(
+            context.state, calls, str(reply.id), actor, required=not responding
+        )
+        if problem:  # once more, told why; then give up rather than guess
+            output = await manager.manage(context.model_copy(update={"refused": problem}))
+            calls, problem = settle_luck(output.calls, chance)
+            if problem:
+                raise DirectionUnavailable("no outcome could be decided; try again")
+    except ProviderError as exc:
+        raise DirectionUnavailable("the scene manager could not be reached; try again") from exc
+    if responding and not any(c.name == "act" for c in calls):
+        return None  # they let it pass
+    calls = tuple(
+        ToolCall(c.name, {**c.arguments, "chance": chance}) if c.name == "act" else c for c in calls
+    )
+
+    session = await _load(db, owner, session_id, for_update=True)  # ordered against the scene job
+    try:
+        fresh = await latest(db, session.id)
+        if fresh is None:
+            raise NothingToDirect("the scene is gone")
+        row = fresh
+        state = SceneState.model_validate(row.state)
+        new, applied = scene_rules.apply_calls(
+            state, calls, reply_turn_id=str(reply_id), narration="character", actor=actor, asked=True
+        )
+        if not any(a.ok and a.name == "act" for a in applied):
+            notes = "; ".join(a.note for a in applied if not a.ok) or "nothing came of it"
+            raise CannotDirect(f"your partner found nothing to do just now ({notes})")
+        row.state = new.model_copy(
+            update={"wrap_up": state.wrap_up, "move_offer": state.move_offer}
+        ).model_dump(mode="json")
+        by = "partner_response" if responding else "learner_poke"
+        row.calls = [
+            *row.calls,
+            {
+                "name": by,
+                "arguments": {},
+                "ok": True,
+                "note": "by the learner" if not responding else "after /do",
+            },
+            *(a.as_json() for a in applied),
+        ]
+        await db.commit()
+    except BaseException:
+        await db.rollback()
+        raise
+    return await session_scene(db, owner, session_id)
+
+
+async def direct(
+    db: AsyncSession,
+    owner: User,
+    session_id: uuid.UUID,
+    wish: str,
+    manager: SceneManager,
+    *,
+    acting: bool = False,
+    chance: dict[str, str | int] | None = None,
+) -> SessionScene:
+    """The learner's /scene wish or /do (see ``_direct``)."""
+    scene, _ = await _direct(db, owner, session_id, wish, manager, acting=acting, chance=chance)
+    return scene
+
+
+async def act(
+    db: AsyncSession, owner: User, session_id: uuid.UUID, action: str, manager: SceneManager
+) -> tuple[SessionScene, bool]:
+    """The learner's /do (ADR 034): the scene, and whether the partner responds at once (ADR 039)."""
+    return await _direct(db, owner, session_id, action, manager, acting=True)
+
+
+async def _direct(
+    db: AsyncSession,
+    owner: User,
+    session_id: uuid.UUID,
+    wish: str,
+    manager: SceneManager,
+    *,
+    acting: bool = False,
+    chance: dict[str, str | int] | None = None,
+) -> tuple[SessionScene, bool]:
+    """The learner's /scene wish (ADR 029): the scene manager turns it into a line after the latest
+    reply, and a move if it takes them somewhere. With ``acting`` (/do, ADR 034) it is something
+    the learner does, and the line says how it turns out, using the server's ``chance`` draws for
+    luck. The partner notices it with the next reply."""
+    from app.services.sessions import _load
+
+    session, reply, row, setup, persona, turns = await _scene_start(db, owner, session_id)
     context = SceneManagerInput(
         session_id=str(session.id),
         scenario=session.scenario,
@@ -462,11 +645,14 @@ async def direct(
     await db.commit()  # nothing held while the model writes
     try:
         output = await manager.manage(context)
-        unfair = luck_problem(output.calls, context.chance) if acting else None
-        if unfair:  # once more, told why; then give up rather than show an unfair result
-            output = await manager.manage(context.model_copy(update={"refused": unfair}))
-            if luck_problem(output.calls, context.chance):
-                raise DirectionUnavailable("no fair outcome could be decided; try again")
+        if acting:
+            calls, problem = settle_luck(output.calls, context.chance)
+            if problem:  # once more, told why; then give up rather than guess
+                output = await manager.manage(context.model_copy(update={"refused": problem}))
+                calls, problem = settle_luck(output.calls, context.chance)
+                if problem:
+                    raise DirectionUnavailable("no outcome could be decided; try again")
+            output = output.model_copy(update={"calls": calls})
     except ProviderError as exc:
         raise DirectionUnavailable("the scene manager could not be reached; try again") from exc
     refused = next((c for c in output.calls if c.name == "cannot_do"), None)
@@ -475,9 +661,10 @@ async def direct(
 
     session = await _load(db, owner, session_id, for_update=True)  # ordered against the scene job
     try:
-        row = await latest(db, session.id)
-        if row is None:
+        fresh = await latest(db, session.id)
+        if fresh is None:
             raise NothingToDirect("the scene is gone")
+        row = fresh
         state = SceneState.model_validate(row.state)
         new, applied = scene_rules.apply_calls(
             state, output.calls, reply_turn_id=str(reply_id), narration="direction", repeat_ok=acting
@@ -517,7 +704,11 @@ async def direct(
     except BaseException:
         await db.rollback()
         raise
-    return await session_scene(db, owner, session_id)
+    # The referee said the partner would act on it at once (ADR 039).
+    responds = acting and any(
+        a.ok and a.name == "narrate" and a.arguments.get("partner_responds") is True for a in applied
+    )
+    return await session_scene(db, owner, session_id), responds
 
 
 async def session_scene(db: AsyncSession, owner: User, session_id: uuid.UUID) -> SessionScene:

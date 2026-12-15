@@ -35,6 +35,7 @@ def _to_me(user: User, profile: Profile) -> Me:
             explanation_language=profile.explanation_language,
             skill_level=profile.skill_level,
             display=DisplayPreferences.model_validate(profile.display_preferences),
+            partner_thinks=profile.partner_thinks,
         ),
     )
 
@@ -55,6 +56,8 @@ async def update_preferences(db: AsyncSession, user: User, update: PreferencesUp
         profile.skill_level = update.skill_level
     if update.display is not None:
         profile.display_preferences = update.display.model_dump()
+    if update.partner_thinks is not None:
+        profile.partner_thinks = update.partner_thinks
     await db.commit()
     await db.refresh(profile)
     return _to_me(user, profile)

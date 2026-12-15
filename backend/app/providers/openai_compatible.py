@@ -26,14 +26,16 @@ from app.prompts import objectives as objectives_prompt
 from app.prompts import scene_manager as scene_prompt
 from app.prompts import session_summary as summary_prompt
 from app.prompts import session_title as title_prompt
+from app.prompts import story as story_prompt
 from app.prompts import study as study_prompt
 from app.prompts import suggestions as suggestions_prompt
 from app.prompts import translation as translation_prompt
 from app.prompts import voice_casting as voice_prompt
 from app.prompts.conversation import PROMPT_VERSION, build_messages
+from app.providers.breaker import Breaker, CircuitOpen
 from app.providers.chat_client import ChatClient, adapter_model_id
 from app.providers.errors import ProviderError, ProviderErrorCode
-from app.providers.http import json_body, make_client, send, status_error
+from app.providers.http import circuit_open, json_body, make_client, send, status_error
 from app.providers.protocols import DeltaCallback
 from app.providers.style_models import select_model
 from app.providers.types import (
@@ -63,6 +65,9 @@ from app.providers.types import (
     SessionAnalysisOutput,
     SessionTitleInput,
     SessionTitleOutput,
+    StoryReviewInput,
+    StoryReviewOutput,
+    StoryTip,
     StudySuggestionInput,
     StudySuggestionOutput,
     SuggestedPoint,
@@ -101,10 +106,19 @@ class OpenAICompatibleConversationModel:
         level_adapters: dict[str, str] | None = None,
         blend_adapters: bool = False,
         reasoning_effort: str | None = None,
+        thinking_effort: str | None = None,
+        thinking_tokens: int = 2000,
+        thinking_timeout_seconds: float = 90.0,
         llama_server: bool = False,
         transport: httpx.AsyncBaseTransport | None = None,
+        breaker: Breaker | None = None,
     ) -> None:
         self.model_id = model_id
+        # A learner who chose a slower, thinking partner (``context.thinking``): the effort sent
+        # instead, with room for the hidden reasoning and more time. None: not offered.
+        self.thinking_effort = thinking_effort
+        self._thinking_tokens = thinking_tokens
+        self._thinking_timeout = thinking_timeout_seconds
         self._style_models = dict(style_models or {})
         self._level_adapters = dict(level_adapters or {})
         self._blend_adapters = blend_adapters
@@ -123,6 +137,7 @@ class OpenAICompatibleConversationModel:
             timeout_seconds=timeout_seconds,
             llama_server=llama_server,
             transport=transport,
+            breaker=breaker,
         )
 
     def _error(self, code: ProviderErrorCode, message: str) -> ProviderError:
@@ -144,17 +159,29 @@ class OpenAICompatibleConversationModel:
             provider=PROVIDER,
         )
 
-    async def generate(self, context: ConversationContext) -> ConversationReply:
-        requested, adapters = self._select(context)
-        body = {
+    def _thinks(self, context: ConversationContext) -> bool:
+        return context.thinking and self.thinking_effort is not None
+
+    def _body(self, context: ConversationContext, requested: str, *, stream: bool) -> dict[str, Any]:
+        thinks = self._thinks(context)
+        return {
             "model": requested,
             "messages": build_messages(context),
-            "max_tokens": self._max_tokens,
+            # The hidden reasoning counts against max_tokens: room for it, or the reply is cut off.
+            "max_tokens": self._max_tokens + (self._thinking_tokens if thinks else 0),
             "temperature": self._temperature,
-            "stream": False,
+            "stream": stream,
+            **({"stream_options": {"include_usage": True}} if stream else {}),
             **self._extra,
+            **({"reasoning_effort": self.thinking_effort} if thinks else {}),
         }
-        response = await self._client.post(body, adapters=adapters)
+
+    async def generate(self, context: ConversationContext) -> ConversationReply:
+        requested, adapters = self._select(context)
+        body = self._body(context, requested, stream=False)
+        response = await self._client.post(
+            body, adapters=adapters, time_limit=self._thinking_timeout if self._thinks(context) else None
+        )
         data = json_body(response, role=self.role, provider=PROVIDER)
         try:
             content = data["choices"][0]["message"]["content"]
@@ -186,15 +213,8 @@ class OpenAICompatibleConversationModel:
         """Server-sent Chat Completions stream (``stream: true``). The whole call is bounded by
         the conversation timeout, not just each read."""
         requested, adapters = self._select(context)
-        body = {
-            "model": requested,
-            "messages": build_messages(context),
-            "max_tokens": self._max_tokens,
-            "temperature": self._temperature,
-            "stream": True,
-            "stream_options": {"include_usage": True},
-            **self._extra,
-        }
+        body = self._body(context, requested, stream=True)
+        limit = self._thinking_timeout if self._thinks(context) else self._timeout_seconds
         think = ThinkFilter()
         parts: list[str] = []
         usage: dict[str, Any] = {}
@@ -206,8 +226,10 @@ class OpenAICompatibleConversationModel:
                 await on_delta(text)
 
         try:
-            async with asyncio.timeout(self._timeout_seconds):
-                async with await self._client.stream(body, adapters=adapters) as response:
+            async with asyncio.timeout(limit):
+                async with await self._client.stream(
+                    body, adapters=adapters, time_limit=limit if self._thinks(context) else None
+                ) as response:
                     code = status_error(response.status_code)
                     if code is not None:
                         raise self._error(code, f"HTTP {response.status_code}")
@@ -233,6 +255,8 @@ class OpenAICompatibleConversationModel:
                             await emit(think.feed(delta))
         except TimeoutError:
             raise self._error(ProviderErrorCode.TIMEOUT, "stream timed out") from None
+        except CircuitOpen as exc:
+            raise circuit_open(exc, role=self.role, provider=PROVIDER) from None
         except httpx.TimeoutException:
             raise self._error(ProviderErrorCode.TIMEOUT, "request timed out") from None
         except httpx.TransportError as exc:
@@ -276,10 +300,11 @@ class OpenAICompatibleSpeechRecognizer:
         api_key: str | None,
         timeout_seconds: float,
         transport: httpx.AsyncBaseTransport | None = None,
+        breaker: Breaker | None = None,
     ) -> None:
         self.model_id = model_id
         self._client = make_client(
-            base_url, timeout_seconds=timeout_seconds, api_key=api_key, transport=transport
+            base_url, timeout_seconds=timeout_seconds, api_key=api_key, transport=transport, breaker=breaker
         )
 
     async def aclose(self) -> None:
@@ -351,6 +376,7 @@ class OpenAICompatibleAnalysisModel:
         summary_reasoning_effort: str | None = None,
         llama_server: bool = False,
         transport: httpx.AsyncBaseTransport | None = None,
+        breaker: Breaker | None = None,
     ) -> None:
         self.model_id = model_id
         self._max_tokens = max_tokens
@@ -369,6 +395,7 @@ class OpenAICompatibleAnalysisModel:
             timeout_seconds=timeout_seconds,
             llama_server=llama_server,
             transport=transport,
+            breaker=breaker,
         )
 
     def _error(self, code: ProviderErrorCode, message: str) -> ProviderError:
@@ -628,6 +655,23 @@ class OpenAICompatibleAnalysisModel:
             usage=usage,
         )
 
+    async def review_story(self, context: StoryReviewInput) -> StoryReviewOutput:
+        """The story told again and tips (ADR 036); the caller checks the quotes."""
+        wire, data, usage = await self._structured(
+            story_prompt.messages(context), story_prompt.WireStory, "story_review", story_prompt.schema()
+        )
+        return StoryReviewOutput(
+            polished=wire.polished,
+            tips=tuple(
+                StoryTip(kind=t.kind, tip=t.tip, quote=t.quote, better=t.better)
+                for t in wire.tips[: story_prompt.MAX_TIPS]
+            ),
+            provider=PROVIDER,
+            model_id=str(data.get("model") or self.model_id),
+            prompt_version=story_prompt.STORY_PROMPT_VERSION,
+            usage=usage,
+        )
+
     async def write_drill(self, context: DrillInput) -> DrillOutput:
         """One grammar exercise (ADR 033); the caller checks it before showing it."""
         wire, data, usage = await self._structured(
@@ -715,6 +759,7 @@ class OpenAICompatibleSceneManager:
         reasoning_effort: str | None = None,
         llama_server: bool = False,
         transport: httpx.AsyncBaseTransport | None = None,
+        breaker: Breaker | None = None,
     ) -> None:
         self.model_id = model_id
         self._temperature = temperature
@@ -727,6 +772,7 @@ class OpenAICompatibleSceneManager:
             timeout_seconds=timeout_seconds,
             llama_server=llama_server,
             transport=transport,
+            breaker=breaker,
         )
 
     def _error(self, code: ProviderErrorCode, message: str) -> ProviderError:
@@ -745,6 +791,8 @@ class OpenAICompatibleSceneManager:
             else self._temperature,
             "max_tokens": 400,
             "stream": False,
+            # A /poke must do something (ADR 037): the model may not answer without a call.
+            **({"tool_choice": "required"} if context.poked else {}),
             **({"reasoning_effort": self._reasoning_effort} if self._reasoning_effort else {}),
         }
         response = await self._client.post(body)
@@ -783,6 +831,10 @@ class OpenAICompatibleSceneManager:
             if context.narration
             else scene_prompt.LOCATE_PROMPT_VERSION
             if context.locate
+            else scene_prompt.POKE_PROMPT_VERSION
+            if context.action and context.poked
+            else scene_prompt.RESPOND_PROMPT_VERSION
+            if context.action and context.responding
             else scene_prompt.ACTION_PROMPT_VERSION
             if context.action
             else scene_prompt.MOVES_PROMPT_VERSION

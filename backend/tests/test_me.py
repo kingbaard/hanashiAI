@@ -16,7 +16,9 @@ async def test_me_is_the_seeded_demo_user(api: httpx.AsyncClient) -> None:
         "explanation_language": "en",
         "skill_level": "beginner",
         "display": {"furigana": True},
+        "partner_thinks": False,
     }
+    assert body["partner_thinking_available"] is False  # not configured in tests
     assert (await api.get("/api/v1/me")).json()["id"] == body["id"]  # stable identity
 
 
@@ -34,6 +36,7 @@ async def test_partial_update_persists(api: httpx.AsyncClient) -> None:
         "explanation_language": "ja",
         "skill_level": "intermediate",
         "display": {"furigana": False},
+        "partner_thinks": False,
     }
 
 
@@ -88,3 +91,28 @@ async def test_missing_demo_user_is_503(client_factory, migrated_db_url: str) ->
         r = await client.get("/api/v1/me")
     assert r.status_code == 503
     assert r.json()["error"]["code"] == "not_ready"
+
+
+async def test_the_partner_may_think_from_the_next_reply(api: httpx.AsyncClient, job_ctx: object) -> None:
+    """ADR 038: the choice is stored, and the next reply's request says so."""
+    from typing import Any
+
+    from app.providers.fake import FakeConversationModel
+    from tests.conftest import drain
+    from tests.test_analysis import _say, _session, with_providers
+
+    partner = FakeConversationModel("fake-conversation")
+    ctx: Any = with_providers(job_ctx, conversation=partner)
+    sid = await _session(api)
+    await _say(api, sid, "こんにちは。")
+    await drain(ctx, "voice")
+    assert partner.inputs[-1].thinking is False
+    r = await api.patch("/api/v1/me/preferences", json={"partner_thinks": True})
+    assert r.status_code == 200 and r.json()["preferences"]["partner_thinks"] is True
+    await _say(api, sid, "元気？")
+    await drain(ctx, "voice")
+    assert partner.inputs[-1].thinking is True  # same session, next reply
+    bad = await api.patch(
+        "/api/v1/me/preferences", json={"partner_thinks": True}, headers={"Origin": "https://evil.example"}
+    )
+    assert bad.status_code == 403

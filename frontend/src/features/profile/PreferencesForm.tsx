@@ -10,6 +10,7 @@ export function PreferencesForm() {
   const [draft, setDraft] = useState<Preferences | null>(null);
   const [status, setStatus] = useState<string>("");
   const [saving, setSaving] = useState(false);
+  const [thinkingAvailable, setThinkingAvailable] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -18,6 +19,7 @@ export function PreferencesForm() {
       if (data) {
         setSaved(data.preferences);
         setDraft(data.preferences);
+        setThinkingAvailable(data.partner_thinking_available ?? false);
       } else setStatus(errorMessage(error, "Could not load preferences."));
     });
     return () => {
@@ -35,7 +37,9 @@ export function PreferencesForm() {
     if (data) {
       setSaved(data.preferences);
       setDraft(data.preferences);
-      setStatus("Preferences saved. They apply to sessions you start from now on.");
+      setStatus(
+        "Preferences saved. They apply to sessions you start from now on; a thinking partner applies from the next reply.",
+      );
     } else {
       setStatus(errorMessage(error, "Could not save preferences."));
     }
@@ -97,6 +101,21 @@ export function PreferencesForm() {
               )
             </span>
           </label>
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              checked={draft.partner_thinks ?? false}
+              disabled={!thinkingAvailable}
+              aria-describedby={`${id}-think`}
+              onChange={(e) => setDraft({ ...draft, partner_thinks: e.target.checked })}
+            />
+            <span>Let your partner think before replying</span>
+          </label>
+          <p id={`${id}-think`} className="hint">
+            {thinkingAvailable
+              ? "Slower: each reply takes a few seconds more. Replies may follow the conversation better."
+              : "Not available: the conversation model on this server is not set up to think."}
+          </p>
           <div className="actions">
             <button type="submit" className="primary" disabled={!dirty || saving}>
               Save preferences

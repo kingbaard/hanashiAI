@@ -21,6 +21,8 @@ from app.core.settings import (
     Settings,
 )
 from app.domain.voices import Voice
+from app.providers.breaker import Breaker, Breakers
+from app.providers.embeddings import FakeEmbeddingModel, OpenAICompatibleEmbeddingModel
 from app.providers.errors import ProviderError, ProviderErrorCode
 from app.providers.fake import (
     FAKE_VOICES,
@@ -43,6 +45,7 @@ from app.providers.protocols import (
     AnalysisModel,
     ConversationModel,
     DictionaryProvider,
+    EmbeddingModel,
     SceneManager,
     SpeechRecognizer,
     SpeechSynthesizer,
@@ -68,6 +71,8 @@ class ProviderSet:
     tts_config: ModelRoleConfig
     scene_manager_config: ModelRoleConfig
     tts_voices: tuple[Voice, ...] = ()  # offered for the partner (ADR 019); empty: no choice
+    breakers: Breakers | None = None  # this process's circuit breakers (ADR 040)
+    embedding: EmbeddingModel | None = None  # the partner's memory (ADR 041); None: off
 
 
 def _require(value: str | None, *, role: str, provider: str, name: str) -> str:
@@ -76,6 +81,15 @@ def _require(value: str | None, *, role: str, provider: str, name: str) -> str:
             ProviderErrorCode.CONFIGURATION_ERROR, role=role, provider=provider, message=f"{name} is not set"
         )
     return value
+
+
+# The breakers of the ProviderSet being built (ADR 040). Factories take only settings, so
+# build_providers sets this while it runs; each ProviderSet gets its own, so tests never share one.
+_building: Breakers | None = None
+
+
+def _breaker(url: str | None, role: str) -> Breaker | None:
+    return _building.for_url(url, role) if _building else None
 
 
 def _openai_compatible_asr(settings: Settings) -> SpeechRecognizer:
@@ -87,6 +101,7 @@ def _openai_compatible_asr(settings: Settings) -> SpeechRecognizer:
         model_id=settings.asr_model,
         api_key=key.get_secret_value() if key else None,
         timeout_seconds=settings.asr_timeout_seconds,
+        breaker=_breaker(settings.asr_base_url, "asr"),
     )
 
 
@@ -94,6 +109,7 @@ def _voicevox_tts(settings: Settings) -> SpeechSynthesizer:
     return VoicevoxSpeechSynthesizer(
         base_url=_require(settings.tts_base_url, role="tts", provider=VOICEVOX_PROVIDER, name="TTS_BASE_URL"),
         timeout_seconds=settings.tts_timeout_seconds,
+        breaker=_breaker(settings.tts_base_url, "tts"),
     )
 
 
@@ -116,10 +132,14 @@ def _openai_compatible_conversation(settings: Settings) -> ConversationModel:
         model_id=settings.conversation_model,
         api_key=key.get_secret_value() if key else None,
         timeout_seconds=settings.conversation_timeout_seconds,
+        breaker=_breaker(settings.conversation_base_url, "conversation"),
         max_tokens=settings.conversation_max_tokens,
         temperature=settings.conversation_temperature,
         style_models=settings.conversation_style_models,
         reasoning_effort=settings.conversation_reasoning_effort,
+        thinking_effort=settings.conversation_thinking_effort,
+        thinking_tokens=settings.conversation_thinking_tokens,
+        thinking_timeout_seconds=settings.conversation_thinking_timeout_seconds,
         level_adapters=settings.conversation_level_adapters,
         blend_adapters=settings.conversation_blend_adapters,
         llama_server=settings.on_llama_server(settings.conversation_base_url),
@@ -139,6 +159,7 @@ def _openai_compatible_analysis(settings: Settings) -> AnalysisModel:
         model_id=settings.analysis_model,
         api_key=key.get_secret_value() if key else None,
         timeout_seconds=settings.analysis_timeout_seconds,
+        breaker=_breaker(settings.analysis_base_url, "analysis"),
         max_tokens=settings.analysis_max_tokens,
         temperature=settings.analysis_temperature,
         response_format=settings.analysis_response_format,
@@ -167,6 +188,7 @@ def _openai_compatible_scene_manager(settings: Settings) -> SceneManager:
         model_id=settings.scene_manager_model,
         api_key=key.get_secret_value() if key else None,
         timeout_seconds=settings.scene_manager_timeout_seconds,
+        breaker=_breaker(settings.scene_manager_base_url, "scene_manager"),
         temperature=settings.scene_manager_temperature,
         reasoning_effort=settings.scene_manager_reasoning_effort,
         llama_server=settings.on_llama_server(settings.scene_manager_base_url),
@@ -235,7 +257,41 @@ def _resolve_settings[T](
     return factory(settings)
 
 
+def _embedding(settings: Settings, breakers: Breakers) -> EmbeddingModel | None:
+    if settings.embedding_provider == "none":
+        return None
+    if settings.embedding_provider == "fake":
+        return FakeEmbeddingModel(settings.embedding_model)
+    url = _require(
+        settings.embedding_base_url,
+        role="embedding",
+        provider=OPENAI_COMPATIBLE_PROVIDER,
+        name="EMBEDDING_BASE_URL",
+    )
+    key = settings.embedding_api_key
+    return OpenAICompatibleEmbeddingModel(
+        base_url=url,
+        model_id=settings.embedding_model,
+        api_key=key.get_secret_value() if key else None,
+        timeout_seconds=settings.embedding_timeout_seconds,
+        query_prefix=settings.embedding_query_prefix,
+        passage_prefix=settings.embedding_passage_prefix,
+        breaker=breakers.for_url(url, "embedding"),
+    )
+
+
 def build_providers(settings: Settings) -> ProviderSet:
+    global _building
+    _building = Breakers(
+        failures_to_open=settings.breaker_failures_to_open, open_seconds=settings.breaker_open_seconds
+    )
+    try:
+        return _build(settings, _building)
+    finally:
+        _building = None
+
+
+def _build(settings: Settings, breakers: Breakers) -> ProviderSet:
     asr_cfg = settings.role("asr")
     conv_cfg = settings.role("conversation")
     analysis_cfg = settings.role("analysis")
@@ -255,7 +311,9 @@ def build_providers(settings: Settings) -> ProviderSet:
         tts = RoutedSpeechSynthesizer(
             tts,
             StyleBertVits2SpeechSynthesizer(
-                base_url=settings.sbv2_base_url, timeout_seconds=settings.tts_timeout_seconds
+                base_url=settings.sbv2_base_url,
+                timeout_seconds=settings.tts_timeout_seconds,
+                breaker=breakers.for_url(settings.sbv2_base_url, "tts"),
             ),
         )
         voices = (*voices, *SBV2_VOICES)
@@ -273,4 +331,6 @@ def build_providers(settings: Settings) -> ProviderSet:
         tts_config=tts_cfg,
         scene_manager_config=scene_cfg,
         tts_voices=voices,
+        breakers=breakers,
+        embedding=_embedding(settings, breakers),
     )

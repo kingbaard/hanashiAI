@@ -75,24 +75,45 @@ paths:
         '503': {$ref: '#/components/responses/NotReady'}
   /api/v1/me/preferences:
     patch:
-      tags: [me]
-      summary: Update preferences
-      description: Partial update of profile preferences (FR-002). Applies to sessions started afterwards.
+      tags:
+      - me
+      summary: Update Preferences
+      description: 'Partially update profile preferences. Applies to sessions started
+        afterwards, except
+  
+        ``partner_thinks``, which applies from the next reply.'
       operationId: updatePreferences
       requestBody:
-        required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/PreferencesUpdate'}
+            schema:
+              $ref: '#/components/schemas/PreferencesUpdate'
+        required: true
       responses:
         '200':
-          description: Updated user
+          description: Successful Response
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/Me'}
-        '403': {$ref: '#/components/responses/OriginNotAllowed'}
-        '422': {$ref: '#/components/responses/ValidationFailed'}
-        '503': {$ref: '#/components/responses/NotReady'}
+              schema:
+                $ref: '#/components/schemas/Me'
+        '403':
+          description: Origin not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/scenarios:
     get:
       tags: [sessions]
@@ -105,6 +126,23 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ScenarioList'}
+  /api/v1/story-prompts:
+    get:
+      tags:
+      - sessions
+      summary: List Story Prompts
+      description: 'Ideas for a story (ADR 036), for a learner who cannot think of one;
+        the browser picks one
+  
+        at random.'
+      operationId: listStoryPrompts
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoryPromptList'
   /api/v1/speaking-styles:
     get:
       tags:
@@ -638,6 +676,165 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '503':
           description: Not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sessions/{session_id}/scene/poke:
+    post:
+      tags:
+      - sessions
+      summary: Poke Partner
+      description: 'The learner''s /poke (ADR 037): the partner does something that
+        suits the moment, first anything
+  
+        they said they would do, shown as their action after the latest reply; then
+        they may say
+  
+        something with it (``reaction_turn_id``). 409 ``nothing_to_direct`` before the
+        partner has
+  
+        replied, ``cannot_direct`` if nothing fitting was found; 503 ``direction_unavailable``.'
+      operationId: pokePartner
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Session Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SceneActResult'
+        '403':
+          description: Origin not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sessions/{session_id}/story:
+    get:
+      tags:
+      - sessions
+      summary: Get Story Review
+      description: 'The review of a storytelling session (ADR 036): ``waiting`` until
+        it ends, then written in the
+  
+        background. 409 ``not_storytelling`` for other scenarios.'
+      operationId: getStoryReview
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Session Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoryReviewOut'
+        '403':
+          description: Origin not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sessions/{session_id}/story/again:
+    post:
+      tags:
+      - sessions
+      summary: Review Story Again
+      description: 'Write the story review again, after a failure or an edit (ADR 036).
+        409 before the session
+  
+        has ended.'
+      operationId: reviewStoryAgain
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Session Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoryReviewOut'
+        '403':
+          description: Origin not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
           content:
             application/json:
               schema:
@@ -2383,7 +2580,26 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ReadinessCheck'
+        breakers:
+          type: array
+          description: Circuit breakers of this process's model and speech services, by the roles that use them (ADR 040). Reported, not checked.
+          items:
+            $ref: '#/components/schemas/BreakerState'
+          default: []
       required: [status, checks]
+    BreakerState:
+      type: object
+      properties:
+        roles:
+          type: array
+          items: {type: string}
+        state:
+          type: string
+          enum: [closed, open, half_open]
+        failures:
+          type: integer
+          description: Failures in a row.
+      required: [roles, state, failures]
     ErrorDetail:
       properties:
         code:
@@ -2446,27 +2662,78 @@ components:
       properties:
         furigana: {type: boolean, default: true}
     Preferences:
-      type: object
       properties:
-        explanation_language: {type: string, enum: [en, ja]}
-        skill_level: {type: string, enum: [beginner, intermediate, advanced]}
-        display: {$ref: '#/components/schemas/DisplayPreferences'}
-      required: [explanation_language, skill_level, display]
+        explanation_language:
+          type: string
+          enum:
+          - en
+          - ja
+          title: Explanation Language
+        skill_level:
+          type: string
+          enum:
+          - beginner
+          - intermediate
+          - advanced
+          title: Skill Level
+        display:
+          $ref: '#/components/schemas/DisplayPreferences'
+        partner_thinks:
+          type: boolean
+          title: Partner Thinks
+          default: false
+      type: object
+      required:
+      - explanation_language
+      - skill_level
+      - display
+      title: Preferences
     Me:
-      type: object
       properties:
-        id: {type: string, format: uuid}
-        is_demo: {type: boolean, description: Always true while authentication is deferred (ADR 002).}
-        preferences: {$ref: '#/components/schemas/Preferences'}
-      required: [id, is_demo, preferences]
+        id:
+          type: string
+          format: uuid
+          title: Id
+        is_demo:
+          type: boolean
+          title: Is Demo
+        preferences:
+          $ref: '#/components/schemas/Preferences'
+        partner_thinking_available:
+          type: boolean
+          title: Partner Thinking Available
+          default: false
+      type: object
+      required:
+      - id
+      - is_demo
+      - preferences
+      title: Me
     PreferencesUpdate:
-      type: object
-      description: At least one field; omitted fields are unchanged; null is rejected.
-      additionalProperties: false
       properties:
-        explanation_language: {type: string, enum: [en, ja]}
-        skill_level: {type: string, enum: [beginner, intermediate, advanced]}
-        display: {$ref: '#/components/schemas/DisplayPreferences'}
+        explanation_language:
+          type: string
+          enum:
+          - en
+          - ja
+          title: Explanation Language
+        skill_level:
+          type: string
+          enum:
+          - beginner
+          - intermediate
+          - advanced
+          title: Skill Level
+        display:
+          $ref: '#/components/schemas/DisplayPreferences'
+          title: Display
+        partner_thinks:
+          type: boolean
+          title: Partner Thinks
+      additionalProperties: false
+      type: object
+      title: PreferencesUpdate
+      description: 'Partial update: omitted fields are unchanged.'
     ScenarioOut:
       type: object
       properties:
@@ -3337,6 +3604,138 @@ components:
         if they chose to
     
         speak at once.'
+    StoryPromptOut:
+      properties:
+        en:
+          type: string
+          title: En
+        ja:
+          type: string
+          title: Ja
+      type: object
+      required:
+      - en
+      - ja
+      title: StoryPromptOut
+    StoryPromptList:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/StoryPromptOut'
+          type: array
+          title: Items
+      type: object
+      required:
+      - items
+      title: StoryPromptList
+      description: Ideas for a story when the learner cannot think of one (ADR 036).
+    StoryTipOut:
+      properties:
+        kind:
+          type: string
+          enum:
+          - connecting
+          - tense
+          - order
+          - detail
+          - ending
+          - other
+          title: Kind
+        tip:
+          type: string
+          title: Tip
+        quote:
+          type: string
+          title: Quote
+          description: The learner's exact words it is about; empty for the whole story.
+        better:
+          type: string
+          title: Better
+        turn_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Turn Id
+          description: The learner turn the quote is from.
+      type: object
+      required:
+      - kind
+      - tip
+      - quote
+      - better
+      - turn_id
+      title: StoryTipOut
+    StoryReviewOut:
+      properties:
+        state:
+          type: string
+          enum:
+          - waiting
+          - pending
+          - ready
+          - failed
+          - too_short
+          title: State
+        topic:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Topic
+        story:
+          items:
+            type: string
+          type: array
+          title: Story
+          description: The learner's lines, in order, as they read now.
+        polished:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Polished
+          description: 'The story told again by the analysis model: one good version.'
+        tips:
+          items:
+            $ref: '#/components/schemas/StoryTipOut'
+          type: array
+          title: Tips
+        dropped:
+          type: integer
+          title: Dropped
+          description: Tips left out because their quote is not in what the learner said.
+        stale:
+          type: boolean
+          title: Stale
+        model_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Model Id
+        prompt_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Prompt Version
+        is_fixture:
+          type: boolean
+          title: Is Fixture
+      type: object
+      required:
+      - state
+      - topic
+      - story
+      - polished
+      - tips
+      - dropped
+      - stale
+      - model_id
+      - prompt_version
+      - is_fixture
+      title: StoryReviewOut
+      description: '``waiting`` until the session ends; ``too_short`` if there was too
+        little story to review.
+    
+        ``stale`` when the learner''s lines have been edited since it was written.'
     SessionSetup:
       properties:
         situation:
@@ -3381,6 +3780,14 @@ components:
           title: Learner
           description: Who the learner is in this conversation (job, where from, ...),
             in any language.
+        story:
+          anyOf:
+          - type: string
+            maxLength: 300
+          - type: 'null'
+          title: Story
+          description: What the learner wants to tell a story about (ADR 036), in any
+            language.
         group:
           anyOf:
           - type: boolean

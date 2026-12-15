@@ -10,6 +10,7 @@ from typing import Any
 
 import httpx
 
+from app.providers.breaker import Breaker, BreakerTransport, CircuitOpen
 from app.providers.errors import ProviderError, ProviderErrorCode
 
 
@@ -19,7 +20,10 @@ def make_client(
     timeout_seconds: float,
     api_key: str | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
+    breaker: Breaker | None = None,
 ) -> httpx.AsyncClient:
+    if breaker is not None:  # ADR 040
+        transport = BreakerTransport(transport or httpx.AsyncHTTPTransport(), breaker)
     return httpx.AsyncClient(
         base_url=base_url.rstrip("/") + "/",
         headers={"Authorization": f"Bearer {api_key}"} if api_key else {},
@@ -50,6 +54,8 @@ async def send(request: Awaitable[httpx.Response], *, role: str, provider: str) 
     """Await an httpx request and convert transport failures and error statuses to ProviderError."""
     try:
         response = await request
+    except CircuitOpen as exc:
+        raise circuit_open(exc, role=role, provider=provider) from None
     except httpx.TimeoutException:
         raise ProviderError(
             ProviderErrorCode.TIMEOUT, role=role, provider=provider, message="request timed out"
@@ -62,6 +68,13 @@ async def send(request: Awaitable[httpx.Response], *, role: str, provider: str) 
     if code is not None:
         raise ProviderError(code, role=role, provider=provider, message=f"HTTP {response.status_code}")
     return response
+
+
+def circuit_open(exc: CircuitOpen, *, role: str, provider: str) -> ProviderError:
+    """UNAVAILABLE, failing fast, with when the service may be tried again (ADR 040)."""
+    error = ProviderError(ProviderErrorCode.UNAVAILABLE, role=role, provider=provider, message=str(exc))
+    error.retry_after = exc.retry_after
+    return error
 
 
 def json_body(response: httpx.Response, *, role: str, provider: str) -> Any:

@@ -19,6 +19,7 @@ from app.db.models import AnalysisRun, ConversationSession, TranscriptRevision, 
 from app.db.models import Turn as TurnRow
 from app.schemas.turns import Transcript, TranscriptUpdate
 from app.schemas.turns import TranscriptRevision as RevisionView
+from app.services import memory
 from app.services.errors import DomainError
 from app.services.turns import _owned_session, _owned_turn, enqueue_analysis, is_confirmed
 
@@ -135,6 +136,11 @@ async def update_transcript(
                 .values(analysis_generation=ConversationSession.analysis_generation + 1)
             )
             await enqueue_analysis(db, turn.id, number, max_attempts=max_attempts)
+            # Memory made from the old text stops being recalled at once (revision check). If the
+            # turn has memory, or its embedding was queued (it may be running now and will drop
+            # its stale write), the new text is embedded in its place (ADR 041).
+            if await memory.was_embedded(db, turn.id):
+                await memory.enqueue_embed(db, turn.id, number, max_attempts=max_attempts)
         await db.commit()
     except BaseException:
         await db.rollback()

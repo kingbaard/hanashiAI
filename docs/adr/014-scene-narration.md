@@ -54,3 +54,30 @@ narration request took about 0.3 s. The record check stayed at 22 of 24.
   an event (without the note, none). **Known miss:** reacting to the event instead of
   answering a direct question (「ご注文はお決まりですか」→「あ、猫がいますね。」) is still marked as not
   answering; a stricter rule did not change it.
+
+## Revision 2026-12-14: events that fit the place, or none
+
+**Why:** the learner found events "too random", sometimes against the setting or the talk. Each event
+was the next idea dealt from the scenario's list, and the manager was told to use "a similar one" if
+it could not happen, so it nearly always produced one: a dog barking in a spaceship cockpit, a
+sweet-potato truck heard in a quiet library, wind and a truck during a worried talk about surgery.
+
+**Change** (`narration-prompt-5`): the manager gets four of the scenario's ideas as *suggestions*
+(`SceneManagerInput.ideas`, `happenings.next_ideas`) and the current setting. The event must be
+possible exactly there; it uses a suggestion that fits, or writes a small one of its own that does.
+It calls `nothing_happens` when the talk is sad, worried or serious, or ending. Frequency is
+unchanged (`SCENE_NARRATION_MIN_REPLIES`, default 3). Storytelling has no events (ADR 036).
+
+**Check** (Gemma 4 12B, 8 places × 2 seeds, read by hand; a scratch script, not a reviewed eval):
+
+| | Fits the place and talk | Quiet, correctly (worried talk) | Quiet, though one could fit | Does not fit |
+| --- | --- | --- | --- | --- |
+| Before | 6 | 0 | 1 | 9 (8 if a phone in the hut counts) |
+| After | 7 | 2 | 5 | 2 (1 if a phone in the hut counts) |
+
+After: printer and flickering lights in an office at night, steam from a ramen kitchen, a station
+clock, a phone ringing in a library; nothing during the talk about surgery. Still odd: a cat in the
+library; a phone in a snowed-in hut is borderline. In unusual places (spaceship, karaoke room) the
+model now mostly lets nothing happen rather than writing its own event, so events there are rarer.
+An intermediate wording that also allowed "nothing would naturally happen" made it quiet in 14 of
+16 cases, including the office and the station, and was not kept.

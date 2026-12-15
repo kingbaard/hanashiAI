@@ -33,6 +33,33 @@ describe("PreferencesForm", () => {
     expect(save).toBeDisabled();
   });
 
+  it("offers a thinking partner only where the server can think", async () => {
+    const calls = mockApi({
+      "GET /api/v1/me": () => ({ status: 200, body: { ...ME, partner_thinking_available: true } }),
+      "PATCH /api/v1/me/preferences": (body) => ({
+        status: 200,
+        body: { ...ME, partner_thinking_available: true, preferences: body },
+      }),
+    });
+    const user = userEvent.setup();
+    render(<PreferencesForm />);
+    const think = await screen.findByRole("checkbox", { name: /think before replying/ });
+    expect(think).toBeEnabled();
+    expect(think).toHaveAccessibleDescription(/Slower/);
+    await user.click(think);
+    await user.click(screen.getByRole("button", { name: "Save preferences" }));
+    expect(calls.find((c) => c.method === "PATCH")?.body).toMatchObject({ partner_thinks: true });
+    expect(await screen.findByRole("status")).toHaveTextContent("from the next reply");
+  });
+
+  it("shows the thinking option as unavailable when the server cannot think", async () => {
+    mockApi({ "GET /api/v1/me": () => ({ status: 200, body: ME }) });
+    render(<PreferencesForm />);
+    const think = await screen.findByRole("checkbox", { name: /think before replying/ });
+    expect(think).toBeDisabled();
+    expect(think).toHaveAccessibleDescription(/Not available/);
+  });
+
   it("reports a load failure", async () => {
     mockApi({
       "GET /api/v1/me": () => ({

@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Protocol, runtime_checkable
 
+from app.providers.embeddings import Embeddings, Purpose
 from app.providers.types import (
     AsrResult,
     ConversationContext,
@@ -28,6 +29,8 @@ from app.providers.types import (
     SessionAnalysisOutput,
     SessionTitleInput,
     SessionTitleOutput,
+    StoryReviewInput,
+    StoryReviewOutput,
     StudySuggestionInput,
     StudySuggestionOutput,
     SuggestionInput,
@@ -78,6 +81,10 @@ class AnalysisModel(Protocol):
         """Catalogue grammar points worth practising after a session (ADR 033)."""
         ...
 
+    async def review_story(self, context: StoryReviewInput) -> StoryReviewOutput:
+        """The learner's story told again naturally, and tips on telling it (ADR 036)."""
+        ...
+
     async def write_drill(self, context: DrillInput) -> DrillOutput:
         """One grammar exercise with model answers (ADR 033), checked by the caller."""
         ...
@@ -106,6 +113,17 @@ class SceneManager(Protocol):
     async def feel(self, context: SceneManagerInput) -> FeelingOutput:
         """How the partner feels after their latest reply (ADR 030), checked by the caller."""
         ...
+
+
+@runtime_checkable
+class EmbeddingModel(Protocol):
+    """Unit-length text embeddings for the partner's memory (ADR 041)."""
+
+    model_id: str
+
+    async def embed(self, texts: Sequence[str], *, purpose: Purpose) -> Embeddings: ...
+
+    async def aclose(self) -> None: ...
 
 
 @runtime_checkable

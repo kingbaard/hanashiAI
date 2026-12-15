@@ -28,6 +28,9 @@ class ProviderError(Exception):
         self.code = code
         self.role = role
         self.provider = provider
+        # Set when a circuit breaker refused the call: seconds until the service is tried again
+        # (ADR 040). Background jobs wait that long without spending an attempt.
+        self.retry_after: float | None = None
         super().__init__(f"[{role}/{provider}] {code.value}: {message}".rstrip(": "))
 
     @property

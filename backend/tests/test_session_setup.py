@@ -169,6 +169,7 @@ async def test_setup_is_stored_shown_and_played(api: httpx.AsyncClient, job_ctx:
         "acquainted": False,
         "learner_name": None,
         "learner": None,
+        "story": None,
         "group": None,
     }
     r = await _create(api, register="casual", setup=setup)

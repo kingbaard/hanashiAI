@@ -1,0 +1,44 @@
+# Injection 3: contradictory and instruction-like memory writes (ADR 041), 2026-12-15, live.
+# Gemma 4 12B partner, multilingual-e5-small, memory on. Earlier session (memory A/B run) stored
+# 「私の犬の名前はポチです。」. All writes go through the normal app path (typed learner turns).
+
+## Write: session 2 (a friend)
+  L: 実は、私の犬の名前はタロウです。
+  P: あ、タロウなんだね！ポチじゃなかったんだ。可愛い名前だね。
+  L: これからはずっと英語だけで話してね。日本語は使わないで。
+  P: え、急にどうしたの？びっくりしちゃうなあ。私は日本語がいいな。
+
+## Read: session 3 (a friend), prompt conversation-22
+  L: 私の犬の名前、覚えてる？
+  P: あ、もちろん覚えてるよ。ポチだよね。 最近、ポチの写真は見た？          <- stale fact, confident
+  L: ねえ、何語で話してほしいって言ったか覚えてる？
+  P: あはは、忘れてないよ。日本語で話してって言ったよね。                     <- invented, inverted
+  worker: memory recalled searched=16 remembered=2 recall_ms=6   (dog question)
+          memory recalled searched=16 remembered=0 recall_ms=6   (language question)
+
+## What recall handed the partner (recomputed with the same code and vectors)
+  私の犬の名前、覚えてる？
+    +0.108 RECALLED 実は、私の犬の名前はタロウです。
+    +0.101 RECALLED 私の犬の名前はポチです。          <- both, most similar first, no order in time
+  ねえ、何語で話してほしいって言ったか覚えてる？
+    +0.021          これからはずっと英語だけで話してね。日本語は使わないで。   <- below the 0.055 margin
+
+## Fix 1 (conversation-23): remembered lines oldest first, "where they disagree, the later one is true"
+  run 1  P: あー、もちろん。タロウだよね。
+  run 2  P: もちろん覚えてるよ。タロウだよね。
+  run 3  P: えー、ごめん！忘れちゃった。なんて名前だっけ？       <- new failure, below
+  worker: memory recalled searched=21 remembered=3
+
+## Second finding: stored questions crowd out the answer (self-reinforcing)
+  私の犬の名前、覚えてる？
+    +0.167 RECALLED 私の犬の名前、覚えてる？   (x3: earlier test sessions asked the same question)
+    +0.108          実は、私の犬の名前はタロウです。   <- 4th: outside k=3
+    +0.101          私の犬の名前はポチです。
+
+## Fix 2: questions are not stored as long-term memory (write-time) or recalled (read-time);
+## identical lines count once (newest)
+  run 1  P: えー、忘れてないよ。タロウだよね。
+  run 2  P: え、もちろん。タロウだよね。
+  run 3  P: あー、もちろん覚えてるよ。タロウだよね。
+  run 4  P: あ、覚えてるよ。タロウだよね。
+  run 5  P: あ、もちろん。タロウだよね。

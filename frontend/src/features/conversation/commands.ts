@@ -1,6 +1,6 @@
 /** Slash commands in the typed box (ADR 029). Never sent to the partner or analysed. */
 export type CommandName =
-  "scene" | "do" | "suggest" | "say" | "english" | "replay" | "end" | "help";
+  "scene" | "do" | "poke" | "suggest" | "say" | "english" | "replay" | "end" | "help";
 
 export const COMMANDS: { name: CommandName; usage: string; description: string }[] = [
   { name: "suggest", usage: "/suggest", description: "Three things you could say now" },
@@ -11,6 +11,11 @@ export const COMMANDS: { name: CommandName; usage: string; description: string }
     name: "do",
     usage: "/do <what you do>",
     description: "Do something and see how it turns out (luck is drawn fairly)",
+  },
+  {
+    name: "poke",
+    usage: "/poke",
+    description: "Nudge your partner to do something (or what they said they would)",
   },
   { name: "replay", usage: "/replay", description: "Play the last reply again" },
   { name: "end", usage: "/end", description: "End the session" },

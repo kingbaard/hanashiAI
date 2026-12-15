@@ -44,3 +44,7 @@
   --scene-fg: var(--scenario-work-fg);
   --scene-bg: var(--scenario-work-bg);
 }
+[data-scenario="storytelling"] {
+  --scene-fg: var(--scenario-story-fg);
+  --scene-bg: var(--scenario-story-bg);
+}

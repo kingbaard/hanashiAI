@@ -152,7 +152,7 @@ async def _run_case(case: dict[str, Any], manager: SceneManager, narration: bool
         checks["offer"] = (
             offered is None
             if wanted is None
-            else bool(offered) and any(w in offered.place.ja for w in wanted)
+            else offered is not None and any(w in offered.place.ja for w in wanted)
         )
     return {
         "id": case["id"],

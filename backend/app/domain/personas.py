@@ -322,6 +322,8 @@ def relationship(scenario: str, register: str, setup: SessionSetup | None = None
         return "colleague" if scenario == "work_school" else "friend"
     if scenario == "work_school":
         return "colleague"
+    if scenario == "storytelling":
+        return "friend"  # someone the learner would tell a story to (ADR 036)
     return "friend" if scenario == "free_conversation" and register == "casual" else "stranger"
 
 

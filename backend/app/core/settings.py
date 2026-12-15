@@ -81,8 +81,21 @@ class Settings(BaseSettings):
     # Optional ``reasoning_effort`` (e.g. "none"): a thinking model such as Gemma 4 must not
     # deliberate before a live reply (ADR 010); unset = not sent.
     conversation_reasoning_effort: str | None = None
-    # Bounded context window: most recent turns sent with each request (TDD §5.3).
-    conversation_history_turns: int = Field(default=20, ge=0, le=200)
+    # A learner may choose a slower partner that thinks before replying (ADR 038): the effort sent
+    # then (e.g. "medium"), with this many extra tokens for the hidden reasoning and this timeout.
+    # Unset: the option is not offered.
+    conversation_thinking_effort: str | None = None
+    conversation_thinking_tokens: int = Field(default=2000, ge=100, le=32_000)
+    conversation_thinking_timeout_seconds: float = Field(default=90.0, gt=0)
+    # Bounded context window (TDD §5.3): the most recent turns that fit ``history_chars``, at most
+    # ``history_turns``. A fixed 20 turns made the partner forget what was said ten exchanges ago;
+    # 5000 characters is roughly 3000 Gemma tokens of Japanese, most whole sessions.
+    conversation_history_turns: int = Field(default=200, ge=0, le=1000)
+    conversation_history_chars: int = Field(default=5000, ge=200, le=200_000)
+    # The session summary's conversation data, compact JSON (``session_summary.fit_input``): 9000
+    # characters is about 4000 Gemma tokens, leaving room in an 8192-token window for the
+    # instructions and the answer. A 63-reply session sent 18,758 and was refused.
+    summary_input_chars: int = Field(default=9000, ge=1000, le=1_000_000)
     # Speaking-style LoRA adapters (ADR 007): style ID -> model name the conversation server
     # serves the adapter under, as JSON, e.g. {"kansai": "qwen2.5-kansai"}. Styles not listed
     # are shown to learners as unavailable.
@@ -140,6 +153,29 @@ class Settings(BaseSettings):
     # Experimental (ADR 031): a Style-Bert-VITS2 server (tools/style-bert-vits2) whose voices are
     # offered beside the main TTS provider's, e.g. http://127.0.0.1:8096. Unset: not used.
     sbv2_base_url: str | None = None
+    # Embedding memory (ADR 041). "none" turns it off; "openai_compatible" calls /v1/embeddings
+    # (e.g. llama-server --embeddings on the CPU at http://127.0.0.1:8097/v1).
+    embedding_provider: Literal["none", "fake", "openai_compatible"] = "none"
+    embedding_base_url: str | None = None
+    embedding_model: str = "multilingual-e5-small"
+    embedding_api_key: SecretStr | None = None
+    embedding_timeout_seconds: float = Field(default=10.0, gt=0, le=60)  # indexing, in the background
+    embedding_query_prefix: str = "query: "  # e5 models need these; others want ""
+    embedding_passage_prefix: str = "passage: "
+    # Recall on the reply path: one query embedding and an exact search, given up after this long.
+    memory_recall_timeout_seconds: float = Field(default=1.0, gt=0, le=10)
+    memory_recall_k: int = Field(default=3, ge=0, le=10)
+    # How far a memory must stand above the query's baseline (similarity to everyday lines, see
+    # app/services/memory.py) to be recalled. 0.055 from scripts/eval_memory.py (ADR 041).
+    memory_min_margin: float = Field(default=0.055, ge=-1, le=1)
+    # Across sessions: what the learner said in earlier sessions, for partners who know them.
+    memory_long_term: bool = True
+    memory_long_term_max_items: int = Field(default=2000, ge=0, le=20000)  # most recent, searched exactly
+
+    # Circuit breakers (ADR 040): after this many failures in a row a service is not called for
+    # BREAKER_OPEN_SECONDS, then one trial call is let through. 0 turns breakers off.
+    breaker_failures_to_open: int = Field(default=5, ge=0, le=100)
+    breaker_open_seconds: float = Field(default=30.0, gt=0, le=600)
 
     dictionary_provider: str = FAKE_PROVIDER
     jmdict_db_path: Path | None = None
@@ -250,6 +286,7 @@ class Settings(BaseSettings):
             self.tts_timeout_seconds,
             self.analysis_timeout_seconds,
             self.scene_manager_timeout_seconds,
+            self.conversation_thinking_timeout_seconds if self.conversation_thinking_effort else 0,
         )
         if self.job_lease_seconds <= longest:
             raise ValueError("JOB_LEASE_SECONDS must exceed every provider timeout (*_TIMEOUT_SECONDS)")

@@ -1,0 +1,22 @@
+@page { size: Letter; margin: 0.8in 0.8in; }
+html { font-family: "Noto Serif CJK JP", "Noto Serif", serif; font-size: 10pt; line-height: 1.34; color: #1a1a1a; }
+body { margin: 0; max-width: none; }
+header#title-block-header { margin-bottom: 0.6em; }
+h1.title { font-family: "Noto Sans CJK JP", sans-serif; font-size: 18pt; margin: 0 0 0.1em; }
+p.subtitle { font-size: 11pt; margin: 0; color: #444; }
+p.date { font-size: 9.5pt; color: #666; margin: 0.2em 0 0; }
+h1 { font-family: "Noto Sans CJK JP", sans-serif; font-size: 13pt; margin: 1.1em 0 0.35em; border-bottom: 1px solid #bbb; padding-bottom: 2px; break-after: avoid; }
+h2 { font-family: "Noto Sans CJK JP", sans-serif; font-size: 11pt; margin: 0.75em 0 0.3em; break-after: avoid; }
+p, li { margin: 0.25em 0; }
+ul, ol { margin: 0.2em 0 0.4em; padding-left: 1.3em; }
+code { font-family: "Noto Sans Mono CJK JP", monospace; font-size: 0.88em; background: #f3f3f3; padding: 0 2px; border-radius: 2px; }
+table { border-collapse: collapse; width: 100%; font-size: 8.6pt; line-height: 1.3; margin: 0.5em 0; break-inside: auto; }
+th, td { border: 1px solid #c8c8c8; padding: 3px 5px; vertical-align: top; text-align: left; }
+th { background: #eef0f3; font-family: "Noto Sans CJK JP", sans-serif; }
+tr { break-inside: avoid; }
+figure { margin: 0.4em 0 0.6em; text-align: center; break-inside: avoid; }
+figure img { max-width: 100%; }
+figcaption { font-size: 8.8pt; color: #555; margin-top: 0.2em; }
+.page-break { break-before: page; }
+table.agents { font-size: 7.9pt; }
+table.agents td:first-child { width: 9%; }

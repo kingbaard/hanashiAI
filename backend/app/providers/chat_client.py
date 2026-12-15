@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from app.providers.breaker import Breaker
 from app.providers.errors import ProviderError, ProviderErrorCode
 from app.providers.http import json_body, make_client, send
 
@@ -36,6 +37,7 @@ class ChatClient:
         timeout_seconds: float,
         llama_server: bool = False,
         transport: httpx.AsyncBaseTransport | None = None,
+        breaker: Breaker | None = None,
     ) -> None:
         self._role = role
         self._provider = provider
@@ -44,23 +46,30 @@ class ChatClient:
         root = urlsplit(base_url)
         self._adapters_url = f"{root.scheme}://{root.netloc}/lora-adapters"
         self._client = make_client(
-            base_url, timeout_seconds=timeout_seconds, api_key=api_key, transport=transport
+            base_url, timeout_seconds=timeout_seconds, api_key=api_key, transport=transport, breaker=breaker
         )
 
     async def aclose(self) -> None:
         await self._client.aclose()
 
-    async def post(self, body: dict[str, Any], *, adapters: Sequence[str] = ()) -> httpx.Response:
+    async def post(
+        self, body: dict[str, Any], *, adapters: Sequence[str] = (), time_limit: float | None = None
+    ) -> httpx.Response:
+        """``time_limit``, if given, replaces the client's own for this request (a thinking reply)."""
         body = body | await self._adapter_settings(adapters)
+        limit = httpx.USE_CLIENT_DEFAULT if time_limit is None else time_limit
         return await send(
-            self._client.post("chat/completions", json=body), role=self._role, provider=self._provider
+            self._client.post("chat/completions", json=body, timeout=limit),
+            role=self._role,
+            provider=self._provider,
         )
 
     async def stream(
-        self, body: dict[str, Any], *, adapters: Sequence[str] = ()
+        self, body: dict[str, Any], *, adapters: Sequence[str] = (), time_limit: float | None = None
     ) -> AbstractAsyncContextManager[httpx.Response]:
         body = body | await self._adapter_settings(adapters)
-        return self._client.stream("POST", "chat/completions", json=body)
+        limit = httpx.USE_CLIENT_DEFAULT if time_limit is None else time_limit
+        return self._client.stream("POST", "chat/completions", json=body, timeout=limit)
 
     async def _adapter_settings(self, adapters: Sequence[str]) -> dict[str, Any]:
         """Asked for on every request (a few ms): the server numbers adapters by load order and

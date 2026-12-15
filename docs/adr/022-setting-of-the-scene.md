@@ -30,6 +30,20 @@ Gemma 4 12B on llama-server, `scripts/eval_scene_manager.py`, one run, developer
 Without any known starting place the same prompt missed two orders and some objectives, which is one reason
 every session now starts with one. Older sessions have none until the manager records a place.
 
+## Revision 2026-12-14: a backdrop for the place
+
+The robot now stands in front of a picture of where the partner is (`PlaceArt`). It is flat and
+two-coloured like the scenario art, and hidden from screen readers.
+- **Matching:** the place's English and Japanese names are matched against word lists for 17 kinds
+  of place: space, hospital, library, shrine, station, train, café, restaurant, office, classroom,
+  nightlife, home, beach, mountain, park, shop and street.
+- **Order:** the most specific kind is tried first, so a hospital waiting room is a hospital. A
+  shopping street (商店街) is a street, and a river path is a park.
+- **No match:** a place that matches nothing, or is not known yet, keeps the scenario's art.
+
+This is plain word matching, not a model call. An unusual name can match the wrong kind. The voice
+picker, shown before the conversation starts, keeps the scenario's art.
+
 ## Consequences
 
 - A partner described without any hint of a place ("We talk about politics") shows "Not known yet".

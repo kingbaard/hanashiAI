@@ -11,6 +11,7 @@ const LABELS: Record<CommandName, string> = {
   english: "Translate last reply",
   scene: "Change the scene…",
   do: "Do something…",
+  poke: "Nudge your partner",
   replay: "Replay last reply",
   end: "End session",
   help: "All commands",

@@ -1,0 +1,15 @@
+{
+  "about": "Held-out queries for scripts/eval_memory.py, over the bank of memory_cases.json. Written after the margin was chosen and never used to tune it. Draft Japanese, not native-reviewed.",
+  "queries": [
+    {"id": "h1", "text": "モモちゃんは何色？", "gold": ["f1"], "kind": "lexical"},
+    {"id": "h2", "text": "新しい家はもう見つかった？", "gold": ["c2", "f2"], "kind": "paraphrase"},
+    {"id": "h3", "text": "夜、眠くならないの？", "gold": ["f3"], "kind": "inference"},
+    {"id": "h4", "text": "足の怪我はもう大丈夫？", "gold": ["f5"], "kind": "paraphrase"},
+    {"id": "h5", "text": "ジブリの映画は好き？", "gold": ["f14"], "kind": "inference"},
+    {"id": "h6", "text": "Where does your dad work?", "gold": ["f9"], "kind": "cross_lingual"},
+    {"id": "h7", "text": "週末、一緒に海に行かない？", "gold": [], "kind": "unanswerable"},
+    {"id": "h8", "text": "その服、どこで買ったの？", "gold": [], "kind": "unanswerable"},
+    {"id": "h9", "text": "日曜日は何をしますか？", "gold": [], "kind": "unanswerable"},
+    {"id": "h10", "text": "このパソコン、使いやすい？", "gold": [], "kind": "unanswerable"}
+  ]
+}

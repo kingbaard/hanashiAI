@@ -13,6 +13,7 @@ from __future__ import annotations
 import httpx
 
 from app.domain.voices import Voice
+from app.providers.breaker import Breaker
 from app.providers.errors import ProviderError, ProviderErrorCode
 from app.providers.http import make_client, send
 from app.providers.protocols import SpeechSynthesizer
@@ -44,8 +45,11 @@ class StyleBertVits2SpeechSynthesizer:
         base_url: str,
         timeout_seconds: float,
         transport: httpx.AsyncBaseTransport | None = None,
+        breaker: Breaker | None = None,
     ) -> None:
-        self._client = make_client(base_url, timeout_seconds=timeout_seconds, transport=transport)
+        self._client = make_client(
+            base_url, timeout_seconds=timeout_seconds, transport=transport, breaker=breaker
+        )
 
     async def aclose(self) -> None:
         await self._client.aclose()

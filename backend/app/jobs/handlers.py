@@ -43,8 +43,9 @@ from app.db.models import (
     TranscriptRevision,
     Turn,
 )
+from app.domain.catalog import SCENARIOS_BY_ID
 from app.domain.group import Cast, Voices, parts
-from app.domain.happenings import NarrationKind, next_idea
+from app.domain.happenings import NarrationKind, next_ideas
 from app.domain.laughter import spoken_form
 from app.domain.objectives import Objective, clean_objectives, template_objectives
 from app.domain.personas import companion_for, persona_for
@@ -52,6 +53,7 @@ from app.domain.scenes import (
     FEELINGS,
     PartnerFeeling,
     SceneState,
+    ToolCall,
     action_tools,
     apply_calls,
     locate_tools,
@@ -64,6 +66,7 @@ from app.domain.scenes import (
 from app.domain.setup import about_learner, load_setup
 from app.domain.voices import VoiceCasting, match_voice, usable_voice
 from app.jobs.queue import ClaimedJob, enqueue
+from app.prompts import session_summary as summary_prompt
 from app.providers.errors import ProviderError, ProviderErrorCode
 from app.providers.protocols import AudioStore
 from app.providers.registry import ProviderSet
@@ -82,7 +85,7 @@ from app.providers.types import (
     SynthesizedAudio,
     VoiceCastingInput,
 )
-from app.services import deletion, scenes, session_title, study, voices
+from app.services import deletion, memory, scenes, session_title, story, study, voices
 from app.services.session_summary import (
     KIND_SUMMARIZE_SESSION,
     SUMMARY_ROLE,
@@ -446,6 +449,60 @@ async def _after_reply(ctx: JobContext, db: AsyncSession, session_id: uuid.UUID,
     await session_title.after_reply(db, session, max_attempts=ctx.settings.job_max_attempts)
     if session.status == "active":
         await scenes.enqueue_manage(db, session_id, reply_id, max_attempts=2)
+    reply = await db.get(Turn, reply_id)
+    learner = await db.get(Turn, reply.in_reply_to_turn_id) if reply and reply.in_reply_to_turn_id else None
+    if ctx.providers.embedding is not None and learner and learner.current_revision_no:  # memory (ADR 041)
+        await memory.enqueue_embed(
+            db, learner.id, learner.current_revision_no, max_attempts=ctx.settings.job_max_attempts
+        )
+
+
+async def _with_memory(
+    ctx: JobContext, session_id: uuid.UUID, context: ConversationContext
+) -> ConversationContext:
+    """Recalled lines for this reply (ADR 041), after the reply row is committed so nothing is
+    held while the query is embedded. Bounded; on any failure the reply goes ahead without."""
+    if ctx.providers.embedding is None:
+        return context
+    async with ctx.sessionmaker() as db:
+        session = await db.get(ConversationSession, session_id)
+        if session is None:
+            return context
+        found = await memory.recall(db, ctx.providers.embedding, ctx.settings, session, context)
+    if found.searched:
+        log.info(
+            "memory recalled",
+            extra={
+                "session_id": str(session_id),
+                "searched": found.searched,
+                "recalled": len(found.recalled),
+                "remembered": len(found.remembered),
+                "recall_ms": found.ms,
+            },
+        )
+    if not (found.recalled or found.remembered):
+        return context
+    return context.model_copy(update={"recalled": found.recalled, "remembered": found.remembered})
+
+
+class EmbedMemoryHandler:
+    """Embeds a learner turn for the partner's memory (ADR 041, analysis lane). Does nothing when
+    memory is off, the turn is gone, or it has been edited since (its own job follows)."""
+
+    async def run(self, ctx: JobContext, job: ClaimedJob) -> None:
+        if ctx.providers.embedding is None:
+            return
+        await memory.index_turn(
+            ctx.sessionmaker,
+            ctx.providers.embedding,
+            uuid.UUID(job.payload["turn_id"]),
+            int(job.payload["revision_no"]),
+        )
+
+    async def on_permanent_failure(self, ctx: JobContext, job: ClaimedJob, error_code: str) -> None:
+        log.warning(
+            "memory not stored", extra={"turn_id": job.payload.get("turn_id"), "error_code": error_code}
+        )
 
 
 class ConversationReplyHandler:
@@ -490,7 +547,11 @@ class ConversationReplyHandler:
             learner.status, learner.stage = "processing", "replying"
             learner.error_code = learner.error_stage = None
             context = await build_context(
-                db, session, learner, history_turns=ctx.settings.conversation_history_turns
+                db,
+                session,
+                learner,
+                history_turns=ctx.settings.conversation_history_turns,
+                history_chars=ctx.settings.conversation_history_chars,
             )
             # Lock the session so sequence numbers are assigned one at a time.
             await db.execute(
@@ -520,6 +581,7 @@ class ConversationReplyHandler:
             reply_id, session_id, accepted_at = assistant.id, session.id, learner.created_at
             cast = _cast(ctx, session)
 
+        context = await _with_memory(ctx, session_id, context)
         stream = _ReplyStream(
             ctx, reply_id=reply_id, session_id=session_id, accepted_at=accepted_at, cast=cast
         )
@@ -1078,17 +1140,34 @@ class SummarizeSessionHandler:
                 )
                 or "en"
             )
-            context, findings = await build_input(db, session, snapshot, explanation_language=language)
+            whole, findings = await build_input(db, session, snapshot, explanation_language=language)
 
-        output, _ = await _timed(
-            ctx,
-            ctx.providers.analysis.analyze_session(context),
-            stage="session_analysis",
-            provider=cfg.provider,
-            model_id=cfg.model_id,
-            session_id=session_id,
-            turn_id=None,
-        )
+        budget = ctx.settings.summary_input_chars
+        try:
+            output, _ = await _timed(
+                ctx,
+                ctx.providers.analysis.analyze_session(summary_prompt.fit_input(whole, budget)),
+                stage="session_analysis",
+                provider=cfg.provider,
+                model_id=cfg.model_id,
+                session_id=session_id,
+                turn_id=None,
+            )
+        except ProviderError as exc:
+            # A request the server refuses is most often one too long for its window, if the
+            # characters-to-tokens estimate was off: once more at half the size.
+            if exc.code is not ProviderErrorCode.CONFIGURATION_ERROR:
+                raise
+            log.warning("summary refused; trying a shorter input", extra={"session_id": str(session_id)})
+            output, _ = await _timed(
+                ctx,
+                ctx.providers.analysis.analyze_session(summary_prompt.fit_input(whole, budget // 2)),
+                stage="session_analysis",
+                provider=cfg.provider,
+                model_id=cfg.model_id,
+                session_id=session_id,
+                turn_id=None,
+            )
         result = verified_result(output, snapshot, findings)
 
         async with ctx.sessionmaker() as db:
@@ -1239,12 +1318,17 @@ class ManageSceneHandler:
             if not turns or turns[-1].speaker != "assistant":
                 return  # nothing heard of this reply
             objectives = await scenes.objectives(db, session_id)
-            narration = await scenes.narration_due(
-                db,
-                session_id,
-                state,
-                events=ctx.settings.scene_narration_min_replies,
-                actions=ctx.settings.scene_action_min_replies,
+            scenario = SCENARIOS_BY_ID.get(session.scenario)
+            narration = (
+                await scenes.narration_due(
+                    db,
+                    session_id,
+                    state,
+                    events=ctx.settings.scene_narration_min_replies,
+                    actions=ctx.settings.scene_action_min_replies,
+                )
+                if scenario is None or scenario.events
+                else None  # nothing interrupts a story (ADR 036)
             )
             actor = await scenes.partner_subject(db, session) if narration == "character" else None
             setup = load_setup(session.setup)
@@ -1363,11 +1447,32 @@ class ManageSceneHandler:
         """Asks for something to happen (ADR 014) or for what the partner does (ADR 024)."""
         update: dict[str, Any] = {"state": state}
         if kind == "character":
-            update |= {"tools": tuple(action_tools()), "action": True}
+            # The partner may do something luck decides: the server draws it (ADR 034).
+            chance = scenes.draw_chance()
+            request = context.model_copy(
+                update=update | {"tools": tuple(action_tools()), "action": True, "chance": chance}
+            )
+            output = await self._ask(ctx, request, reply_id)
+            if output is None:
+                return None
+            calls, problem = scenes.settle_luck(output.calls, chance)
+            if problem:  # once more, told why; then nothing rather than a guessed outcome
+                output = await self._ask(ctx, request.model_copy(update={"refused": problem}), reply_id)
+                if output is None:
+                    return None
+                calls, problem = scenes.settle_luck(output.calls, chance)
+                if problem:
+                    log.info("partner action dropped: no outcome", extra={"turn_id": str(reply_id)})
+                    return None
+            # The draws are kept with the call, so outcomes can be checked against them later.
+            calls = tuple(
+                ToolCall(c.name, {**c.arguments, "chance": chance}) if c.name == "act" else c for c in calls
+            )
+            return output.model_copy(update={"calls": calls})
         else:
             events = sum(n.kind == "event" for n in state.narrations)
-            idea = next_idea(context.scenario, uuid.UUID(context.session_id), events)
-            update |= {"tools": tuple(narration_tools()), "narration": True, "idea": idea}
+            ideas = next_ideas(context.scenario, uuid.UUID(context.session_id), events)
+            update |= {"tools": tuple(narration_tools()), "narration": True, "ideas": ideas}
         return await self._ask(ctx, context.model_copy(update=update), reply_id)
 
     @staticmethod
@@ -1709,6 +1814,31 @@ async def target_deleted(ctx: JobContext, job: ClaimedJob) -> bool:
     return status is None or status == "deleting"
 
 
+class ReviewStoryHandler:
+    """The story review after a storytelling session (lane ``analysis``, ADR 036)."""
+
+    async def run(self, ctx: JobContext, job: ClaimedJob) -> None:
+        session_id = uuid.UUID(job.payload["session_id"])
+        async with ctx.sessionmaker() as db:
+            session = await db.get(ConversationSession, session_id)
+            if session is None or session.status == "deleting":
+                return
+            profile = await db.get(Profile, session.owner_user_id)
+            await story.make_review(
+                db,
+                session_id,
+                ctx.providers.analysis,
+                skill_level=profile.skill_level if profile else "beginner",
+                explanation_language="ja" if profile and profile.explanation_language == "ja" else "en",
+            )
+        log.info("story review stored", extra={"job_id": str(job.id)})
+
+    async def on_permanent_failure(self, ctx: JobContext, job: ClaimedJob, error_code: str) -> None:
+        async with ctx.sessionmaker() as db:
+            await story.mark_failed(db, uuid.UUID(job.payload["session_id"]))
+        log.warning("story review failed", extra={"job_id": str(job.id), "error_code": error_code})
+
+
 class SuggestStudyHandler:
     """Words to study after a session (lane ``analysis``, ADR 032). The model proposes; the
     service keeps only words found in the session and the dictionary."""
@@ -1744,10 +1874,12 @@ HANDLERS: dict[str, Handler] = {
     KIND_ANALYZE_REPLY: AnalyzeReplyHandler(),
     KIND_SUMMARIZE_SESSION: SummarizeSessionHandler(),
     session_title.KIND_TITLE_SESSION: TitleSessionHandler(),
+    memory.KIND_EMBED_MEMORY: EmbedMemoryHandler(),
     scenes.KIND_MANAGE_SCENE: ManageSceneHandler(),
     scenes.KIND_GENERATE_OBJECTIVES: GenerateObjectivesHandler(),
     scenes.KIND_LOCATE_SCENE: LocateSceneHandler(),
     voices.KIND_CAST_VOICE: CastVoiceHandler(),
     deletion.KIND_PURGE_SESSION: PurgeSessionHandler(),
     study.KIND_SUGGEST_STUDY: SuggestStudyHandler(),
+    story.KIND_REVIEW_STORY: ReviewStoryHandler(),
 }

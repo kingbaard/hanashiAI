@@ -72,6 +72,7 @@ Primary learner: Japanese students with enough vocabulary for short conversation
 | Restaurant roleplay | Order, ask questions, pay | Polite |
 | Travel interaction | Ask for directions or explain plans | Polite |
 | Work / school exchange | Explain tasks and ask clarifying questions | Polite / formal |
+| Tell a story *(added, ADR 036)* | Tell a story; the partner listens and asks what happened | Casual or polite |
 
 
 ## 2.2 End-to-end user flow
@@ -172,6 +173,11 @@ NEXT STEPS
 | FR-019i P2 — *Added (ADR 027), experimental* | The learner may bring a friend: a second character joins the conversation. | Off by default; each line is labelled with its speaker and spoken in their voice. |
 | FR-019j P1 — *Added (ADR 029)* | Typed slash commands change the scene (/scene) and help the learner (/suggest, /say, /english, /replay, /end, /help). | Commands never reach the partner or the analysis; a refused direction says why. |
 | FR-019l P2 — *Added (ADR 034)* | The learner says what they do (/do) and the system says how it turns out; chance (coins, dice, odds) is drawn fairly by the server, not chosen by the model. | Luck outcomes follow the server's draw; impossible actions are refused with a reason. |
+| FR-019q P2 — *Added (ADR 041)* | The partner remembers what was said earlier in a long conversation, and a partner who knows the learner remembers what the learner told them in earlier conversations. | Memories follow transcript corrections and session deletion; strangers are never told; a failed recall never fails a reply. |
+| FR-019p P2 — *Added (ADR 039)* | What the learner does has consequences: the partner may act on it at once (in proportion, only if noticed), and what it sets in motion (such as the police coming) happens in later events. | Consequences follow the outcome actually shown; nothing happens over what nobody noticed. |
+| FR-019o P2 — *Added (ADR 038)* | The learner may choose, in their preferences, a partner that thinks before each reply: slower, perhaps better replies. Offered only where the model server supports it. | The choice applies from the next reply; with it off, replies are as fast as before. |
+| FR-019n P2 — *Added (ADR 037)* | The learner can nudge the partner (/poke) to do something that suits the moment, first anything the partner said they would do; the partner may then say something with it. | The action fits the place and talk and is shown as the partner's; luck in it is drawn fairly; nothing is shown if no fitting action is found. |
+| FR-019m P2 — *Added (ADR 036)* | Storytelling practice: the learner tells a story on their own topic or a random idea; the partner listens; afterwards the story is told again naturally, with tips. | The partner never takes over the story; tips quote only words the learner said; an edited story's review is shown as out of date. |
 | FR-019k P2 — *Added (ADR 030)* | The robot avatar shows how the partner feels after each reply. | Judged after the reply, never delaying it; a guess from the words, not shown as a measurement. |
 | FR-006 P1 — *Added (ADR 007)* | At session start the learner can choose a speaking style for the AI partner (standard, Kansai-ben, Tsugaru-ben, business, close friend), each spoken by a configured LoRA adapter, except business (ADR 020) and close friend (ADR 021), which use the prompt alone. Styles without an adapter are listed but disabled. The reply analyzer treats forms that fit the chosen style as correct. | Session records the style; replies name the adapter model; an unavailable style cannot be chosen; Kansai forms are not reported as errors in a Kansai session. |
 

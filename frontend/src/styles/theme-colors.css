@@ -31,6 +31,8 @@
   --scenario-travel-bg: #ddebe8;
   --scenario-work-fg: #655482;
   --scenario-work-bg: #e8e3f1;
+  --scenario-story-fg: #765714;
+  --scenario-story-bg: #f4ead0;
   --scenario-everyday-fg: #28664d;
   --scenario-everyday-bg: #e4efe6;
 }
@@ -66,6 +68,8 @@
   --scenario-travel-bg: #283e42;
   --scenario-work-fg: #c4b5e3;
   --scenario-work-bg: #39334c;
+  --scenario-story-fg: #e6c97c;
+  --scenario-story-bg: #433a24;
   --scenario-everyday-fg: #8fd5b2;
   --scenario-everyday-bg: #243e34;
 }
@@ -102,6 +106,8 @@
     --scenario-travel-bg: #283e42;
     --scenario-work-fg: #c4b5e3;
     --scenario-work-bg: #39334c;
+    --scenario-story-fg: #e6c97c;
+    --scenario-story-bg: #433a24;
     --scenario-everyday-fg: #8fd5b2;
     --scenario-everyday-bg: #243e34;
   }

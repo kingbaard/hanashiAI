@@ -22,7 +22,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, REAL, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -41,6 +41,7 @@ STUDY_KINDS = ("vocabulary", "grammar")
 STUDY_RATINGS = ("again", "hard", "good", "easy")
 STUDY_REVIEW_SOURCES = ("study", "conversation")
 SUGGESTION_STATES = ("pending", "ready", "failed")
+STORY_REVIEW_STATES = ("pending", "ready", "failed", "too_short")
 DRILL_KINDS = ("fill_blank", "use_pattern")
 DRILL_VERDICTS = ("correct", "incorrect", "unsure")
 DRILL_VERDICT_SOURCES = ("exact", "model")
@@ -95,6 +96,8 @@ class Profile(Base):
     display_preferences: Mapped[dict[str, Any]] = mapped_column(
         JSONB, server_default=text("""'{"furigana": true}'::jsonb"""), nullable=False
     )
+    # A slower partner that thinks before each reply (ADR 038); read at every reply.
+    partner_thinks: Mapped[bool] = mapped_column(Boolean, server_default=false(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
@@ -764,3 +767,77 @@ class StudySuggestions(Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     ready_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class StoryReview(Base):
+    """The analysis model's review of a storytelling session (ADR 036): the learner's story told
+    again, and tips whose quotes the server found in what they said. ``story`` is the learner's
+    lines as reviewed, so an edit afterwards shows the review as out of date."""
+
+    __tablename__ = "story_reviews"
+    __table_args__ = (CheckConstraint(_in("state", STORY_REVIEW_STATES), name="state"),)
+
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("sessions.id", ondelete="CASCADE"), primary_key=True
+    )
+    owner_user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    state: Mapped[str] = mapped_column(String(16), nullable=False, server_default="pending")
+    story: Mapped[str | None] = mapped_column(Text)
+    polished: Mapped[str | None] = mapped_column(Text)
+    # [{"kind", "tip", "quote", "better", "turn_id"}]
+    tips: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    dropped: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    provider: Mapped[str | None] = mapped_column(String(64))
+    model_id: Mapped[str | None] = mapped_column(String(200))
+    prompt_version: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    ready_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+MEMORY_KINDS = ("exchange", "learner")
+
+
+class MemoryItem(Base):
+    """An embedded line for the partner's memory (ADR 041), made from one learner turn.
+
+    ``exchange``: the learner's text and the partner's reply, recalled later in the same session
+    once it has left the history budget. ``learner``: the learner's text alone, recalled in their
+    later sessions by partners who know them. Made from the revision ``revision_no``; one made
+    from an older revision is never recalled (it is replaced in the background). Deleted with the
+    turn, session or user.
+    """
+
+    __tablename__ = "memory_items"
+    __table_args__ = (
+        UniqueConstraint("turn_id", "kind"),
+        CheckConstraint(_in("kind", MEMORY_KINDS), name="kind"),
+        Index("ix_memory_items_owner_kind_created", "owner_user_id", "kind", text("created_at DESC")),
+        Index("ix_memory_items_session", "session_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    owner_user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("sessions.id", ondelete="CASCADE"), nullable=False
+    )
+    turn_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("turns.id", ondelete="CASCADE"), nullable=False
+    )
+    revision_no: Mapped[int] = mapped_column(Integer, nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    model_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    embedding: Mapped[list[float]] = mapped_column(ARRAY(REAL), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )

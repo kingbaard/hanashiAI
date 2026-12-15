@@ -29,6 +29,17 @@ class ScenarioList(BaseModel):
     items: list[ScenarioOut]
 
 
+class StoryPromptOut(BaseModel):
+    en: str
+    ja: str
+
+
+class StoryPromptList(BaseModel):
+    """Ideas for a story when the learner cannot think of one (ADR 036)."""
+
+    items: list[StoryPromptOut]
+
+
 class SpeakingStyleOut(BaseModel):
     """A speaking style of the AI partner (ADR 007). ``available`` is false when the deployment
     has no adapter model configured for it; such a style cannot be chosen."""

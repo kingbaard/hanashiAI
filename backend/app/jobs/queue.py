@@ -177,6 +177,23 @@ async def release(db: AsyncSession, job: ClaimedJob) -> bool:
     return bool(result.rowcount)  # type: ignore[attr-defined]
 
 
+async def defer(db: AsyncSession, job: ClaimedJob, *, seconds: float, error: str) -> bool:
+    """Put back a job whose service's circuit breaker is open (ADR 040): it costs no attempt and
+    runs again when the breaker lets a trial call through. Only background jobs are deferred, so a
+    job may wait as long as the service is down, but never spins: it waits ``seconds`` each time."""
+    result = await db.execute(
+        text(
+            "UPDATE jobs SET state = 'queued', attempts = GREATEST(attempts - 1, 0), last_error = :error, "
+            "lease_owner = NULL, lease_until = NULL, "
+            "run_after = now() + make_interval(secs => CAST(:delay AS double precision)), updated_at = now() "
+            "WHERE id = :id AND state = 'running' AND lease_owner = :owner"
+        ),
+        {"id": job.id, "owner": job.lease_owner, "delay": max(1.0, seconds), "error": error[:2000]},
+    )
+    await db.commit()
+    return bool(result.rowcount)  # type: ignore[attr-defined]
+
+
 async def _wake_held(db: AsyncSession, job: ClaimedJob) -> None:
     """A voice job ended: workers holding background jobs for it look again at once."""
     if job.lane == "voice":

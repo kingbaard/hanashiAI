@@ -21,7 +21,7 @@ from app.domain.styles import needs_adapter
 from app.domain.voices import Voice
 from app.providers.fake import PROVIDER as FAKE_PROVIDER
 from app.schemas.sessions import Session, SessionCreate, style_registers
-from app.services import grammar_goals, scenes, session_title, study
+from app.services import grammar_goals, scenes, session_title, story, study
 from app.services.errors import DomainError, InvalidTransition, NotFound
 from app.services.session_summary import enqueue_summary
 from app.services.turns import request_opening
@@ -186,6 +186,7 @@ async def transition(
             await session_title.on_end(db, session, max_attempts=max_attempts)
             await study.enqueue_suggestions(db, session, max_attempts=max_attempts)
             await grammar_goals.count_reviews(db, session)
+            await story.enqueue_review(db, session, max_attempts=max_attempts)
     # Commit also when unchanged (idempotent repeat). expire_on_commit=False keeps
     # the loaded row usable afterwards; refresh picks up the server-side updated_at.
     await db.commit()

@@ -62,4 +62,6 @@ export type StudyItem = components["schemas"]["StudyItemOut"];
 export type ReviewCard = components["schemas"]["ReviewCard"];
 export type Rating = components["schemas"]["ReviewAnswer"]["rating"];
 export type StudySuggestions = components["schemas"]["StudySuggestionsOut"];
+export type StoryReview = components["schemas"]["StoryReviewOut"];
+export type StoryTip = components["schemas"]["StoryTipOut"];
 export type SuggestedStudyItem = components["schemas"]["SuggestedStudyItem"];

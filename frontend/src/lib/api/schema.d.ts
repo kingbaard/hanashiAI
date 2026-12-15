@@ -78,8 +78,9 @@ export interface paths {
     options?: never;
     head?: never;
     /**
-     * Update preferences
-     * @description Partial update of profile preferences (FR-002). Applies to sessions started afterwards.
+     * Update Preferences
+     * @description Partially update profile preferences. Applies to sessions started afterwards, except
+     *     ``partner_thinks``, which applies from the next reply.
      */
     patch: operations["updatePreferences"];
     trace?: never;
@@ -96,6 +97,27 @@ export interface paths {
      * @description Conversation scenarios and the registers each offers (PRD §2.1, FR-003).
      */
     get: operations["listScenarios"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/story-prompts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Story Prompts
+     * @description Ideas for a story (ADR 036), for a learner who cannot think of one; the browser picks one
+     *     at random.
+     */
+    get: operations["listStoryPrompts"];
     put?: never;
     post?: never;
     delete?: never;
@@ -379,6 +401,71 @@ export interface paths {
     get: operations["getSessionScene"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/sessions/{session_id}/scene/poke": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Poke Partner
+     * @description The learner's /poke (ADR 037): the partner does something that suits the moment, first anything
+     *     they said they would do, shown as their action after the latest reply; then they may say
+     *     something with it (``reaction_turn_id``). 409 ``nothing_to_direct`` before the partner has
+     *     replied, ``cannot_direct`` if nothing fitting was found; 503 ``direction_unavailable``.
+     */
+    post: operations["pokePartner"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/sessions/{session_id}/story": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Story Review
+     * @description The review of a storytelling session (ADR 036): ``waiting`` until it ends, then written in the
+     *     background. 409 ``not_storytelling`` for other scenarios.
+     */
+    get: operations["getStoryReview"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/sessions/{session_id}/story/again": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Review Story Again
+     * @description Write the story review again, after a failure or an edit (ADR 036). 409 before the session
+     *     has ended.
+     */
+    post: operations["reviewStoryAgain"];
     delete?: never;
     options?: never;
     head?: never;
@@ -1215,6 +1302,18 @@ export interface components {
       /** @enum {string} */
       status: "ready" | "not_ready";
       checks: components["schemas"]["ReadinessCheck"][];
+      /**
+       * @description Circuit breakers of this process's model and speech services, by the roles that use them (ADR 040). Reported, not checked.
+       * @default []
+       */
+      breakers: components["schemas"]["BreakerState"][];
+    };
+    BreakerState: {
+      roles: string[];
+      /** @enum {string} */
+      state: "closed" | "open" | "half_open";
+      /** @description Failures in a row. */
+      failures: number;
     };
     /** ErrorDetail */
     ErrorDetail: {
@@ -1249,27 +1348,60 @@ export interface components {
       /** @default true */
       furigana: boolean;
     };
+    /** Preferences */
     Preferences: {
-      /** @enum {string} */
+      /**
+       * Explanation Language
+       * @enum {string}
+       */
       explanation_language: "en" | "ja";
-      /** @enum {string} */
+      /**
+       * Skill Level
+       * @enum {string}
+       */
       skill_level: "beginner" | "intermediate" | "advanced";
       display: components["schemas"]["DisplayPreferences"];
+      /**
+       * Partner Thinks
+       * @default false
+       */
+      partner_thinks: boolean;
     };
+    /** Me */
     Me: {
-      /** Format: uuid */
+      /**
+       * Id
+       * Format: uuid
+       */
       id: string;
-      /** @description Always true while authentication is deferred (ADR 002). */
+      /** Is Demo */
       is_demo: boolean;
       preferences: components["schemas"]["Preferences"];
+      /**
+       * Partner Thinking Available
+       * @default false
+       */
+      partner_thinking_available: boolean;
     };
-    /** @description At least one field; omitted fields are unchanged; null is rejected. */
+    /**
+     * PreferencesUpdate
+     * @description Partial update: omitted fields are unchanged.
+     */
     PreferencesUpdate: {
-      /** @enum {string} */
+      /**
+       * Explanation Language
+       * @enum {string}
+       */
       explanation_language?: "en" | "ja";
-      /** @enum {string} */
+      /**
+       * Skill Level
+       * @enum {string}
+       */
       skill_level?: "beginner" | "intermediate" | "advanced";
+      /** Display */
       display?: components["schemas"]["DisplayPreferences"];
+      /** Partner Thinks */
+      partner_thinks?: boolean;
     };
     ScenarioOut: {
       id: string;
@@ -1810,6 +1942,82 @@ export interface components {
        */
       reaction_turn_id: string | null;
     };
+    /** StoryPromptOut */
+    StoryPromptOut: {
+      /** En */
+      en: string;
+      /** Ja */
+      ja: string;
+    };
+    /**
+     * StoryPromptList
+     * @description Ideas for a story when the learner cannot think of one (ADR 036).
+     */
+    StoryPromptList: {
+      /** Items */
+      items: components["schemas"]["StoryPromptOut"][];
+    };
+    /** StoryTipOut */
+    StoryTipOut: {
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "connecting" | "tense" | "order" | "detail" | "ending" | "other";
+      /** Tip */
+      tip: string;
+      /**
+       * Quote
+       * @description The learner's exact words it is about; empty for the whole story.
+       */
+      quote: string;
+      /** Better */
+      better: string;
+      /**
+       * Turn Id
+       * @description The learner turn the quote is from.
+       */
+      turn_id: string | null;
+    };
+    /**
+     * StoryReviewOut
+     * @description ``waiting`` until the session ends; ``too_short`` if there was too little story to review.
+     *     ``stale`` when the learner's lines have been edited since it was written.
+     */
+    StoryReviewOut: {
+      /**
+       * State
+       * @enum {string}
+       */
+      state: "waiting" | "pending" | "ready" | "failed" | "too_short";
+      /** Topic */
+      topic: string | null;
+      /**
+       * Story
+       * @description The learner's lines, in order, as they read now.
+       */
+      story: string[];
+      /**
+       * Polished
+       * @description The story told again by the analysis model: one good version.
+       */
+      polished: string | null;
+      /** Tips */
+      tips: components["schemas"]["StoryTipOut"][];
+      /**
+       * Dropped
+       * @description Tips left out because their quote is not in what the learner said.
+       */
+      dropped: number;
+      /** Stale */
+      stale: boolean;
+      /** Model Id */
+      model_id: string | null;
+      /** Prompt Version */
+      prompt_version: string | null;
+      /** Is Fixture */
+      is_fixture: boolean;
+    };
     /**
      * SessionSetup
      * @description The learner's own scene. Anything left out is chosen by the app.
@@ -1842,6 +2050,11 @@ export interface components {
        * @description Who the learner is in this conversation (job, where from, ...), in any language.
        */
       learner?: string | null;
+      /**
+       * Story
+       * @description What the learner wants to tell a story about (ADR 036), in any language.
+       */
+      story?: string | null;
       /**
        * Group
        * @description Experimental: the learner's friend joins the conversation (ADR 027).
@@ -3308,7 +3521,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description Updated user */
+      /** @description Successful Response */
       200: {
         headers: {
           [name: string]: unknown;
@@ -3317,9 +3530,33 @@ export interface operations {
           "application/json": components["schemas"]["Me"];
         };
       };
-      403: components["responses"]["OriginNotAllowed"];
-      422: components["responses"]["ValidationFailed"];
-      503: components["responses"]["NotReady"];
+      /** @description Origin not allowed */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Not ready */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
     };
   };
   listScenarios: {
@@ -3338,6 +3575,26 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ScenarioList"];
+        };
+      };
+    };
+  };
+  listStoryPrompts: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StoryPromptList"];
         };
       };
     };
@@ -3980,6 +4237,189 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  pokePartner: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SceneActResult"];
+        };
+      };
+      /** @description Origin not allowed */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Not ready */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  getStoryReview: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StoryReviewOut"];
+        };
+      };
+      /** @description Origin not allowed */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  reviewStoryAgain: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StoryReviewOut"];
+        };
+      };
+      /** @description Origin not allowed */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };

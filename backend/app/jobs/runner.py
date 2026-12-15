@@ -90,6 +90,13 @@ async def process_one(ctx: JobContext, *, lane: Lane, owner: str) -> bool:
             log.info("job gave way to a reply", extra=extra)
             return True
     except ProviderError as exc:
+        if exc.retry_after is not None and job.lane != "voice":
+            # The service's breaker is open (ADR 040): wait for it, without spending an attempt.
+            # A reply (voice lane) fails as usual, so the learner hears about it quickly.
+            async with ctx.sessionmaker() as db:
+                await queue.defer(db, job, seconds=exc.retry_after, error=str(exc))
+            log.warning("job deferred: circuit open", extra={**extra, "retry_after_s": exc.retry_after})
+            return True
         code, retryable, detail = exc.code.value, exc.retryable, str(exc)
     except PurgeBusy as exc:
         code, retryable, detail = "busy", True, str(exc)
