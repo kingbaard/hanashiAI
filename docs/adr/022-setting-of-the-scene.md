@@ -48,3 +48,9 @@ picker, shown before the conversation starts, keeps the scenario's art.
 
 - A partner described without any hint of a place ("We talk about politics") shows "Not known yet".
 - Japanese place names outside the app's own list are written by the model and were not reviewed.
+
+The same picture also sits faintly behind the transcript (22% opacity over a light wash of the
+scenario colour). It is anchored to the bottom like a horizon and does not scroll with the turns.
+Bubbles keep their own backgrounds. The low opacity is meant to keep text outside them readable
+(checked by eye at 1280×720 in the light theme; contrast not measured). It shows in
+ended sessions too.

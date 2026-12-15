@@ -40,6 +40,7 @@ import type { Recording } from "@/features/voice/useRecorder";
 import { DUCKED_VOLUME, ReplyPlayer } from "./replyPlayer";
 import { ReplyAnalysis } from "@/features/analysis/ReplyAnalysis";
 import { AnnotatedJapaneseText } from "@/features/dictionary/AnnotatedJapaneseText";
+import { PlaceArt } from "@/components/ui/PlaceArt";
 import { PartnerStage, type SessionPartner } from "./PartnerStage";
 import { RobotAvatar, type RobotFeeling, type RobotMood } from "./RobotAvatar";
 import type { Piece } from "./starters";
@@ -916,6 +917,12 @@ export function ConversationPanel({
       )}
 
       <div className="transcript">
+        {/* Where the conversation is, faintly behind the turns (decorative, hidden from AT). */}
+        <div className="transcript-backdrop" data-scenario={workspace?.scenario} aria-hidden="true">
+          {workspace?.scenario && (
+            <PlaceArt place={workspace.setting?.partner} scenario={workspace.scenario} />
+          )}
+        </div>
         <div className="transcript-head">
           <h2 id={`${id}-h`}>Conversation</h2>
           {credit && <span className="muted credit">Voice: {credit}</span>}

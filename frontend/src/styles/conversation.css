@@ -430,6 +430,33 @@
   min-height: 0;
 }
 
+/* The place, faint behind the turns: a horizon along the bottom that stays put while the turns
+   scroll. Low opacity keeps text outside the bubbles at full contrast. */
+.transcript-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--scene-bg) 35%, transparent);
+}
+
+.transcript-backdrop .scenario-art {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: auto;
+  min-height: 55%;
+  opacity: 0.22;
+  background: transparent;
+}
+
+.transcript-head,
+.transcript-scroll {
+  position: relative;
+  z-index: 1;
+}
+
 .transcript-head {
   display: flex;
   align-items: center;
