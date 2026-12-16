@@ -623,6 +623,41 @@ class JudgeOutput(_Frozen):
     usage: ProviderUsage | None = None
 
 
+class CitationClaim(_Frozen):
+    """One dictionary sense that a shown feedback item cites, with what the item claims (ADR 050).
+    ``glosses`` is the sense's text exactly as the server retrieved it."""
+
+    key: str
+    word: str
+    disposition: Disposition
+    explanation: str
+    suggestion: str | None = None
+    entry_id: str
+    sense_index: int = Field(ge=1)
+    glosses: tuple[str, ...]
+
+
+class CitationCheckInput(_Frozen):
+    claims: tuple[CitationClaim, ...]
+    explanation_language: Literal["en", "ja"] = "en"
+
+
+CitationVerdictLabel = Literal["supports", "contradicts", "unrelated"]
+
+
+class CitationVerdict(_Frozen):
+    key: str
+    verdict: CitationVerdictLabel
+
+
+class CitationCheckOutput(_Frozen):
+    verdicts: tuple[CitationVerdict, ...]
+    provider: str
+    model_id: str
+    prompt_version: str
+    usage: ProviderUsage | None = None
+
+
 class FeelingOutput(_Frozen):
     """How the partner feels after their latest reply (ADR 030), unchecked."""
 

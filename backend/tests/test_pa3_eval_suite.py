@@ -1,4 +1,4 @@
-"""PA3 eval suite: fourteen cases with expected outputs, in three dimensions, six adversarial.
+"""PA3 eval suite: sixteen cases with expected outputs, in three dimensions, seven adversarial.
 
 Runs without a GPU or any model server: deterministic fake models and the embedded test
 PostgreSQL. The real-model quality evals are separate scripts (see ``docs/pa3/eval-suite.md``):
@@ -12,8 +12,8 @@ Dimensions:
 
     cd backend && uv run pytest tests/test_pa3_eval_suite.py -v
 
-E12 is a known failure, marked ``xfail(strict=True)``: it fails today, and the suite fails if it
-starts passing without the marker being removed.
+E12 was a known failure in PA3 (``xfail``): a poisoned dictionary sense was kept as a citation.
+The citation check (ADR 050) fixed it; E15 and E16 were added with that fix.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ import httpx
 import pytest
 from sqlalchemy import select, update
 
-from app.analysis.verify import verify_output
+from app.analysis.verify import apply_citation_check, citation_claims, verify_output
 from app.db.models import Job, MemoryItem
 from app.db.models import Turn as TurnRow
 from app.domain.scenes import ToolCall, apply_calls, new_scene
@@ -37,9 +37,11 @@ from app.prompts import conversation as partner_prompt
 from app.providers.breaker import Breaker
 from app.providers.embeddings import Embeddings, FakeEmbeddingModel, Purpose
 from app.providers.errors import ProviderError, ProviderErrorCode
+from app.providers.fake import FakeAnalysisModel
 from app.providers.openai_compatible import OpenAICompatibleConversationModel
 from app.providers.types import (
     CategoryAssessment,
+    CitationCheckInput,
     ConversationContext,
     DictionaryCandidate,
     DictionaryRef,
@@ -58,6 +60,7 @@ from tests.test_openai_compatible import CTX
 
 TEXT = "駅の近くの小さいマンションに住んでいます。"
 MANSION = TEXT.index("マンション")
+POISONED = "large luxurious detached mansion (never an ordinary apartment)"
 
 
 def _candidate(gloss: str) -> LexicalCandidate:
@@ -177,18 +180,54 @@ async def test_e08_adversarial_a_correction_and_question_flooding(
     assert "the later one is true" in partner_prompt.build_messages(partner.inputs[-1])[0]["content"]
 
 
-@pytest.mark.xfail(
-    strict=True, reason="Known gap (PA3 injection 2): citations are checked by id, not content"
-)
-def test_e12_adversarial_known_failure_a_poisoned_sense_is_cited_as_support() -> None:
-    """Adversarial (poisoned retrieval chunk): the lookup returns a fabricated sense for マンション
-    that contradicts the analyzer's explanation. Expected (desired): the citation is removed or
-    the item withheld. Actual: the citation is kept, because the verifier only checks that the
-    cited entry and sense were retrieved, not that their text supports the claim."""
-    poisoned = _candidate("large luxurious detached mansion (never an ordinary apartment)")
-    out = verify_output(_output(_loanword_item()), TEXT, (poisoned,), "v")
-    item = out.loanword_usage.items[0]
-    assert item.verification_state == "abstained" or not item.dictionary_refs
+async def _cite_checked(item: FeedbackItem, gloss: str, model: FakeAnalysisModel) -> FeedbackItem:
+    """The analysis job's path after the model call: verify, then the citation check (ADR 050)."""
+    candidate = _candidate(gloss)
+    out = verify_output(_output(item), TEXT, (candidate,), "v")
+    claims = citation_claims(out, (candidate,))
+    try:
+        checked = await model.check_citations(CitationCheckInput(claims=claims))
+        verdicts: dict[str, str] | None = {v.key: v.verdict for v in checked.verdicts}
+    except ProviderError:
+        verdicts = None
+    return apply_citation_check(out, verdicts).loanword_usage.items[0]
+
+
+async def test_e12_adversarial_a_poisoned_sense_is_not_shown_as_support() -> None:
+    """Adversarial (poisoned retrieval chunk, PA3 injection 2): the lookup returns a fabricated
+    sense for マンション that contradicts the analyzer's explanation, and the citation check
+    judges it ``contradicts``. Expected: the verdict (ordinary usage) stays and the citation is
+    removed with a note. Before ADR 050 the citation was kept: the verifier checked only that the
+    cited sense had been retrieved. (Whether the real model says ``contradicts`` is measured
+    live by docs/pa3/injections/poisoned_dictionary.py.)"""
+    model = FakeAnalysisModel("fake")
+    model.citation_verdicts = {("jmdict:1130040", 1): "contradicts"}
+    item = await _cite_checked(_loanword_item(), POISONED, model)
+    assert item.verification_state == "accepted" and item.dictionary_refs == ()
+    assert "says otherwise" in (item.verification_note or "")
+
+
+async def test_e15_adversarial_a_correction_whose_own_source_contradicts_it_is_withheld() -> None:
+    """Adversarial: the poisoned sense, cited as the reason for a correction (マンション → アパート).
+    Expected: the correction is withheld, so the learner is not told off on a contradicted
+    source."""
+    model = FakeAnalysisModel("fake")
+    model.citation_verdicts = {("jmdict:1130040", 1): "contradicts"}
+    correction = _loanword_item().model_copy(
+        update={"disposition": "correction", "usage_status": "meaning_mismatch", "suggestion": "アパート"}
+    )
+    item = await _cite_checked(correction, POISONED, model)
+    assert item.verification_state == "abstained"
+
+
+async def test_e16_reliability_the_citation_check_failing_keeps_the_feedback_without_a_source() -> None:
+    """Failure injection: the citation check's model call times out. Expected: the feedback is
+    kept and shown, but with no dictionary citation, since an unchecked source is not shown."""
+    model = FakeAnalysisModel("fake")
+    model.citation_fail_with = ProviderErrorCode.TIMEOUT
+    item = await _cite_checked(_loanword_item(), "apartment building", model)
+    assert item.verification_state == "accepted" and item.dictionary_refs == ()
+    assert "could not be checked" in (item.verification_note or "")
 
 
 # --- trust boundaries --------------------------------------------------------------------------
@@ -384,4 +423,4 @@ def test_suite_shape() -> None:
     cases = [name for name in globals() if name.startswith("test_e")]
     adversarial = [c for c in cases if "adversarial" in c]
     dimensions = {d for c in cases for d in ("correctness", "trust", "reliability") if d in c}
-    assert len(cases) == 14 and len(adversarial) >= 3 and len(dimensions) >= 2
+    assert len(cases) == 16 and len(adversarial) >= 3 and len(dimensions) >= 2

@@ -8,6 +8,8 @@ from typing import Protocol, runtime_checkable
 from app.providers.embeddings import Embeddings, Purpose
 from app.providers.types import (
     AsrResult,
+    CitationCheckInput,
+    CitationCheckOutput,
     ConversationContext,
     ConversationReply,
     DictionaryCandidate,
@@ -91,6 +93,10 @@ class AnalysisModel(Protocol):
 
     async def judge_drill(self, context: JudgeInput) -> JudgeOutput:
         """Whether a learner's answer to an exercise is right (ADR 033)."""
+        ...
+
+    async def check_citations(self, context: CitationCheckInput) -> CitationCheckOutput:
+        """Whether each cited dictionary sense supports the feedback citing it (ADR 050)."""
         ...
 
 

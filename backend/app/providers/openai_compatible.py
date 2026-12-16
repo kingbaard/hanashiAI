@@ -20,6 +20,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.domain.scenes import ToolCall
 from app.prompts import analysis as analysis_prompt
+from app.prompts import citation_check as citation_prompt
 from app.prompts import drills as drills_prompt
 from app.prompts import feeling as feeling_prompt
 from app.prompts import objectives as objectives_prompt
@@ -44,6 +45,9 @@ from app.providers.types import (
     AsrResult,
     Category,
     CategoryAssessment,
+    CitationCheckInput,
+    CitationCheckOutput,
+    CitationVerdict,
     ConversationContext,
     ConversationReply,
     DictionaryRef,
@@ -709,6 +713,23 @@ class OpenAICompatibleAnalysisModel:
             provider=PROVIDER,
             model_id=str(data.get("model") or self.model_id),
             prompt_version=drills_prompt.JUDGE_PROMPT_VERSION,
+            usage=usage,
+        )
+
+    async def check_citations(self, context: CitationCheckInput) -> CitationCheckOutput:
+        """Whether each cited dictionary sense supports the feedback citing it (ADR 050)."""
+        wire, data, usage = await self._structured(
+            citation_prompt.messages(context),
+            citation_prompt.WireCitationCheck,
+            "citation_check",
+            citation_prompt.schema(),
+            temperature=0.0,
+        )
+        return CitationCheckOutput(
+            verdicts=tuple(CitationVerdict(key=v.key, verdict=v.verdict) for v in wire.verdicts),
+            provider=PROVIDER,
+            model_id=str(data.get("model") or self.model_id),
+            prompt_version=citation_prompt.PROMPT_VERSION,
             usage=usage,
         )
 

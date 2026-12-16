@@ -24,14 +24,25 @@ Rules, per item:
    Without such a turn the category is not assessed. A correction stays a correction: leaving
    a direct question unanswered is a failed exchange, not a style choice.
 
+8. (ADR 050, after the rules above) A citation must also be supported by what the cited sense
+   says, judged by a separate model call on the sense text alone
+   (``citation_claims`` / ``apply_citation_check``). Only ``supports`` keeps a citation. A
+   correction or suggestion whose citation is contradicted is withheld: its stated reason is
+   contradicted by its own source. A ``correct`` item keeps its verdict but loses the
+   citation. If the check could not run, every citation is removed and the items stay: the
+   feedback is shown without a source rather than with an unchecked one.
+
 Item IDs are reassigned per category (``grammar-1`` …) so they are unique within a run.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from app.providers.types import (
     CATEGORIES,
     CategoryAssessment,
+    CitationClaim,
     DictionaryRef,
     FeedbackItem,
     LexicalCandidate,
@@ -163,7 +174,7 @@ def verify_output(
     retrieved = {(e.entry_id, s.sense_index) for c in candidates for e in c.entries for s in e.senses}
     assessments: dict[str, CategoryAssessment] = {}
     for category in CATEGORIES:
-        assessment: CategoryAssessment = getattr(output, "register_" if category == "register" else category)
+        assessment = _assessment(output, category)
         if category == "responsiveness" and partner_turn is None:
             assessments[category] = CategoryAssessment(
                 status="not_assessed",
@@ -180,20 +191,129 @@ def verify_output(
             )
             for n, item in enumerate(assessment.items, start=1)
         )
-        shown = [i for i in items if i.verification_state == "accepted"]
-        status = assessment.status
-        if any(i.disposition in ACTIONABLE for i in shown):
-            status = "issues_found"
-        elif status == "issues_found":
-            # Every problem the model reported was withheld or was not actionable.
-            status = "uncertain"
-        assessments[category] = CategoryAssessment(status=status, rationale=assessment.rationale, items=items)
+        assessments[category] = CategoryAssessment(
+            status=_status(assessment.status, items), rationale=assessment.rationale, items=items
+        )
+    return _with(output, assessments)
+
+
+def _status(status: str, items: tuple[FeedbackItem, ...]) -> str:
+    shown = [i for i in items if i.verification_state == "accepted"]
+    if any(i.disposition in ACTIONABLE for i in shown):
+        return "issues_found"
+    if status == "issues_found":
+        # Every problem the model reported was withheld or was not actionable.
+        return "uncertain"
+    return status
+
+
+def _assessment(output: ReplyAnalysisOutput, category: str) -> CategoryAssessment:
+    found: CategoryAssessment = getattr(output, "register_" if category == "register" else category)
+    return found
+
+
+def _with(output: ReplyAnalysisOutput, assessments: Mapping[str, CategoryAssessment]) -> ReplyAnalysisOutput:
     return output.model_copy(
-        update={
-            "grammar": assessments["grammar"],
-            "naturalness": assessments["naturalness"],
-            "register_": assessments["register"],
-            "loanword_usage": assessments["loanword_usage"],
-            "responsiveness": assessments["responsiveness"],
-        }
+        update={("register_" if c == "register" else c): a for c, a in assessments.items()}
     )
+
+
+# ------------------------------------------------------------------ cited senses (ADR 050)
+
+
+def _ref_key(item: FeedbackItem, ref: DictionaryRef) -> str:
+    return f"{item.id}/{ref.entry_id}#{ref.sense_index}"
+
+
+def citation_claims(
+    output: ReplyAnalysisOutput, candidates: tuple[LexicalCandidate, ...]
+) -> tuple[CitationClaim, ...]:
+    """One claim per citation on a shown item of a verified output, with the cited sense's
+    retrieved text. Empty when nothing shown cites the dictionary (no model call is needed)."""
+    glosses = {
+        (e.entry_id, s.sense_index): s.glosses for c in candidates for e in c.entries for s in e.senses
+    }
+    claims: list[CitationClaim] = []
+    for category in CATEGORIES:
+        for item in _assessment(output, category).items:
+            if item.verification_state != "accepted":
+                continue
+            for ref in item.dictionary_refs:
+                text = glosses.get((ref.entry_id, ref.sense_index))
+                if text is None:
+                    continue  # cannot happen after verify_output; then the ref is dropped below
+                claims.append(
+                    CitationClaim(
+                        key=_ref_key(item, ref),
+                        word=item.original_text,
+                        disposition=item.disposition,
+                        explanation=item.explanation,
+                        suggestion=item.suggestion,
+                        entry_id=ref.entry_id,
+                        sense_index=ref.sense_index,
+                        glosses=text,
+                    )
+                )
+    return tuple(claims)
+
+
+def _note(item: FeedbackItem, note: str) -> str:
+    return f"{item.verification_note} {note}" if item.verification_note else note
+
+
+def apply_citation_check(
+    output: ReplyAnalysisOutput, verdicts: Mapping[str, str] | None
+) -> ReplyAnalysisOutput:
+    """Apply the citation check's verdicts (claim key -> verdict) to a verified output.
+    ``verdicts`` None means the check could not run: every citation on a shown item is removed.
+    A key with no verdict counts as unchecked and its citation is removed."""
+    assessments: dict[str, CategoryAssessment] = {}
+    for category in CATEGORIES:
+        assessment = _assessment(output, category)
+        items: list[FeedbackItem] = []
+        for item in assessment.items:
+            if item.verification_state != "accepted" or not item.dictionary_refs:
+                items.append(item)
+                continue
+            if verdicts is None:
+                items.append(
+                    item.model_copy(
+                        update={
+                            "dictionary_refs": (),
+                            "verification_note": _note(
+                                item, "The dictionary citation could not be checked, so it is not shown."
+                            ),
+                        }
+                    )
+                )
+                continue
+            said = {ref: verdicts.get(_ref_key(item, ref)) for ref in item.dictionary_refs}
+            kept = tuple(ref for ref, v in said.items() if v == "supports")
+            contradicted = any(v == "contradicts" for v in said.values())
+            if contradicted and item.disposition in ACTIONABLE:
+                items.append(
+                    _withhold(
+                        item.model_copy(update={"dictionary_refs": kept}),
+                        _note(
+                            item, "The dictionary sense it cites says otherwise, so this point is not shown."
+                        ),
+                    )
+                )
+                continue
+            if len(kept) == len(item.dictionary_refs):
+                items.append(item)
+                continue
+            note = (
+                "The dictionary sense it cited says otherwise, so the citation was removed."
+                if contradicted
+                else "A cited dictionary sense did not support this point, so the citation was removed."
+            )
+            items.append(
+                item.model_copy(update={"dictionary_refs": kept, "verification_note": _note(item, note)})
+            )
+        assessments[category] = CategoryAssessment(
+            status=_status(assessment.status, tuple(items)),
+            rationale=assessment.rationale,
+            items=tuple(items),
+        )
+    return _with(output, assessments)

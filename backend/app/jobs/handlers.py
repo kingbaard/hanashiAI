@@ -27,7 +27,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.analysis.lexical import find_candidates
-from app.analysis.verify import verify_output
+from app.analysis.verify import apply_citation_check, citation_claims, verify_output
 from app.audio.normalize import AudioRejected, normalize
 from app.audio.store import AudioObjectNotFound
 from app.audio.wav import IncompatibleWav, concat_wav, wav_duration_ms
@@ -73,9 +73,11 @@ from app.providers.protocols import AudioStore
 from app.providers.registry import ProviderSet
 from app.providers.style_models import planned_model_id
 from app.providers.types import (
+    CitationCheckInput,
     ConversationContext,
     ConversationReply,
     FeelingOutput,
+    LexicalCandidate,
     ObjectivesInput,
     ProviderUsage,
     ReplyAnalysisInput,
@@ -1044,6 +1046,9 @@ class AnalyzeReplyHandler:
         # The partner's turn just before the reply, as heard (ADR 008: responsiveness).
         partner_turn = nearby[-1].text if nearby and nearby[-1].speaker == "assistant" else None
         output = verify_output(output, text, candidates, dictionary_version, partner_turn)
+        output = await _check_citations(
+            ctx, output, candidates, cfg, session_id, turn_id, explanation_language
+        )
 
         async with ctx.sessionmaker() as db:
             turn = await db.get(Turn, turn_id, with_for_update=True)  # serializes with edits
@@ -1090,6 +1095,45 @@ class AnalyzeReplyHandler:
                 error_code=error_code,
                 max_attempts=ctx.settings.job_max_attempts,
             )
+
+
+async def _check_citations(
+    ctx: JobContext,
+    output: ReplyAnalysisOutput,
+    candidates: tuple[LexicalCandidate, ...],
+    cfg: Any,
+    session_id: uuid.UUID,
+    turn_id: uuid.UUID,
+    explanation_language: str,
+) -> ReplyAnalysisOutput:
+    """Check that each cited dictionary sense supports the feedback citing it (ADR 050).
+
+    No call when nothing shown cites the dictionary. A failed check never fails the analysis
+    (that would spend its attempts and lose feedback that is otherwise fine): the citations are
+    removed instead, and the feedback is shown without a source."""
+    claims = citation_claims(output, candidates)
+    if not claims:
+        return output
+    try:
+        checked, _ = await _timed(
+            ctx,
+            ctx.providers.analysis.check_citations(
+                CitationCheckInput(
+                    claims=claims, explanation_language="ja" if explanation_language == "ja" else "en"
+                )
+            ),
+            stage="citation_check",
+            provider=cfg.provider,
+            model_id=cfg.model_id,
+            session_id=session_id,
+            turn_id=turn_id,
+        )
+    except ProviderError as exc:
+        log.warning("citation check failed; citations removed", extra={"error_code": exc.code.value})
+        return apply_citation_check(output, None)
+    verdicts = {v.key: v.verdict for v in checked.verdicts}
+    output = apply_citation_check(output, verdicts)
+    return output.model_copy(update={"prompt_version": f"{output.prompt_version}+{checked.prompt_version}"})
 
 
 async def _analysis_run_exists(db: AsyncSession, turn_id: uuid.UUID, revision_no: int) -> bool:

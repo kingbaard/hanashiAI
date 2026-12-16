@@ -27,6 +27,9 @@ from app.providers.types import (
     SESSION_SUMMARY_SCHEMA_VERSION,
     AsrResult,
     CategoryAssessment,
+    CitationCheckInput,
+    CitationCheckOutput,
+    CitationVerdict,
     ConversationContext,
     ConversationReply,
     DictionaryCandidate,
@@ -183,6 +186,10 @@ class FakeAnalysisModel(_FailureInjection):
         self.story_inputs: list[StoryReviewInput] = []
         self.drill_inputs: list[DrillInput] = []
         self.judge_inputs: list[JudgeInput] = []
+        self.citation_inputs: list[CitationCheckInput] = []
+        # (entry_id, sense_index) -> verdict for check_citations; others "supports". Tests set it.
+        self.citation_verdicts: dict[tuple[str, int], str] = {}
+        self.citation_fail_with: ProviderErrorCode | None = None  # fails only the citation check
 
     async def analyze_reply(self, context: ReplyAnalysisInput) -> ReplyAnalysisOutput:
         """Fixture keyed ``"<scenario>::<text>"`` (scenario-dependent judgements), else by text."""
@@ -354,6 +361,27 @@ class FakeAnalysisModel(_FailureInjection):
             answers=answers,
             translation="Fixture translation.",
             hint="Fixture hint.",
+            provider=PROVIDER,
+            model_id=self.model_id,
+            prompt_version=FAKE_PROMPT_VERSION,
+        )
+
+    async def check_citations(self, context: CitationCheckInput) -> CitationCheckOutput:
+        """``citation_verdicts`` for a cited sense, else ``supports``. Not a language judgement."""
+        self._enter()
+        self.citation_inputs.append(context)
+        if self.citation_fail_with is not None:
+            raise ProviderError(
+                self.citation_fail_with, role=self.role, provider=PROVIDER, message="injected"
+            )
+        return CitationCheckOutput(
+            verdicts=tuple(
+                CitationVerdict(
+                    key=c.key,
+                    verdict=self.citation_verdicts.get((c.entry_id, c.sense_index), "supports"),
+                )
+                for c in context.claims
+            ),
             provider=PROVIDER,
             model_id=self.model_id,
             prompt_version=FAKE_PROMPT_VERSION,
