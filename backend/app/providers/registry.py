@@ -9,6 +9,7 @@ typed ``configuration_error`` rather than at request time.
 
 from __future__ import annotations
 
+import logging
 import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -54,6 +55,8 @@ from app.providers.style_bert_vits2 import VOICES as SBV2_VOICES
 from app.providers.style_bert_vits2 import RoutedSpeechSynthesizer, StyleBertVits2SpeechSynthesizer
 from app.providers.voicevox import VOICES as VOICEVOX_VOICES
 from app.providers.voicevox import VoicevoxSpeechSynthesizer
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -206,7 +209,8 @@ _TTS: dict[str, Callable[[Settings], SpeechSynthesizer]] = {
 
 
 def _jmdict(settings: Settings) -> DictionaryProvider:
-    """Local JMdict SQLite (M5, ADR 006). ``JMDICT_VERSION``, if set, pins the release."""
+    """Local JMdict SQLite (M5, ADR 006). ``JMDICT_VERSION``, if set, pins the release, and
+    ``JMDICT_CONTENT_SHA256`` the built content (ADR 051)."""
     if settings.jmdict_db_path is None:
         raise ProviderError(
             ProviderErrorCode.CONFIGURATION_ERROR,
@@ -215,7 +219,9 @@ def _jmdict(settings: Settings) -> DictionaryProvider:
             message="JMDICT_DB_PATH is required (run scripts/import_jmdict.py)",
         )
     try:
-        provider = JmdictDictionaryProvider(settings.jmdict_db_path)
+        provider = JmdictDictionaryProvider(
+            settings.jmdict_db_path, expected_content_sha256=settings.jmdict_content_sha256
+        )
     except (OSError, ValueError, sqlite3.Error) as exc:
         raise ProviderError(
             ProviderErrorCode.CONFIGURATION_ERROR,
@@ -230,6 +236,11 @@ def _jmdict(settings: Settings) -> DictionaryProvider:
             role="dictionary",
             provider=JMDICT_PROVIDER,
             message=f"JMDICT_VERSION={settings.jmdict_version} but {settings.jmdict_db_path} is {loaded}",
+        )
+    if not provider.content_verified:
+        log.warning(
+            "JMdict file has no recorded content hash: import it again to check it at startup",
+            extra={"content_sha256": provider.content_sha256},
         )
     return provider
 

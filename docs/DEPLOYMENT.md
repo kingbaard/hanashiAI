@@ -181,7 +181,7 @@ hold (enforced in `backend/app/core/settings.py`):
 - No role uses the `fake` provider. Each role has its `*_API_KEY` set unless its provider is
   keyless (`openai_compatible` or `voicevox`, i.e. local servers; ADR 003, ADR 004). The analysis
   role still has only a fake adapter, so a production deployment is **not possible yet** (M6).
-- `DICTIONARY_PROVIDER=jmdict` (not `fake`), with the dictionary file in the `dictionary` volume and `JMDICT_VERSION` pinned.
+- `DICTIONARY_PROVIDER=jmdict` (not `fake`), with the dictionary file in the `dictionary` volume and `JMDICT_VERSION` and `JMDICT_CONTENT_SHA256` pinned.
 
 Additionally (operator responsibilities, not automatically verified):
 
@@ -240,9 +240,13 @@ docker run --rm -v hanashi_dictionary:/data/dictionary -v "$PWD/../.data/diction
   alpine cp /src/jmdict.sqlite /data/dictionary/jmdict.sqlite
 ```
 
-The importer prints the release date and SHA-256: set `DICTIONARY_PROVIDER=jmdict` and
-`JMDICT_VERSION=<release date>` in `.env`, and record the checksum with the deployment. To
-update: import the new release (the previous file stays in place until the new one passes its
-smoke test), copy it in, change `JMDICT_VERSION`, restart `api` and `worker`. Roll back by copying
+The importer prints the release date, the source file's SHA-256 and the built content's
+SHA-256: set `DICTIONARY_PROVIDER=jmdict`, `JMDICT_VERSION=<release date>` and
+`JMDICT_CONTENT_SHA256=<content hash>` in `.env`, and record the checksums with the deployment.
+The API and worker recompute the content hash at startup (about 2 s) and refuse to start on a
+file that was changed after import or does not match the pin ([ADR 051](adr/051-dictionary-content-hash.md)).
+To update: import the new release (the previous file stays in place until the new one passes its
+smoke test), copy it in, change `JMDICT_VERSION` and `JMDICT_CONTENT_SHA256`, restart `api` and
+`worker`. Roll back by copying
 the previous file back. `/sources` shows the active release, licence and checksum.
 

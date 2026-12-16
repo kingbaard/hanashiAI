@@ -189,6 +189,7 @@ class Settings(BaseSettings):
     dictionary_provider: str = FAKE_PROVIDER
     jmdict_db_path: Path | None = None
     jmdict_version: str | None = None
+    jmdict_content_sha256: str | None = None  # ADR 051: pin the built dictionary's content
 
     audio_storage_dir: Path = Path("/data/audio")
     max_audio_bytes: int = Field(default=10 * 1024 * 1024, gt=0)

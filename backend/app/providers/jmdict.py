@@ -1,8 +1,11 @@
 """JMdict (EDRDG) dictionary: offline importer and local SQLite ``DictionaryProvider`` (M5, ADR 006).
 
 The importer turns the official ``JMdict_e.gz`` into a read-only SQLite file that records the
-release date and the SHA-256 of the source file. The provider only reads that file: lookups
-never touch the network or a language model (FR-070, FR-072, AT-10).
+release date, the SHA-256 of the source file, and a SHA-256 of the content it built
+(``content_sha256``, ADR 051). The provider recomputes the content hash when it opens the file
+and refuses one that does not match, or that does not match ``JMDICT_CONTENT_SHA256`` when that
+is set. It only reads the file: lookups never touch the network or a language model (FR-070,
+FR-072, AT-10).
 
 Results keep JMdict's own structure (FR-074): sense order, every writing and reading,
 reading restrictions, part-of-speech and usage tags, and the entry sequence number as the
@@ -66,6 +69,17 @@ CREATE INDEX ix_kanji_text ON kanji (text);
 CREATE INDEX ix_reading_text ON reading (text);
 """
 
+# What the provider serves, in a fixed order, for the content hash (ADR 051). ``meta`` holds the
+# hash itself, and ``gloss_fts`` is an index rebuilt from ``gloss``: neither is hashed.
+_HASHED = (
+    ("tag", "code"),
+    ("entry", "id"),
+    ("kanji", "entry_id, ord"),
+    ("reading", "entry_id, ord"),
+    ("sense", "entry_id, ord"),
+    ("gloss", "entry_id, sense_ord, ord"),
+)
+
 _ENTITY = re.compile(r'<!ENTITY\s+([\w-]+)\s+"([^"]*)">')
 _CREATED = re.compile(r"<!-- JMdict created: (\d{4}-\d{2}-\d{2}) -->")
 _NF = re.compile(r"nf(\d\d)")
@@ -79,7 +93,20 @@ class ImportResult:
     path: Path
     dataset_version: str
     source_sha256: str
+    content_sha256: str
     entries: int
+
+
+def content_sha256(db: sqlite3.Connection) -> str:
+    """SHA-256 of every row the provider serves, table by table in key order (ADR 051). The same
+    content gives the same hash whatever SQLite did to the file's pages."""
+    digest = hashlib.sha256()
+    for table, order in _HASHED:
+        digest.update(f"\x00{table}\x00".encode())
+        for row in db.execute(f"SELECT * FROM {table} ORDER BY {order}"):  # noqa: S608 (constants)
+            digest.update(json.dumps(row, ensure_ascii=False, separators=(",", ":")).encode())
+            digest.update(b"\n")
+    return digest.hexdigest()
 
 
 def _rank(priorities: list[str]) -> int:
@@ -115,12 +142,14 @@ def import_jmdict(source: Path, target: Path) -> ImportResult:
             _insert_entry(db, element, code_of)
             count += 1
         db.executescript(_INDEXES)
+        content = content_sha256(db)
         meta = {
             "provider": PROVIDER,
             "schema_version": SCHEMA_VERSION,
             "dataset_version": version,
             "source_url": SOURCE_URL,
             "source_sha256": digest,
+            "content_sha256": content,
             "imported_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "entries": str(count),
         }
@@ -130,7 +159,9 @@ def import_jmdict(source: Path, target: Path) -> ImportResult:
     finally:
         db.close()
     tmp.replace(target)
-    return ImportResult(path=target, dataset_version=version, source_sha256=digest, entries=count)
+    return ImportResult(
+        path=target, dataset_version=version, source_sha256=digest, content_sha256=content, entries=count
+    )
 
 
 def _entries(xml: bytes) -> Iterator[ET.Element]:
@@ -224,7 +255,11 @@ class _Entry:
 class JmdictDictionaryProvider:
     """Read-only lookups in the imported SQLite file (one short-lived connection per call)."""
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, *, expected_content_sha256: str | None = None) -> None:
+        """Refuses a file whose content does not hash to the ``content_sha256`` it recorded at
+        import, or to ``expected_content_sha256`` when given (ADR 051). A file imported before
+        the hash was recorded is accepted, with ``content_verified`` False, unless a hash is
+        expected."""
         if not path.is_file():
             raise FileNotFoundError(f"JMdict database not found: {path} (run scripts/import_jmdict.py)")
         self._uri = f"file:{path}?mode=ro&immutable=1"
@@ -232,10 +267,24 @@ class JmdictDictionaryProvider:
             with self._connect() as db:
                 meta = dict(db.execute("SELECT key, value FROM meta").fetchall())
                 self._tags = dict(db.execute("SELECT code, description FROM tag").fetchall())
+                if meta.get("provider") == PROVIDER and meta.get("schema_version") == SCHEMA_VERSION:
+                    self.content_sha256 = content_sha256(db)
         except sqlite3.Error as exc:
             raise ValueError(f"{path} is not a JMdict database: {exc}") from None
         if meta.get("provider") != PROVIDER or meta.get("schema_version") != SCHEMA_VERSION:
             raise ValueError(f"{path} is not a JMdict database of schema version {SCHEMA_VERSION}")
+        recorded = meta.get("content_sha256")
+        if recorded is not None and recorded != self.content_sha256:
+            raise ValueError(
+                f"{path} has been changed since it was imported: its content hashes to "
+                f"{self.content_sha256}, not the recorded {recorded} (import it again)"
+            )
+        expected = expected_content_sha256.lower() if expected_content_sha256 else None
+        if expected is not None and expected != self.content_sha256:
+            raise ValueError(
+                f"{path} content hashes to {self.content_sha256}, not JMDICT_CONTENT_SHA256={expected}"
+            )
+        self.content_verified = recorded is not None or expected is not None
         self._meta = meta
 
     def _connect(self) -> sqlite3.Connection:

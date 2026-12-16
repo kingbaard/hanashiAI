@@ -6,7 +6,8 @@ Download the English JMdict yourself (no network access here), then import it:
     uv run python scripts/import_jmdict.py JMdict_e.gz ../.data/dictionary/jmdict.sqlite \\
         [--expect-sha256 <hash>]
 
-Prints the release date and SHA-256 to pin (``JMDICT_VERSION`` and the deployment notes).
+Prints the release date, the source file's SHA-256 and the built content's SHA-256 to pin
+(``JMDICT_VERSION``, ``JMDICT_CONTENT_SHA256`` and the deployment notes).
 The import writes a temporary file and replaces the target only when it is complete, so the
 previous dictionary stays usable until then (TDD §7: offline import, smoke test, switch).
 """
@@ -50,6 +51,7 @@ def main() -> None:
     staged.replace(args.target)
     print(f"JMdict {result.dataset_version}: {result.entries} entries -> {args.target}")
     print(f"source sha256: {result.source_sha256}")
+    print(f"content sha256: {result.content_sha256} (JMDICT_CONTENT_SHA256 pins it)")
 
 
 if __name__ == "__main__":
