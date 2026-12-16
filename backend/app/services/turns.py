@@ -22,10 +22,12 @@ import logging
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy import delete as sa_delete
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.audio.normalize import AudioRejected, normalize
 from app.db.models import ConversationSession, Profile, ProviderUsageEvent, TranscriptRevision, User
@@ -42,6 +44,7 @@ from app.providers.types import ConversationContext, ConversationTurn
 from app.schemas.turns import (
     Interruption,
     ModelInfo,
+    PartnerNext,
     ReplyChunk,
     TextTurnCreate,
     Turn,
@@ -52,12 +55,16 @@ from app.schemas.turns import (
 from app.services import grammar_goals
 from app.services.errors import DomainError, NotFound
 
+if TYPE_CHECKING:
+    from app.domain.personas import Persona
+
 KIND_TRANSCRIBE = "transcribe_turn"
 KIND_CONVERSATION_REPLY = "conversation_reply"
 KIND_OPEN_CONVERSATION = "open_conversation"
 log = logging.getLogger(__name__)
 KIND_SYNTHESIZE = "synthesize_reply"
 KIND_ANALYZE_REPLY = "analyze_reply"
+KIND_PARTNER_CHIME = "partner_chime"
 PENDING = ("queued", "processing")
 VISIBLE_SESSION_STATES = ("active", "paused", "ended")
 NO_SPEECH = "no_speech"
@@ -314,6 +321,7 @@ async def to_schema(
         if not learner and turn.ai_interrupted_at is not None
         else None,
         retryable=retryable,
+        by_second=turn.by_second,
         created_at=turn.created_at,
     )
 
@@ -435,6 +443,77 @@ def is_opening(turn: TurnRow) -> bool:
     return turn.speaker == "assistant" and turn.in_reply_to_turn_id is None
 
 
+def as_speaker(context: ConversationContext, second: bool) -> ConversationContext:
+    """The context as the one who speaks sees it (ADR 049): the second partner is ``persona``
+    then, and the session's partner ``companion``. Unchanged with one partner."""
+    if not second or context.companion is None or context.persona is None:
+        return context
+    return context.model_copy(
+        update={"persona": context.companion, "companion": context.persona, "as_second": True}
+    )
+
+
+def said_to_learner(turn: TurnRow) -> bool:
+    """A partner line said to the learner (ADR 049): anything but a partner answering the other."""
+    return turn.speaker == "assistant" and turn.reaction_cause != "partner"
+
+
+def _named(text: str, *who: Persona | None) -> list[bool]:
+    return [p is not None and any(n and n in text for n in (p.name, p.reading)) for p in who]
+
+
+def second_speaks(context: ConversationContext, said: str | None = None) -> bool:
+    """Which partner answers (ADR 049): the one the learner named, else whoever spoke last."""
+    if context.companion is None or context.persona is None:
+        return False
+    first, second = _named(
+        said if said is not None else context.learner_text, context.persona, context.companion
+    )
+    if first != second:
+        return second
+    last = next((t for t in reversed(context.history) if t.speaker == "assistant"), None)
+    return last.by_second if last else False
+
+
+def _acted_by_second(context: ConversationContext) -> bool | None:
+    """After a /poke or a partner's response to a /do: whether the second partner did it, by the
+    name the line begins with (ADR 048). None if no partner acted."""
+    lines = context.scene.narrations if context.scene else ()
+    done = next((n for n in reversed(lines) if n.kind == "character"), None)
+    if done is None or context.companion is None:
+        return None
+    return done.text.startswith(context.companion.name)
+
+
+async def enqueue_chime(
+    db: AsyncSession, session: ConversationSession, after: TurnRow, *, exchanges: int, max_attempts: int
+) -> None:
+    """After a partner's line, give the other partner the chance to answer it (ADR 049), unless
+    they have already said ``exchanges`` lines to each other in a row. Does not commit."""
+    setup = load_setup(session.setup)
+    if exchanges <= 0 or setup is None or not setup.with_friend or session.status != "active":
+        return
+    causes = (
+        await db.scalars(
+            select(TurnRow.reaction_cause)
+            .where(TurnRow.session_id == session.id, TurnRow.sequence_no <= after.sequence_no)
+            .order_by(TurnRow.sequence_no.desc())
+            .limit(exchanges)
+        )
+    ).all()
+    if len(causes) >= exchanges and all(c == "partner" for c in causes):
+        return
+    await enqueue(
+        db,
+        kind=KIND_PARTNER_CHIME,
+        lane="voice",
+        dedupe_key=dedupe_key(KIND_PARTNER_CHIME, after.id),
+        payload={"turn_id": str(after.id)},
+        max_attempts=max_attempts,
+        priority=5,
+    )
+
+
 async def react(
     db: AsyncSession,
     session_id: uuid.UUID,
@@ -446,24 +525,34 @@ async def react(
     history_chars: int | None = None,
     responded: bool = False,
     adult_content: bool = False,
+    chime_after: uuid.UUID | None = None,
+    exchanges: int = 0,
+    said: str | None = None,
 ) -> uuid.UUID | None:
     """After the learner's /do (ADR 034), or what the partner did on a /poke (``poked``, ADR 037),
     the partner decides: say something now, or wait for the
     learner. Speaking adds a partner turn of its own (no learner turn before it) and queues its
     speech; waiting adds nothing. Nothing is added if anything else happened meanwhile, or the
-    model fails: the learner can always just go on."""
+    model fails: the learner can always just go on.
+
+    Two partners (ADR 049): the one who acted speaks, else the one ``said`` (the learner's /do)
+    names, else whoever spoke last. With ``chime_after``, the other partner may answer that line,
+    if it is still the last one; its own speech may still be being made. A new line gives the
+    other partner the same chance in turn, up to ``exchanges`` lines in a row."""
     session = await db.get(ConversationSession, session_id)
     if session is None or session.status != "active":
         return None
+    busy: ColumnElement[bool] = TurnRow.status.in_(PENDING)
+    if chime_after is None:
+        busy = or_(busy, TurnRow.ai_audio_status == "pending")
     pending = await db.scalar(
-        select(func.count())
-        .select_from(TurnRow)
-        .where(
-            TurnRow.session_id == session_id,
-            or_(TurnRow.status.in_(PENDING), TurnRow.ai_audio_status == "pending"),
-        )
+        select(func.count()).select_from(TurnRow).where(TurnRow.session_id == session_id, busy)
     )
     last = await db.scalar(select(func.max(TurnRow.sequence_no)).where(TurnRow.session_id == session_id))
+    answered = await db.get(TurnRow, chime_after) if chime_after else None
+    if chime_after and (answered is None or answered.speaker != "assistant" or answered.sequence_no != last):
+        await db.commit()
+        return None
     if pending or last is None:
         await db.commit()
         return None
@@ -478,6 +567,15 @@ async def react(
     )
     if poked or responded:
         context = context.model_copy(update={"poked": poked, "responded": responded})
+    if answered is not None:
+        second = not answered.by_second
+        context = context.model_copy(update={"chime": True, "chime_to_learner": said_to_learner(answered)})
+    elif poked or responded:
+        acted = _acted_by_second(context)
+        second = acted if acted is not None else second_speaks(context, "")
+    else:
+        second = second_speaks(context, said or "")
+    context = as_speaker(context, second)
     if responded and context.scene and context.scene.narrations:
         lines = context.scene.narrations
         did = next((n for n in reversed(lines) if n.kind == "direction"), None)
@@ -495,6 +593,8 @@ async def react(
         log.warning("partner reaction failed", extra={"session_id": str(session_id), "error_code": exc.code})
         return None
     text = reply.text.strip()
+    if context.companion is not None and context.persona is not None:
+        text = conversation_prompt.own_line(text, context.persona.name, context.companion.name)
     if conversation_prompt.waits(text):
         return None
     session = await db.get(ConversationSession, session_id, with_for_update=True, populate_existing=True)
@@ -508,7 +608,8 @@ async def react(
         sequence_no=last + 1,
         status="completed",
         reaction=True,
-        reaction_cause="poke" if poked else "response" if responded else "action",
+        reaction_cause="partner" if answered else "poke" if poked else "response" if responded else "action",
+        by_second=second,
         ai_text=text,
         ai_provider=reply.provider,
         ai_model_id=reply.model_id,
@@ -526,6 +627,7 @@ async def react(
         max_attempts=max_attempts,
         priority=10,
     )
+    await enqueue_chime(db, session, turn, exchanges=exchanges, max_attempts=max_attempts)
     await db.commit()
     return turn.id
 
@@ -875,6 +977,7 @@ async def regenerate_reaction(
     history_chars: int | None,
     max_attempts: int,
     adult_content: bool = False,
+    exchanges: int = 0,
 ) -> tuple[uuid.UUID, uuid.UUID | None]:
     """Replace the partner's latest reaction with a new one, made the same way (ADR 046).
 
@@ -883,6 +986,13 @@ async def regenerate_reaction(
     learner just goes on. A reaction already gone is a 404, so a repeated request does nothing.
     Returns the session and the new reaction, if any.
     """
+    found = await _owned_turn(db, owner, turn_id)
+    before = await db.scalar(  # a partner's line to the other answers the line before (ADR 049)
+        select(TurnRow.id)
+        .where(TurnRow.session_id == found.session_id, TurnRow.sequence_no < found.sequence_no)
+        .order_by(TurnRow.sequence_no.desc())
+        .limit(1)
+    )
     session_id, cause = await delete_reaction(db, owner, turn_id, store=store)
     for _ in range(2):
         new = await react(
@@ -895,6 +1005,8 @@ async def regenerate_reaction(
             poked=cause == "poke",
             responded=cause == "response",
             adult_content=adult_content,
+            chime_after=before if cause == "partner" else None,
+            exchanges=exchanges,
         )
         if new is not None:
             return session_id, new
@@ -969,14 +1081,64 @@ async def _discard_reply(db: AsyncSession, turn: TurnRow, reply: TurnRow, *, ree
     """
     from app.services import memory
 
+    audio_keys = await _discard_chimes(db, reply)
     chunk_keys = await db.scalars(select(ReplyChunkRow.audio_key).where(ReplyChunkRow.turn_id == reply.id))
-    audio_keys = [k for k in (reply.ai_audio_key, *chunk_keys) if k]
+    audio_keys += [k for k in (reply.ai_audio_key, *chunk_keys) if k]
     await db.delete(reply)
     await db.flush()  # gone before any later turns are selected
     await memory.forget_turn(db, turn.id)
     if reembed and turn.current_revision_no:
         await requeue(db, memory.embed_dedupe_key(turn.id, turn.current_revision_no), succeeded=True)
     return audio_keys
+
+
+async def _discard_chimes(db: AsyncSession, line: TurnRow) -> list[str]:
+    """Delete the partners' lines to each other right after ``line`` (ADR 049): they answered it.
+    Does not commit. Returns their audio keys."""
+    later = (
+        await db.scalars(
+            select(TurnRow)
+            .where(TurnRow.session_id == line.session_id, TurnRow.sequence_no > line.sequence_no)
+            .order_by(TurnRow.sequence_no)
+        )
+    ).all()
+    keys: list[str] = []
+    for t in later:
+        if t.reaction_cause != "partner":
+            break
+        chunk_keys = await db.scalars(select(ReplyChunkRow.audio_key).where(ReplyChunkRow.turn_id == t.id))
+        keys += [k for k in (t.ai_audio_key, *chunk_keys) if k]
+        await db.delete(t)
+    return keys
+
+
+async def next_partner_line(db: AsyncSession, owner: User, turn_id: uuid.UUID) -> PartnerNext:
+    """After a partner's line, or a learner turn's reply: the other partner's answer, if any (ADR 049)."""
+    line = await _owned_turn(db, owner, turn_id)
+    if line.speaker == "learner":
+        reply = await db.scalar(select(TurnRow).where(TurnRow.in_reply_to_turn_id == line.id))
+        if reply is None:
+            return PartnerNext(state="none")
+        line = reply
+    after = await db.scalar(
+        select(TurnRow)
+        .where(TurnRow.session_id == line.session_id, TurnRow.sequence_no > line.sequence_no)
+        .order_by(TurnRow.sequence_no)
+        .limit(1)
+    )
+    if after is not None:
+        return (
+            PartnerNext(state="turn", turn_id=after.id)
+            if after.reaction_cause == "partner"
+            else PartnerNext(state="none")
+        )
+    job = await db.scalar(
+        text("SELECT state FROM jobs WHERE dedupe_key = :key"),
+        {"key": dedupe_key(KIND_PARTNER_CHIME, line.id)},
+    )
+    if job in ("queued", "running"):
+        return PartnerNext(state="thinking", poll_after_ms=500)
+    return PartnerNext(state="none")
 
 
 async def list_turns(db: AsyncSession, owner: User, session_id: uuid.UUID) -> list[Turn]:
@@ -1213,6 +1375,8 @@ async def build_context(
                         interrupted=t.ai_interrupted_at is not None,
                         narration=" ".join(n.text for n in lines) or None,
                         by_partner=bool(lines) and all(n.kind == "character" for n in lines),
+                        by_second=t.by_second,
+                        to_learner=said_to_learner(t),
                     ),
                 )
             )
@@ -1298,5 +1462,5 @@ def _context(session: ConversationSession, scene: SceneState | None) -> Conversa
         scene=scene,
         persona=(persona := persona_for(session.scenario, session.id, setup)),
         setup=setup,
-        companion=companion_for(session.id, persona) if setup and setup.group else None,
+        companion=companion_for(session.id, persona, setup) if setup and setup.with_friend else None,
     )

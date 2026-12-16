@@ -28,7 +28,7 @@ from app.prompts.conversation import system_prompt
 from app.providers.errors import ProviderErrorCode
 from app.providers.fake import FakeConversationModel, FakeSceneManager
 from app.providers.types import ConversationContext, SceneManagerInput, SceneManagerOutput
-from tests.conftest import drain
+from tests.conftest import TEST_CLOSE_FRIEND_WORDING, drain
 from tests.test_analysis import _session, with_providers
 from tests.test_scenes import _exchange, _scene_api
 
@@ -105,8 +105,8 @@ def test_the_partner_knows_where_they_are() -> None:
     assert "Right now" not in _partner_prompt(None)
     # A school as the place counts for the age limit of the close friend style (ADR 021).
     school = _move("both", "学校の教室", "A classroom")[0]
-    assert "Everyone here is an adult" in _partner_prompt(AT_CAFE, "close_friend")
-    assert "Everyone here is an adult" not in _partner_prompt(school, "close_friend")
+    assert TEST_CLOSE_FRIEND_WORDING in _partner_prompt(AT_CAFE, "close_friend")
+    assert TEST_CLOSE_FRIEND_WORDING not in _partner_prompt(school, "close_friend")
 
 
 def test_the_learners_scene_is_data_for_the_manager() -> None:

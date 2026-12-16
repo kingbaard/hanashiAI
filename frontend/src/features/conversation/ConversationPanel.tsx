@@ -21,7 +21,7 @@ import { RubyText } from "@/components/ui/RubyText";
 import { TranslateReply } from "./TranslateReply";
 import { ActionsMenu } from "./ActionsMenu";
 import { CommandResult, type CommandOutcome } from "./CommandResult";
-import { matchingCommands, NEEDS_TEXT, parseCommand } from "./commands";
+import { matchingCommands, NEEDS_TEXT, parseCommand, pokeTarget } from "./commands";
 import { MoveOffer, type Offer } from "@/features/scene/MoveOffer";
 import { WrapUpBanner } from "@/features/scene/SceneCard";
 import {
@@ -190,6 +190,8 @@ export type WorkspaceLink = {
   /** Objectives and the scene card (ADR 009, 011), shown beside the conversation. */
   scene?: ReactNode;
   partner?: SessionPartner;
+  /** The second partner in a group scene (ADR 027, 048). */
+  companion?: SessionPartner | null;
   setting?: SessionScene["setting"];
   situation?: string | null;
   /** Lines the scene manager narrated (ADR 014), each shown after the reply it followed. */
@@ -291,6 +293,15 @@ export function ConversationPanel({
   const announced = useRef(new Set<string>());
   const streams = useRef(new Set<() => void>());
   const playLive = useRef(false);
+  // Two partners (ADR 049): lines whose answer from the other partner is being watched for.
+  const watched = useRef(new Set<string>());
+  const twoPartners = useRef(false);
+  const hasCompanion = !!workspace?.companion?.name;
+  useEffect(() => {
+    twoPartners.current = hasCompanion;
+  }, [hasCompanion]);
+  const aiSpeakingRef = useRef(false);
+  const watchNextRef = useRef<(lineId: string) => void>(() => {});
 
   useEffect(() => {
     mounted.current = true;
@@ -344,6 +355,10 @@ export function ConversationPanel({
         !player.handles(reply.id)
       ) {
         setAutoplayId(reply.id);
+      }
+      // The other partner may answer this line (ADR 049).
+      if (live && data.done && reply?.status === "completed" && twoPartners.current) {
+        watchNextRef.current(reply.id);
       }
       if (data.done && !reply) {
         if (player.currentReply) player.stop();
@@ -399,6 +414,34 @@ export function ConversationPanel({
     },
     [applyEvents, poll, upsert, player],
   );
+
+  /** Two partners (ADR 049): after a partner's line, whether the other answers it. Their line is
+   * followed like a reaction once the line before has been heard, and may be answered in turn.
+   * It ends by itself when the learner speaks first: the server then says ``none``. */
+  const watchNext = useCallback(
+    async (lineId: string) => {
+      if (watched.current.has(lineId)) return;
+      watched.current.add(lineId);
+      for (let tries = 0; mounted.current && tries < 120; tries++) {
+        const { data } = await api
+          .GET("/api/v1/turns/{turn_id}/next", { params: { path: { turn_id: lineId } } })
+          .catch(() => ({ data: undefined }));
+        if (!mounted.current || data?.state === "none") return;
+        if (data?.state === "turn" && data.turn_id) {
+          // Let the line before finish playing first (bounded, in case audio is stuck).
+          for (let w = 0; mounted.current && aiSpeakingRef.current && w < 300; w++)
+            await sleep(200);
+          follow(data.turn_id, true);
+          return;
+        }
+        await sleep(data?.poll_after_ms ?? 2000);
+      }
+    },
+    [follow],
+  );
+  useEffect(() => {
+    watchNextRef.current = (lineId) => void watchNext(lineId);
+  }, [watchNext]);
 
   const live = sessionStatus !== "ended";
   useEffect(() => {
@@ -482,6 +525,9 @@ export function ConversationPanel({
     autoplayId !== null ||
     (streamingReply !== null &&
       !!turns?.some((t) => t.id === streamingReply && isLiveReply(t, interrupted)));
+  useEffect(() => {
+    aiSpeakingRef.current = aiSpeaking;
+  }, [aiSpeaking]);
 
   /** Turn audio elements in this panel (whole replies and replays). */
   function audioElements() {
@@ -801,10 +847,20 @@ export function ConversationPanel({
         return;
       }
       case "poke": {
+        // In a group scene /poke may name who acts (ADR 048).
+        const who = pokeTarget(command.arg, workspace?.partner?.name, workspace?.companion?.name);
+        if (who === null) {
+          setOutcome({
+            kind: "text",
+            title: "/poke",
+            text: `Nobody here is called ${command.arg}.`,
+          });
+          return;
+        }
         setOutcome({ kind: "busy", label: "Your partner is thinking what to do…" });
         const { data, error } = await api
           .POST("/api/v1/sessions/{session_id}/scene/poke", {
-            params: { path: { session_id: sessionId } },
+            params: { path: { session_id: sessionId }, query: who ? { who } : {} },
           })
           .catch(() => ({ data: undefined, error: undefined }));
         if (data) {
@@ -1055,6 +1111,7 @@ export function ConversationPanel({
           feeling={workspace?.feeling}
           avatar={avatar}
           partner={workspace?.partner}
+          companion={workspace?.companion}
           setting={workspace?.setting}
           situation={workspace?.situation}
           furigana={furigana}
@@ -1207,6 +1264,13 @@ export function ConversationPanel({
                   <li className="turn turn-assistant turn-thinking">
                     <span className="turn-speaker">
                       <PartnerName partner={workspace?.partner} />
+                      {/* Either may answer (ADR 049). */}
+                      {workspace?.companion?.name && (
+                        <>
+                          {" · "}
+                          <PartnerName partner={workspace.companion} />
+                        </>
+                      )}
                     </span>
                     <ThinkingDots />
                   </li>
@@ -1473,13 +1537,15 @@ function TurnItem({
 
   return (
     <li
-      className={`turn turn-${turn.speaker} turn-${turn.status}${selected ? " turn-selected" : ""}`}
+      className={`turn turn-${turn.speaker} turn-${turn.status}${turn.by_second ? " turn-second" : ""}${selected ? " turn-selected" : ""}`}
       aria-current={selected ? "true" : undefined}
     >
       <span className="turn-speaker">
         {learner ? (
           "You"
-        ) : workspace?.group ? (
+        ) : turn.by_second && workspace?.companion ? (
+          <PartnerName partner={workspace.companion} />
+        ) : workspace?.group && !workspace.companion ? (
           "Group"
         ) : (
           <PartnerName partner={workspace?.partner} />

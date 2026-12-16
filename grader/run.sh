@@ -33,8 +33,10 @@ say() { echo "grader: $*"; }
 command -v docker >/dev/null || die "Docker is not installed"
 docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is needed ('docker compose')"
 docker info >/dev/null 2>&1 || die "cannot talk to the Docker daemon (is it running? are you in the docker group?)"
+# The nvidia runtime, or an NVIDIA device found through CDI. (Docker lists its CDI folders even
+# when they are empty, so those alone say nothing.)
 if ! docker info --format '{{json .Runtimes}}' | grep -q nvidia \
-  && ! docker info --format '{{json .CDISpecDirs}}' 2>/dev/null | grep -q '/'; then
+  && ! docker info --format '{{json .DiscoveredDevices}}' 2>/dev/null | grep -q 'nvidia.com/gpu'; then
   die "Docker cannot use an NVIDIA GPU: install the NVIDIA Container Toolkit
   (https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html),
   then run: sudo nvidia-ctk runtime configure --runtime=docker && sudo systemctl restart docker"

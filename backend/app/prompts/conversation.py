@@ -15,9 +15,10 @@ from app.domain.catalog import SCENARIOS_BY_ID
 from app.domain.personas import Relationship, relationship
 from app.domain.scenes import SceneState
 from app.domain.styles import STYLES_BY_ID, SpeakingStyle
+from app.prompts.local_wording import local_wording
 from app.providers.types import ConversationContext
 
-PROMPT_VERSION = "conversation-23+personas-1"  # 20: storytelling (ADR 036); 21: /poke; 22-23: ADR 041
+PROMPT_VERSION = "conversation-25+personas-1"  # 20: storytelling (ADR 036); 21: /poke; 22-23: ADR 041
 # 5: speaking style line (ADR 007); 6: scene facts (ADR 009); 7: persona and examples (ADR 012);
 # 8: scene notes (ADR 014); 9: how well they know each other (ADR 012);
 # 10: own scene, opening line (ADR 017, 018); 11: business Japanese (ADR 020);
@@ -195,9 +196,13 @@ def _adult_lines(context: ConversationContext, style: SpeakingStyle | None) -> l
     """What may be said about sex (ADR 021, 047): the age rule first, then the deployment's setting."""
     if style and style.adult_instruction and _minor_possible(context):
         return [_MINOR_LINE]
-    if not context.adult_content:
+    if not context.adult_content or context.as_second:  # ADR 049: the style's choice is the partner's
         return [_NOT_SEXUAL_LINE]
-    return [style.adult_instruction] if style and style.adult_instruction else []
+    if style is None or style.adult_instruction is None:
+        return []
+    # The wording is kept out of the repository; without it the setting acts as off.
+    wording = local_wording().get(style.adult_instruction)
+    return [wording] if wording else [_NOT_SEXUAL_LINE]
 
 
 def _minor_possible(context: ConversationContext) -> bool:
@@ -210,6 +215,7 @@ def _minor_possible(context: ConversationContext) -> bool:
             *(t.text for t in context.history),
             *([setup.situation, setup.partner, setup.learner] if setup else []),
             *([persona.who, persona.described] if persona else []),
+            *([context.companion.who, context.companion.described] if context.companion else []),
             *(text for p in places for text in (p.ja, p.en)),
         ]
     )
@@ -281,30 +287,56 @@ def grammar_goal_lines(context: ConversationContext) -> list[str]:
     ]
 
 
+LEARNER_TAG = "[Learner]"
+
+
 def group_lines(context: ConversationContext) -> list[str]:
-    """A group scene (ADR 027): the model also plays the learner's friend."""
-    friend, persona = context.companion, context.persona
-    if friend is None or persona is None:
+    """A group scene (ADR 027): someone else is there too, who speaks for themselves (ADR 049)."""
+    other, me = context.companion, context.persona
+    if other is None or me is None:
         return []
-    a, b = persona.name, friend.name
-    role = (
-        "a friend of you both"
-        if context.scenario == "free_conversation"
-        else "the learner's friend, who came along with them"
-    )
+    a, b = me.name, other.name
+    if context.as_second:  # the other is the session's partner, in the scenario's role
+        about = (
+            f'as the learner described them, "{other.described}".'
+            if other.described
+            else f"{other.who}; {other.personality}."
+        )
+    else:
+        role = (
+            "a friend of you both"
+            if context.scenario == "free_conversation"
+            else "the learner's friend, who came along with them"
+        )
+        about = (
+            f'as the learner described them, "{other.described}". How they know you and the learner'
+            f" is as described; if it does not say, they are {role}."
+            if other.described
+            else f"{other.who}; {other.personality}. They are {role}."
+        )
     return [
-        f"Group scene: a third person is here too, {b}: {friend.who}; {friend.personality}. They"
-        f" are {role}. You write the lines of both {a} and {b}, so the learner talks with two"
-        " people.",
-        f"- Start every line with the speaker's name and a full-width colon, one speaker per line:"
-        f" 「{a}：…」 or 「{b}：…」. Nothing outside those lines.",
-        "- Usually one of you speaks. Sometimes the other adds a short reaction, a joke or a"
-        " different opinion, or speaks to the learner directly; at most two lines in a reply,"
-        " each short.",
-        f"- {b} has their own opinions and way of talking. Answer what the learner said to a"
-        " particular one of you as that person.",
-        "- Never write the learner's lines.",
+        f"Group scene: a third person is here too, {b}: {about}",
+        f"{b} speaks for themselves. In the conversation the learner's lines are marked"
+        f" {LEARNER_TAG} and {b}'s are marked [{b}]; [{b} to the learner] means {b} said it to the"
+        f" learner, not to you, so a question in it is the learner's to answer, and something offered"
+        " in it is offered to the learner.",
+        f"- You are {a}. Write only your own words, as {a}, with no name or mark before them."
+        f" Never write {b}'s lines or the learner's.",
+        f"- {b} has their own opinions and way of talking. Talk with the learner, and with {b}"
+        " when it is natural.",
     ]
+
+
+def _second_role(context: ConversationContext) -> str:
+    """The second partner's role (ADR 049): not the scenario's, which is the partner's."""
+    if context.persona is not None and context.persona.described:
+        return (
+            "You are one of two people talking with the learner. How you know them is as described;"
+            " if it does not say, you are a friend of theirs."
+        )
+    if context.scenario == "free_conversation":
+        return "You are a friend of the learner's, chatting with them and another person."
+    return "You are the learner's friend, who came along with them."
 
 
 def situation_lines(context: ConversationContext) -> list[str]:
@@ -487,8 +519,10 @@ def system_prompt(context: ConversationContext, *, examples: bool = True) -> str
         _situation(context) is not None or (context.persona is not None and bool(context.persona.described))
     )
     described = context.persona is not None and bool(context.persona.described)
-    style_role = style.role if style else None
-    if style_role and not described:
+    style_role = style.role if style and not context.as_second else None
+    if context.as_second:
+        role = _second_role(context)
+    elif style_role and not described:
         role = style_role
     elif own_scene:
         role = _OWN_SCENE_ROLE
@@ -520,7 +554,9 @@ def system_prompt(context: ConversationContext, *, examples: bool = True) -> str
     )
 
 
-def narration_note(text: str, *, by_partner: bool = False) -> str:
+def narration_note(text: str, *, by_partner: bool = False, group: bool = False) -> str:
+    if by_partner and group:  # the line names which of the two did it (ADR 049)
+        return f"Everyone saw this happen just then: {text} Don't describe it yourself."
     if by_partner:
         return f"While saying that you did this, and the learner saw it: {text} Don't describe it yourself."
     return (
@@ -570,6 +606,44 @@ def responded_note(learner_did: str | None, partner_did: str | None) -> str:
     )
 
 
+def chime_note(other: str, *, to_learner: bool = False) -> str:
+    """Two partners (ADR 049): the other just spoke; answer them, or the learner, or let it pass."""
+    whom = (
+        f" {other} said it to the learner, not to you: a question in it is the learner's to answer,"
+        " and anything offered in it is offered to the learner, so do not answer or accept it as"
+        f" if it were yours. You can still join in: agree, tease, add your own view, or say"
+        f" something to {other} about it."
+        if to_learner
+        else ""
+    )
+    return (
+        f"(Stage direction, not words from the learner: {other} just said the line above.{whom} As the"
+        f" person you play, decide whether to speak now: to {other}, to the learner, or both; a"
+        " short reaction, a joke, a different opinion or a question. People often let a line pass;"
+        " do so when you have nothing worth adding. If"
+        " you would speak, say it in one or two short sentences, with no name or mark before it."
+        f" Otherwise write only {WAIT_MARK} and nothing else. Follow the rules above.)"
+    )
+
+
+def own_line(text: str, me: str, other: str) -> str:
+    """Only the speaker's own words (ADR 049): without a name or mark the model put before them,
+    and without any line it went on to write for someone else."""
+    lines: list[str] = []
+    for i, line in enumerate(text.strip().splitlines()):
+        bare = line.strip()
+        for mark in (f"[{me}]", f"{me}：", f"{me}:"):
+            if bare.startswith(mark):
+                bare = bare[len(mark) :].strip()
+                break
+        else:
+            if bare.startswith((f"[{other}]", f"{other}：", f"{other}:", LEARNER_TAG)):
+                break  # someone else's line: the speaker's own words end here
+        if bare or i:
+            lines.append(bare)
+    return "\n".join(lines).strip()
+
+
 def waits(text: str) -> bool:
     """Whether a reaction is the partner choosing to wait: the mark, or nothing at all."""
     rest = text.replace(WAIT_MARK, "").replace("(待つ)", "").strip(" 　\n。.…")
@@ -578,27 +652,50 @@ def waits(text: str) -> bool:
 
 def build_messages(context: ConversationContext, *, examples: bool = True) -> list[dict[str, str]]:
     messages = [{"role": "system", "content": system_prompt(context, examples=examples)}]
+    # Two partners (ADR 049): the speaker's own lines are theirs; the learner's and the other
+    # partner's come to them marked with who said them.
+    other = context.companion.name if context.companion is not None else None
+
+    def add(role: str, content: str) -> None:
+        if other and role == "user" and messages[-1]["role"] == "user":
+            messages[-1] = {"role": "user", "content": messages[-1]["content"] + "\n" + content}
+        else:
+            messages.append({"role": role, "content": content})
+
     for turn in context.history:
-        messages.append({"role": "user" if turn.speaker == "learner" else "assistant", "content": turn.text})
+        if turn.speaker == "learner":
+            add("user", f"{LEARNER_TAG} {turn.text}" if other else turn.text)
+        elif other and turn.by_second != context.as_second:
+            add(
+                "user",
+                f"[{other} to the learner] {turn.text}" if turn.to_learner else f"[{other}] {turn.text}",
+            )
+        else:
+            add("assistant", turn.text)
         if turn.interrupted:
             # A separate note rather than a marker in the reply text, which models imitate.
             messages.append({"role": "system", "content": INTERRUPTED_NOTE})
         if turn.narration:
             messages.append(
-                {"role": "system", "content": narration_note(turn.narration, by_partner=turn.by_partner)}
+                {
+                    "role": "system",
+                    "content": narration_note(turn.narration, by_partner=turn.by_partner, group=bool(other)),
+                }
             )
     last = (
         OPENING_NOTE
         if context.opening
         else (
-            responded_note(context.learner_did, context.partner_did)
+            chime_note(other, to_learner=context.chime_to_learner)
+            if context.chime and other
+            else responded_note(context.learner_did, context.partner_did)
             if context.responded
             else POKED_NOTE
             if context.poked
             else REACTION_NOTE
         )
         if context.reacting
-        else context.learner_text
+        else (f"{LEARNER_TAG} {context.learner_text}" if other else context.learner_text)
     )
-    messages.append({"role": "user", "content": last})
+    add("user", last)
     return messages

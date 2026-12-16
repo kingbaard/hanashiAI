@@ -13,15 +13,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ConversationSession, User
 from app.db.models import Turn as TurnRow
-from app.domain.personas import persona_for
+from app.domain.personas import companion_for, persona_for
 from app.domain.setup import load_setup
-from app.domain.voices import Voice, VoiceCasting, match_voice
+from app.domain.voices import Voice, VoiceCasting, friend_voice, match_voice
 from app.jobs.queue import enqueue
 from app.providers.errors import ProviderError
 from app.providers.protocols import SpeechSynthesizer
 from app.providers.types import SynthesizedAudio
 from app.schemas.sessions import Session
-from app.schemas.voices import SessionVoices, VoiceOut
+from app.schemas.voices import FriendVoice, SessionVoices, VoiceOut
 from app.services.errors import DomainError, NotFound
 from app.services.turns import KIND_SYNTHESIZE, SessionNotActive, dedupe_key
 
@@ -102,10 +102,12 @@ async def session_voices(
     session = await _owned(db, owner, session_id)
     casting = VoiceCasting.model_validate(session.voice_casting or {"state": "ready"})
     offered = {v.id for v in voices}
+    suggested = casting.voice if casting.voice in offered else None
     return SessionVoices(
         state=casting.state,
-        suggested=casting.voice if casting.voice in offered else None,
+        suggested=suggested,
         chosen=session.voice,
+        friend=_friend_voice(session, voices, session.voice or suggested),
         items=[
             VoiceOut(
                 id=v.id,
@@ -120,6 +122,21 @@ async def session_voices(
     )
 
 
+def _friend_voice(
+    session: ConversationSession, voices: Sequence[Voice], partner_voice: str | None
+) -> FriendVoice | None:
+    """The second partner's voice in a group scene (ADR 048); None with one partner."""
+    setup = load_setup(session.setup)
+    if setup is None or not setup.with_friend or not voices:
+        return None
+    friend = companion_for(session.id, persona_for(session.scenario, session.id, setup), setup)
+    matched = friend_voice(
+        voices, partner_voice or voices[0].id, None, gender=friend.gender, age=friend.age, seed=friend.seed
+    )
+    chosen = session.friend_voice if any(v.id == session.friend_voice for v in voices) else None
+    return FriendVoice(name=friend.name, suggested=matched, chosen=chosen)
+
+
 async def choose_voice(
     db: AsyncSession,
     owner: User,
@@ -128,18 +145,24 @@ async def choose_voice(
     voices: Sequence[Voice],
     *,
     max_attempts: int,
+    friends: str | None = None,
 ) -> Session:
-    """Confirm the partner's voice. An opening line already written (ADR 018) waited for it."""
+    """Confirm the partner's voice, and in a group scene the second partner's (``friends``,
+    ADR 048). An opening line already written (ADR 018) waited for it."""
     from app.services.sessions import get_session
 
     # The session lock orders this against the job that finishes the opening line.
     session = await _owned(db, owner, session_id, for_update=True)
     try:
-        if voice not in {v.id for v in voices}:
+        offered = {v.id for v in voices}
+        if voice not in offered or (friends is not None and friends not in offered):
             raise UnknownVoice("this voice is not offered")
         if session.status == "ended":
             raise SessionNotActive("session is ended")
         session.voice = voice
+        setup = load_setup(session.setup)
+        if friends is not None and setup is not None and setup.with_friend:
+            session.friend_voice = friends
         await speak_opening(db, session, max_attempts=max_attempts)
         await db.commit()
     except BaseException:

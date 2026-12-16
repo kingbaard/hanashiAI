@@ -58,8 +58,19 @@ class SessionSetup(BaseModel):
         default=None,
         description="Experimental: the learner's friend joins the conversation (ADR 027).",
     )
+    friend: str | None = Field(
+        default=None,
+        max_length=MAX_SCENE_CHARS,
+        description="Who the second partner is and what they are like, in any language (ADR 048). "
+        "Implies ``group``; null: someone the app chooses.",
+    )
+    friend_name: str | None = Field(
+        default=None, max_length=MAX_NAME_CHARS, description="The second partner's name (ADR 048)."
+    )
 
-    @field_validator("situation", "partner", "partner_name", "learner_name", "learner", "story")
+    @field_validator(
+        "situation", "partner", "partner_name", "learner_name", "learner", "story", "friend", "friend_name"
+    )
     @classmethod
     def _one_line(cls, value: str | None) -> str | None:
         """One line without control characters or double quotes (the prompts' delimiter)."""
@@ -71,6 +82,11 @@ class SessionSetup(BaseModel):
     @property
     def empty(self) -> bool:
         return self == SessionSetup()
+
+    @property
+    def with_friend(self) -> bool:
+        """A second partner joins (ADR 027): asked for, or described (ADR 048)."""
+        return bool(self.group or self.friend or self.friend_name)
 
 
 def load_setup(raw: dict[str, Any] | None) -> SessionSetup | None:

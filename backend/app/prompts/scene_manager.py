@@ -12,6 +12,7 @@ from typing import Any
 
 from app.domain.catalog import SCENARIOS_BY_ID
 from app.domain.scenes import SceneState
+from app.prompts.local_wording import local_wording
 from app.providers.types import SceneManagerInput
 
 PROMPT_VERSION = "scene-manager-prompt-3"  # 2: objectives (ADR 011); 3: situation (ADR 017)
@@ -32,15 +33,23 @@ POKE_PROMPT_VERSION = (
     "poke-prompt-3"  # ADR 037; 2: the mood first, no sipping tea in a charged moment; 3: touch
 )
 # The partner's touch (ADR 047). Written without naming the learner: the server refuses lines with
-# あなた or 客 in them. TOUCH_ADULT only when the server sets ``adult`` (close friend, no sign of a minor).
+# あなた or 客 in them. With ``adult`` (set by the server: close friend, no sign of a minor, ADR 047),
+# the local wording replaces TOUCH (``prompts/local_wording.py``).
+# A group scene (ADR 048): two people the learner talks with; who acts is said in ``who``.
+SECOND_ACTOR = (
+    "Two people are in this conversation with the learner: partner_character and second_character,"
+    " each with their own character. Choose with who which of them does it: whoever this moment is"
+    " about, or whoever was just spoken to; either may act. Everything above applies to them both."
+)
+SECOND_POKED = (
+    "Two people are in this conversation with the learner: partner_character and second_character."
+    " The learner asked learner_asked to do something: that one acts, and who must name them."
+    " Everything above applies to them both."
+)
 TOUCH = (
     "They may touch the learner as this person would, in this relationship and at this moment (a nudge,"
     " taking their hand, a pat on the shoulder, a hug between people close enough), written without"
     " naming the learner: 「手を取ります。」. Never to hurt them, and nothing sexual."
-)
-TOUCH_ADULT = (
-    "They may touch the learner as this person would, written without naming the learner: 「手を取ります。」."
-    " (Further wording kept in a local file, not in the repository.) Never to hurt them; never start it yourself, and stop at once if the learner says no or changes the subject."
 )
 LOCATE_PROMPT_VERSION = "locate-prompt-1"  # ADR 022
 NARRATION_TEMPERATURE = 0.8  # variety; the record stays at 0
@@ -367,6 +376,16 @@ def build_messages(context: SceneManagerInput) -> list[dict[str, str]]:
             if (context.action or context.direction) and context.partner
             else {}
         ),
+        **(
+            {"second_character": context.companion}
+            if (context.action or context.direction) and context.companion
+            else {}
+        ),
+        **(
+            {"learner_asked": "partner_character" if context.target == "partner" else "second_character"}
+            if context.action and context.poked and context.target and context.companion
+            else {}
+        ),
         **({"earlier_narrations": happened("event")} if context.narration and happened("event") else {}),
         **(
             {"earlier_actions": happened("character")[-8:]}
@@ -386,7 +405,7 @@ def build_messages(context: SceneManagerInput) -> list[dict[str, str]]:
         "earlier_turns": turns[:-2],
         "latest_exchange": turns[-2:],
     }
-    touch = TOUCH_ADULT if context.adult else TOUCH
+    touch = (local_wording().get("touch") if context.adult else None) or TOUCH
     system = (
         ACT_SYSTEM.format(words=_WORDS.get(context.skill_level, _WORDS["beginner"]))
         if context.direction and context.acting
@@ -404,6 +423,8 @@ def build_messages(context: SceneManagerInput) -> list[dict[str, str]]:
         if context.moves
         else SYSTEM.format(objectives=OBJECTIVES_RULE if context.objectives else "")
     )
+    if context.action and context.companion:
+        system += "\n" + (SECOND_POKED if context.poked and context.target else SECOND_ACTOR)
     return [
         {"role": "system", "content": system},
         {"role": "user", "content": "DATA:\n" + json.dumps(data, ensure_ascii=False, indent=1)},

@@ -13,7 +13,7 @@ from sqlalchemy import update
 from app.db.models import ConversationSession
 from app.domain.scenes import SceneState, ToolCall
 from app.prompts import scene_manager as scene_prompt
-from tests.conftest import TRUSTED_ORIGIN
+from tests.conftest import TEST_TOUCH_WORDING, TRUSTED_ORIGIN
 from tests.test_analysis import _session, with_providers
 from tests.test_commands import _providers
 from tests.test_scenes import _exchange, _input
@@ -32,13 +32,13 @@ def test_every_action_prompt_allows_touch_and_only_the_adult_one_more() -> None:
     for kind in ({}, {"poked": True}, {"responding": True}):
         plain = scene_prompt.build_messages(base.model_copy(update=kind))[0]["content"]
         adult = scene_prompt.build_messages(base.model_copy(update={**kind, "adult": True}))[0]["content"]
-        assert scene_prompt.TOUCH in plain and "nothing sexual" in plain and "local file" not in plain
-        assert scene_prompt.TOUCH_ADULT in adult and "never start it" in adult
+        assert scene_prompt.TOUCH in plain and "nothing sexual" in plain and TEST_TOUCH_WORDING not in plain
+        assert TEST_TOUCH_WORDING in adult and scene_prompt.TOUCH not in adult
         assert "{touch}" not in plain + adult
     # The learner's own /do and the events are untouched: nothing about touching the learner.
     for other in ({"direction": "x", "acting": True}, {"narration": True}):
         system = scene_prompt.build_messages(base.model_copy(update={**other, "action": False}))[0]
-        assert "local file" not in system["content"] and scene_prompt.TOUCH not in system["content"]
+        assert TEST_TOUCH_WORDING not in system["content"] and scene_prompt.TOUCH not in system["content"]
 
 
 async def _style(job_ctx: Any, sid: str, style: str) -> None:

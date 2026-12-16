@@ -28,6 +28,8 @@ export function VoiceStage({
   const id = useId();
   const [offer, setOffer] = useState<SessionVoices | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
+  // The second partner's voice in a group scene (ADR 048).
+  const [friendPicked, setFriendPicked] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -65,6 +67,10 @@ export function VoiceStage({
   }, [ready]);
   const selected = picked ?? offer?.suggested ?? null;
   const voice = offer?.items.find((v) => v.id === selected);
+  const friend = offer?.friend ?? null;
+  const friendVoice = offer?.items.find(
+    (v) => v.id === (friendPicked ?? friend?.chosen ?? friend?.suggested),
+  );
   // The one that fits comes first, unless the list is already shown: it must not move then.
   const first = slow ? null : offer?.suggested;
   const voices =
@@ -94,7 +100,10 @@ export function VoiceStage({
     const { data, error } = await api
       .POST("/api/v1/sessions/{session_id}/voice", {
         params: { path: { session_id: session.id } },
-        body: { voice: voice.id },
+        body:
+          friend && friendVoice
+            ? { voice: voice.id, friend_voice: friendVoice.id }
+            : { voice: voice.id },
       })
       .catch(() => ({ data: undefined, error: undefined }));
     if (data) onChosen(data);
@@ -147,6 +156,41 @@ export function VoiceStage({
                 </span>
               </label>
             ))}
+          </div>
+        )}
+        {friend && voices.length > 0 && (
+          <div className="friend-voice">
+            <label className="field">
+              <span>
+                And <span lang="ja">{friend.name}</span>?
+              </span>
+              <select
+                value={friendVoice?.id ?? ""}
+                onChange={(e) => {
+                  setFriendPicked(e.target.value);
+                  const next = offer?.items.find((v) => v.id === e.target.value);
+                  if (next) listen(next);
+                }}
+              >
+                {offer?.items.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.description}
+                    {v.id === friend.suggested ? " (fits them)" : ""}
+                    {v.id === selected ? " (same as your partner)" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              disabled={!friendVoice || playing}
+              onClick={() => friendVoice && listen(friendVoice)}
+            >
+              <Volume2 aria-hidden="true" size={18} />
+              <span>
+                Listen to <span lang="ja">{friend.name}</span>
+              </span>
+            </button>
           </div>
         )}
         {error && <p role="alert">{error}</p>}

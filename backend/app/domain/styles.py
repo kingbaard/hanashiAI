@@ -38,7 +38,9 @@ class SpeakingStyle:
     examples: tuple[tuple[str, str], ...] = ()
     # Replaces the scenario's role and goal, where they would pull against the style.
     role: str | None = None
-    # Added only when nothing suggests that anyone is under 18 (ADR 021, ``domain/ages.py``).
+    # Key of extra wording, read from a local file the repository does not hold
+    # (``prompts/local_wording.py``); used only with ``ADULT_CONTENT`` on and when nothing suggests
+    # that anyone is under 18 (ADR 021, 047, ``domain/ages.py``).
     adult_instruction: str | None = None
 
 
@@ -88,9 +90,6 @@ _CLOSE_FRIEND = "\n".join(
     ]
 )
 
-_CLOSE_FRIEND_ADULT = (
-    "- Everyone here is an adult. (Further wording kept in a local file, not in the repository.)"
-)
 
 STYLES: tuple[SpeakingStyle, ...] = (
     SpeakingStyle(
@@ -171,7 +170,7 @@ STYLES: tuple[SpeakingStyle, ...] = (
             ("彼女とけんかした。", "えー、また？今回はどう考えてもそっちが悪いんじゃないの。"),
         ),
         role="You are the learner's close friend of many years, talking about whatever comes up.",
-        adult_instruction=_CLOSE_FRIEND_ADULT,
+        adult_instruction="close_friend",
     ),
 )
 

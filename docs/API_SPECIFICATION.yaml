@@ -749,6 +749,17 @@ paths:
           type: string
           format: uuid
           title: Session Id
+      - name: who
+        in: query
+        required: false
+        description: 'In a group scene (ADR 048): which of the two partners acts; unset:
+          whoever fits. ``second`` with one partner: 409 ``cannot_direct``.'
+        schema:
+          anyOf:
+          - type: string
+            enum: [partner, second]
+          - type: 'null'
+          title: Who
       responses:
         '200':
           description: Successful Response
@@ -1211,6 +1222,30 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/TurnEvents'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+        '503': {$ref: '#/components/responses/NotReady'}
+  /api/v1/turns/{turn_id}/next:
+    get:
+      tags: [turns]
+      summary: The other partner's answer
+      description: |
+        After a partner's line (or the reply to a learner turn): whether the other partner of a
+        group scene answers it (ADR 049). Poll while `thinking`, waiting `poll_after_ms`; `turn`
+        names their line, to follow like a reaction; `none` if they let it pass, the learner spoke
+        first, or there is one partner.
+      operationId: getNextPartnerLine
+      parameters:
+        - name: turn_id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: The other partner's answer, if any
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PartnerNext'}
         '404': {$ref: '#/components/responses/NotFound'}
         '422': {$ref: '#/components/responses/ValidationFailed'}
         '503': {$ref: '#/components/responses/NotReady'}
@@ -2976,6 +3011,11 @@ components:
             $ref: '#/components/schemas/VoiceOut'
           type: array
           title: Items
+        friend:
+          anyOf:
+          - $ref: '#/components/schemas/FriendVoice'
+          - type: 'null'
+          description: 'In a group scene (ADR 048): the second partner''s voice; else null.'
       type: object
       required:
       - state
@@ -2984,12 +3024,43 @@ components:
       - items
       title: SessionVoices
       description: The voices on offer. ``suggested`` fits the partner; null while it is being chosen.
+    FriendVoice:
+      properties:
+        name:
+          type: string
+          title: Name
+          description: The second partner's name.
+        suggested:
+          type: string
+          title: Suggested
+          description: Matched to them, unlike the partner's suggested voice.
+        chosen:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Chosen
+          description: The voice the learner chose for them; null until then.
+      type: object
+      required:
+      - name
+      - suggested
+      - chosen
+      title: FriendVoice
+      description: The second partner's voice in a group scene (ADR 048).
     VoiceChoice:
       properties:
         voice:
           type: string
           maxLength: 64
           title: Voice
+        friend_voice:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Friend Voice
+          description: 'In a group scene (ADR 048): the second partner''s voice; null keeps
+            the match.'
       additionalProperties: false
       type: object
       required:
@@ -3960,6 +4031,21 @@ components:
           title: Group
           description: 'Experimental: the learner''s friend joins the conversation (ADR
             027).'
+        friend:
+          anyOf:
+          - type: string
+            maxLength: 1000
+          - type: 'null'
+          title: Friend
+          description: 'Who the second partner is and what they are like, in any language
+            (ADR 048). Implies ``group``; null: someone the app chooses.'
+        friend_name:
+          anyOf:
+          - type: string
+            maxLength: 20
+          - type: 'null'
+          title: Friend Name
+          description: The second partner's name (ADR 048).
       additionalProperties: false
       type: object
       title: SessionSetup
@@ -4212,8 +4298,26 @@ components:
         retryable:
           type: boolean
           description: Whether `POST /api/v1/turns/{turn_id}/retry` can currently help.
+        by_second:
+          type: boolean
+          default: false
+          description: Said by the second partner of a group scene (ADR 049), not the partner.
         created_at: {type: string, format: date-time}
       required: [id, session_id, sequence_no, speaker, status, stage, input_mode, text, revision_no, original_text, confirmed, in_reply_to_turn_id, answered_text, error, model, asr, audio, interruption, retryable, created_at]
+    PartnerNext:
+      type: object
+      description: Whether the other partner answers a partner's line (ADR 049).
+      properties:
+        state: {type: string, enum: [thinking, turn, none]}
+        turn_id:
+          anyOf:
+          - {type: string, format: uuid}
+          - {type: 'null'}
+        poll_after_ms:
+          anyOf:
+          - {type: integer}
+          - {type: 'null'}
+      required: [state]
     Interruption:
       type: object
       description: |
@@ -6177,6 +6281,12 @@ components:
           title: Session Id
         partner:
           $ref: '#/components/schemas/PartnerOut'
+        companion:
+          anyOf:
+          - $ref: '#/components/schemas/PartnerOut'
+          - type: 'null'
+          description: 'The second partner in a group scene (ADR 027, 048), known by name from
+            the start; null in a scene with one partner.'
         version:
           anyOf:
           - type: integer

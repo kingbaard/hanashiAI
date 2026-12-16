@@ -656,6 +656,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/turns/{turn_id}/next": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The other partner's answer
+     * @description After a partner's line (or the reply to a learner turn): whether the other partner of a
+     *     group scene answers it (ADR 049). Poll while `thinking`, waiting `poll_after_ms`; `turn`
+     *     names their line, to follow like a reaction; `none` if they let it pass, the learner spoke
+     *     first, or there is one partner.
+     */
+    get: operations["getNextPartnerLine"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/turns/{turn_id}/retry": {
     parameters: {
       query?: never;
@@ -1579,11 +1602,39 @@ export interface components {
       chosen: string | null;
       /** Items */
       items: components["schemas"]["VoiceOut"][];
+      /** @description In a group scene (ADR 048): the second partner's voice; else null. */
+      friend?: components["schemas"]["FriendVoice"] | null;
+    };
+    /**
+     * FriendVoice
+     * @description The second partner's voice in a group scene (ADR 048).
+     */
+    FriendVoice: {
+      /**
+       * Name
+       * @description The second partner's name.
+       */
+      name: string;
+      /**
+       * Suggested
+       * @description Matched to them, unlike the partner's suggested voice.
+       */
+      suggested: string;
+      /**
+       * Chosen
+       * @description The voice the learner chose for them; null until then.
+       */
+      chosen: string | null;
     };
     /** VoiceChoice */
     VoiceChoice: {
       /** Voice */
       voice: string;
+      /**
+       * Friend Voice
+       * @description In a group scene (ADR 048): the second partner's voice; null keeps the match.
+       */
+      friend_voice?: string | null;
     };
     /**
      * ReplyTranslation
@@ -2183,6 +2234,16 @@ export interface components {
        * @description Experimental: the learner's friend joins the conversation (ADR 027).
        */
       group?: boolean | null;
+      /**
+       * Friend
+       * @description Who the second partner is and what they are like, in any language (ADR 048). Implies ``group``; null: someone the app chooses.
+       */
+      friend?: string | null;
+      /**
+       * Friend Name
+       * @description The second partner's name (ADR 048).
+       */
+      friend_name?: string | null;
     };
     /** SessionCreate */
     SessionCreate: {
@@ -2353,8 +2414,20 @@ export interface components {
       interruption: components["schemas"]["Interruption"] | null;
       /** @description Whether `POST /api/v1/turns/{turn_id}/retry` can currently help. */
       retryable: boolean;
+      /**
+       * @description Said by the second partner of a group scene (ADR 049), not the partner.
+       * @default false
+       */
+      by_second: boolean;
       /** Format: date-time */
       created_at: string;
+    };
+    /** @description Whether the other partner answers a partner's line (ADR 049). */
+    PartnerNext: {
+      /** @enum {string} */
+      state: "thinking" | "turn" | "none";
+      turn_id?: string | null;
+      poll_after_ms?: number | null;
     };
     /**
      * @description The learner spoke over this reply. `heard_text` is the part that had started playing;
@@ -3442,6 +3515,8 @@ export interface components {
        */
       session_id: string;
       partner: components["schemas"]["PartnerOut"];
+      /** @description The second partner in a group scene (ADR 027, 048), known by name from the start; null in a scene with one partner. */
+      companion?: components["schemas"]["PartnerOut"] | null;
       /** Version */
       version: number | null;
       /**
@@ -4414,7 +4489,10 @@ export interface operations {
   };
   pokePartner: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description In a group scene (ADR 048): which of the two partners acts; unset: whoever fits. ``second`` with one partner: 409 ``cannot_direct``. */
+        who?: ("partner" | "second") | null;
+      };
       header?: never;
       path: {
         session_id: string;
@@ -4985,6 +5063,31 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["TurnEvents"];
+        };
+      };
+      404: components["responses"]["NotFound"];
+      422: components["responses"]["ValidationFailed"];
+      503: components["responses"]["NotReady"];
+    };
+  };
+  getNextPartnerLine: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        turn_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The other partner's answer, if any */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PartnerNext"];
         };
       };
       404: components["responses"]["NotFound"];

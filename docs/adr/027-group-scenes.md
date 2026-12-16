@@ -35,3 +35,14 @@ an automated test with a fake voice; it was not listened to.
 - The model sometimes writes two lines for the same person, or has the friend order in a restaurant, which the
   scene manager may record as the learner's order.
 - Not tried with dialect or business styles.
+
+## Revision 2026-12-15 (ADR 048)
+
+The second person can now be described and named, appears in the sidebar, can act and be poked,
+and has a voice the learner chooses. The first known limit above no longer holds except for the
+avatar and feeling.
+
+## Revision 2026-12-16 (ADR 049)
+
+Partners no longer share one reply: each has a prompt of its own and speaks in turns of its own,
+and they may answer each other. The 「名前：…」 format above applies only to replies from before.

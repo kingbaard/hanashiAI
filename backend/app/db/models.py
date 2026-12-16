@@ -148,6 +148,8 @@ class ConversationSession(_Timestamps, Base):
     # one proposed for them (app.domain.voices.VoiceCasting). Both null: the configured voice.
     voice: Mapped[str | None] = mapped_column(String(64))
     voice_casting: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    # ADR 048: the voice chosen for the second partner of a group scene; null: matched to them.
+    friend_voice: Mapped[str | None] = mapped_column(String(64))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # M8 deletion: set when the learner deletes the session (status ``deleting``, hidden from
     # every read). ``purge_audio_keys`` is the outbox of audio objects still to remove after the
@@ -210,7 +212,8 @@ class Turn(_Timestamps, Base):
         ),
         CheckConstraint("stage IS NULL OR stage IN ('transcribing', 'replying')", name="stage"),
         CheckConstraint(
-            "reaction_cause IS NULL OR (reaction AND reaction_cause IN ('action', 'response', 'poke'))",
+            "reaction_cause IS NULL OR "
+            "(reaction AND reaction_cause IN ('action', 'response', 'poke', 'partner'))",
             name="reaction_cause",
         ),
         CheckConstraint(
@@ -249,6 +252,9 @@ class Turn(_Timestamps, Base):
     # What it answered, to make it again the same way (ADR 046): the learner's /do ("action"), the
     # partner acting on it ("response", ADR 039) or a /poke ("poke", ADR 037). None before 0027.
     reaction_cause: Mapped[str | None] = mapped_column(String(16))
+    # ADR 049: said by the second partner of a group scene, not the partner. A reaction with cause
+    # "partner" answers the other partner's line just before it.
+    by_second: Mapped[bool] = mapped_column(Boolean, server_default=false(), nullable=False)
     in_reply_to_turn_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("turns.id", ondelete="CASCADE"), unique=True
     )

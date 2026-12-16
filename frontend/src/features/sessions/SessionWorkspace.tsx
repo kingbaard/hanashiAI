@@ -157,6 +157,7 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
     narrations: scene?.narrations,
     feeling: scene?.feeling?.feeling,
     partner: scene?.partner,
+    companion: scene?.companion,
     setting: scene ? scene.setting : undefined,
     situation: session?.setup?.situation,
     move:

@@ -14,8 +14,8 @@ export const COMMANDS: { name: CommandName; usage: string; description: string }
   },
   {
     name: "poke",
-    usage: "/poke",
-    description: "Nudge your partner to do something (or what they said they would)",
+    usage: "/poke [name]",
+    description: "Nudge your partner (or the one you name) to do something",
   },
   { name: "replay", usage: "/replay", description: "Play the last reply again" },
   { name: "end", usage: "/end", description: "End the session" },
@@ -30,6 +30,20 @@ export function parseCommand(text: string): { name: string; arg: string; known: 
   if (!match) return null;
   const name = (match[1] ?? "").toLowerCase();
   return { name, arg: (match[2] ?? "").trim(), known: COMMANDS.some((c) => c.name === name) };
+}
+
+/** Which partner a /poke names (ADR 048): the second one by their name, the first by theirs;
+ * undefined for no name; null if nobody here is called that. */
+export function pokeTarget(
+  arg: string,
+  partner: string | null | undefined,
+  companion: string | null | undefined,
+): "partner" | "second" | undefined | null {
+  const name = arg.trim().replace(/(さん|くん|君|ちゃん)$/, "");
+  if (!name) return undefined;
+  if (companion && name === companion) return "second";
+  if (partner && name === partner) return "partner";
+  return null;
 }
 
 /** Commands matching what has been typed after the slash, while no argument is typed yet. */

@@ -64,8 +64,9 @@ from app.domain.scenes import (
     tracks_moves,
 )
 from app.domain.setup import about_learner, load_setup
-from app.domain.voices import VoiceCasting, match_voice, usable_voice
+from app.domain.voices import VoiceCasting, friend_voice, usable_voice
 from app.jobs.queue import ClaimedJob, enqueue, requeue
+from app.prompts import conversation as conversation_prompt
 from app.prompts import session_summary as summary_prompt
 from app.providers.errors import ProviderError, ProviderErrorCode
 from app.providers.protocols import AudioStore
@@ -100,12 +101,17 @@ from app.services.turns import (
     KIND_ANALYZE_REPLY,
     KIND_CONVERSATION_REPLY,
     KIND_OPEN_CONVERSATION,
+    KIND_PARTNER_CHIME,
     KIND_SYNTHESIZE,
     KIND_TRANSCRIBE,
     NO_SPEECH,
+    as_speaker,
     build_context,
     dedupe_key,
+    enqueue_chime,
     enqueue_reply_and_analysis,
+    react,
+    second_speaks,
 )
 from app.services.usage import record_usage
 from app.streaming.text import SentenceSplitter
@@ -138,19 +144,27 @@ def _voice(ctx: JobContext, session: ConversationSession | None) -> str:
     return usable_voice(ctx.providers.tts_voices, session.voice if session else None, ctx.providers.tts_voice)
 
 
-def _cast(ctx: JobContext, session: ConversationSession | None) -> Cast:
+def _cast(ctx: JobContext, session: ConversationSession | None, *, second: bool = False) -> Cast:
     """The voices of a reply: the partner's, and in a group scene the friend's (ADR 027), which is
-    matched to the friend and differs from the partner's when the provider offers another."""
+    matched to the friend and differs from the partner's when the provider offers another. A line
+    of the second partner's own (ADR 049) is all in their voice."""
     voice = _voice(ctx, session)
     setup = load_setup(session.setup) if session else None
-    if session is None or setup is None or not setup.group:
+    if session is None or setup is None or not setup.with_friend:
         return Cast(voice)
     partner = persona_for(session.scenario, session.id, setup)
-    friend = companion_for(session.id, partner)
-    others = [v for v in ctx.providers.tts_voices if v.id != voice]
-    friends_voice = (
-        match_voice(others, gender=friend.gender, age=friend.age, seed=friend.seed).id if others else voice
+    friend = companion_for(session.id, partner, setup)
+    friends_voice = friend_voice(
+        ctx.providers.tts_voices,
+        voice,
+        session.friend_voice,
+        gender=friend.gender,
+        age=friend.age,
+        seed=friend.seed,
     )
+    if second:
+        return Cast(friends_voice)
+    # Lines that each start with a name are from before ADR 049, when one reply held both.
     return Cast(voice, {partner.name: voice, friend.name: friends_voice})
 
 
@@ -558,6 +572,9 @@ class ConversationReplyHandler:
                 history_chars=ctx.settings.conversation_history_chars,
                 adult_content=ctx.settings.adult_content,
             )
+            # Two partners (ADR 049): the one the learner named answers, else whoever spoke last.
+            second = second_speaks(context)
+            context = as_speaker(context, second)
             # Lock the session so sequence numbers are assigned one at a time.
             await db.execute(
                 select(ConversationSession.id).where(ConversationSession.id == session.id).with_for_update()
@@ -570,6 +587,7 @@ class ConversationReplyHandler:
                 sequence_no=(last or 0) + 1,
                 status="processing",
                 in_reply_to_turn_id=learner_id,
+                by_second=second,
                 ai_answered_revision_no=learner.current_revision_no,
                 ai_provider=cfg.provider,
                 ai_model_id=planned_model_id(
@@ -584,7 +602,7 @@ class ConversationReplyHandler:
                 await db.rollback()
                 return
             reply_id, session_id, accepted_at = assistant.id, session.id, learner.created_at
-            cast = _cast(ctx, session)
+            cast = _cast(ctx, session, second=second)
 
         context = await _with_memory(ctx, session_id, context)
         stream = _ReplyStream(
@@ -610,20 +628,32 @@ class ConversationReplyHandler:
             await stream.finish_audio(stream.spoken_text)
             return
 
+        text = reply.text
+        if context.companion is not None and context.persona is not None:
+            text = conversation_prompt.own_line(text, context.persona.name, context.companion.name) or text
         async with ctx.sessionmaker() as db:
             reply_row = await db.get(Turn, reply_id)
             learner = await db.get(Turn, learner_id)
-            if reply_row is None or learner is None:
+            session = await db.get(ConversationSession, session_id)
+            if reply_row is None or learner is None or session is None:
                 return
-            reply_row.status, reply_row.ai_text = "completed", reply.text
+            reply_row.status, reply_row.ai_text = "completed", text
             reply_row.ai_provider, reply_row.ai_model_id = reply.provider, reply.model_id
             reply_row.ai_prompt_version = reply.prompt_version
             learner.status, learner.stage = "completed", None
             learner.error_code = learner.error_stage = None
             await _after_reply(ctx, db, session_id, reply_id)
+            # The other partner may answer it (ADR 049); never on the reply path.
+            await enqueue_chime(
+                db,
+                session,
+                reply_row,
+                exchanges=ctx.settings.partner_exchanges,
+                max_attempts=ctx.settings.job_max_attempts,
+            )
             await db.commit()
 
-        await stream.finish_audio(reply.text)
+        await stream.finish_audio(text)
 
     async def on_permanent_failure(self, ctx: JobContext, job: ClaimedJob, error_code: str) -> None:
         learner_id = uuid.UUID(job.payload["turn_id"])
@@ -631,6 +661,35 @@ class ConversationReplyHandler:
             return
         await _discard_incomplete_reply(ctx, learner_id)
         await _fail_learner(ctx, learner_id, code=error_code, stage="conversation")
+
+
+class PartnerChimeHandler:
+    """Two partners (ADR 049): after one partner's line, the other may answer it, or let it pass.
+    Nothing happens if anything was said or done since (``react`` checks). The line is written
+    whole and spoken by the usual speech job; it may give the first partner the same chance."""
+
+    async def run(self, ctx: JobContext, job: ClaimedJob) -> None:
+        after_id = uuid.UUID(job.payload["turn_id"])
+        async with ctx.sessionmaker() as db:
+            after = await db.get(Turn, after_id)
+            if after is None or after.speaker != "assistant":
+                return
+            await react(
+                db,
+                after.session_id,
+                ctx.providers.conversation,
+                history_turns=ctx.settings.conversation_history_turns,
+                history_chars=ctx.settings.conversation_history_chars,
+                max_attempts=ctx.settings.job_max_attempts,
+                adult_content=ctx.settings.adult_content,
+                chime_after=after_id,
+                exchanges=ctx.settings.partner_exchanges,
+            )
+
+    async def on_permanent_failure(self, ctx: JobContext, job: ClaimedJob, error_code: str) -> None:
+        log.warning(
+            "partner chime failed", extra={"turn_id": job.payload.get("turn_id"), "error_code": error_code}
+        )
 
 
 class OpenConversationHandler:
@@ -674,6 +733,14 @@ class OpenConversationHandler:
             turn.ai_prompt_version = reply.prompt_version
             # Spoken once the learner has also confirmed the partner's voice (ADR 019).
             await voices.speak_opening(db, session, max_attempts=ctx.settings.job_max_attempts)
+            # With two partners the other may say hello too (ADR 049).
+            await enqueue_chime(
+                db,
+                session,
+                turn,
+                exchanges=ctx.settings.partner_exchanges,
+                max_attempts=ctx.settings.job_max_attempts,
+            )
             await db.commit()
 
     async def on_permanent_failure(self, ctx: JobContext, job: ClaimedJob, error_code: str) -> None:
@@ -878,7 +945,7 @@ class SynthesizeReplyHandler:
             if turn is None or turn.ai_text is None or turn.ai_audio_status == "ready":
                 return
             text, session_id = turn.ai_text, turn.session_id
-            cast = _cast(ctx, await db.get(ConversationSession, session_id))
+            cast = _cast(ctx, await db.get(ConversationSession, session_id), second=turn.by_second)
 
         audio, joined = await _say(ctx, text, cast, session_id=session_id, turn_id=turn_id)
         await _store_reply_audio(ctx, turn_id, audio, joined)
@@ -1340,6 +1407,8 @@ class ManageSceneHandler:
             actor = await scenes.partner_subject(db, session) if narration == "character" else None
             setup = load_setup(session.setup)
             persona = persona_for(session.scenario, session_id, setup)
+            # A group scene: either partner may act (ADR 048).
+            companion, second_actor = scenes.second_partner(session, setup, persona)
             context = SceneManagerInput(
                 session_id=str(session_id),
                 scenario=session.scenario,
@@ -1351,6 +1420,7 @@ class ManageSceneHandler:
                 skill_level=session.skill_level,
                 situation=setup.situation if setup else None,
                 partner=f"{persona.name}, {persona.described or persona.who}",
+                companion=companion,
                 # Sexual actions only where adult talk is allowed (ADR 047); only partner actions use it.
                 adult=narration == "character"
                 and ctx.settings.adult_content
@@ -1420,6 +1490,7 @@ class ManageSceneHandler:
                     reply_turn_id=str(reply_id),
                     narration=narration if spoken_since is None else None,
                     actor=actor,
+                    second_actor=second_actor,
                 )
                 applied += narrated
             if feeling is not None:
@@ -1461,7 +1532,12 @@ class ManageSceneHandler:
             # The partner may do something luck decides: the server draws it (ADR 034).
             chance = scenes.draw_chance()
             request = context.model_copy(
-                update=update | {"tools": tuple(action_tools()), "action": True, "chance": chance}
+                update=update
+                | {
+                    "tools": tuple(action_tools(second=context.companion is not None)),
+                    "action": True,
+                    "chance": chance,
+                }
             )
             output = await self._ask(ctx, request, reply_id)
             if output is None:
@@ -1882,6 +1958,7 @@ HANDLERS: dict[str, Handler] = {
     KIND_CONVERSATION_REPLY: ConversationReplyHandler(),
     KIND_OPEN_CONVERSATION: OpenConversationHandler(),
     KIND_SYNTHESIZE: SynthesizeReplyHandler(),
+    KIND_PARTNER_CHIME: PartnerChimeHandler(),
     KIND_ANALYZE_REPLY: AnalyzeReplyHandler(),
     KIND_SUMMARIZE_SESSION: SummarizeSessionHandler(),
     session_title.KIND_TITLE_SESSION: TitleSessionHandler(),

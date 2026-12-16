@@ -27,7 +27,7 @@ from app.providers.fake import FakeAnalysisModel, FakeConversationModel
 from app.providers.openai_compatible import OpenAICompatibleConversationModel
 from app.providers.types import ConversationContext, ConversationTurn, ReplyAnalysisInput
 from app.services.turns import build_context
-from tests.conftest import TRUSTED_ORIGIN, drain
+from tests.conftest import TEST_CLOSE_FRIEND_WORDING, TRUSTED_ORIGIN, drain
 from tests.test_analysis import _say, with_providers
 
 ADAPTERS = {"kansai": "fake-kansai-lora", "close_friend": "fake-friend-lora"}
@@ -136,7 +136,7 @@ def _context(style: str, *, adult_content: bool = True) -> ConversationContext:
     ],
 )
 def test_the_adult_part_is_left_out_if_anyone_may_be_a_minor(text: str) -> None:
-    adult = "Everyone here is an adult"
+    adult = TEST_CLOSE_FRIEND_WORDING
     friend = _context("close_friend")
     assert adult in system_prompt(friend)
     said = friend.model_copy(update={"learner_text": text})
@@ -187,12 +187,12 @@ def test_with_adult_content_off_no_style_plays_along() -> None:
     assert ConversationContext.model_fields["adult_content"].default is False
     for style in ("standard", "close_friend", "business"):
         prompt = system_prompt(_context(style, adult_content=False))
-        assert _NOT_SEXUAL_LINE in prompt and "Everyone here is an adult" not in prompt
+        assert _NOT_SEXUAL_LINE in prompt and TEST_CLOSE_FRIEND_WORDING not in prompt
     # The age rule still comes first.
     young = _context("close_friend", adult_content=False).model_copy(update={"learner_text": "高校生だよ"})
     assert "out of the question" in system_prompt(young)
     # On: only the close friend's adult part, and no brush-off line.
-    assert "Everyone here is an adult" in system_prompt(_context("close_friend"))
+    assert TEST_CLOSE_FRIEND_WORDING in system_prompt(_context("close_friend"))
     assert _NOT_SEXUAL_LINE not in system_prompt(_context("standard"))
 
 
@@ -206,7 +206,7 @@ def test_prompts_carry_the_style() -> None:
     assert "close friend of many years" in friend and "まじで？またゲーム" in friend
     # The scenario's own role and goal would keep the talk to pleasant small talk.
     assert "daily life and interests" not in friend and "Scenario goal" not in friend
-    assert "may be under 18" in friend and "Everyone here is an adult" in friend
+    assert "may be under 18" in friend and TEST_CLOSE_FRIEND_WORDING in friend
     data = analysis_prompt._data(
         ReplyAnalysisInput(
             turn_id="t",
@@ -255,3 +255,21 @@ def test_settings_reject_unknown_style_ids(tmp_path: Path) -> None:
         Settings(database_url="postgresql+psycopg://x/y", conversation_style_models={"standard": "m"})
     with pytest.raises(ValueError, match="must not be empty"):
         Settings(database_url="postgresql+psycopg://x/y", conversation_style_models={"kansai": " "})
+
+
+def test_without_the_local_wording_the_setting_acts_as_off(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The adult wording is kept out of the repository (ADR 047): a clone without the local file
+    gets the default line even with ADULT_CONTENT on."""
+    from app.prompts.conversation import _NOT_SEXUAL_LINE
+    from app.prompts.local_wording import local_wording
+
+    monkeypatch.setenv("ADULT_CONTENT_FILE", str(tmp_path / "missing.json"))
+    local_wording.cache_clear()
+    prompt = system_prompt(_context("close_friend"))
+    assert _NOT_SEXUAL_LINE in prompt and TEST_CLOSE_FRIEND_WORDING not in prompt
+    (tmp_path / "broken.json").write_text("{not json", encoding="utf-8")
+    monkeypatch.setenv("ADULT_CONTENT_FILE", str(tmp_path / "broken.json"))
+    local_wording.cache_clear()
+    assert local_wording() == {}

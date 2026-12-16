@@ -19,6 +19,7 @@ from app.schemas.dictionary import TurnTokens
 from app.schemas.scenes import SceneActResult
 from app.schemas.turns import (
     InterruptRequest,
+    PartnerNext,
     RegenerateRequest,
     ReplyTranslation,
     TextTurnCreate,
@@ -119,6 +120,18 @@ async def submit_text_turn(
 async def list_turns(session_id: uuid.UUID, db: DbSession, user: CurrentUser) -> TurnList:
     """All turns of a session in conversation order."""
     return TurnList(items=await turns.list_turns(db, user, session_id))
+
+
+@router.get(
+    "/turns/{turn_id}/next",
+    response_model=PartnerNext,
+    operation_id="getNextPartnerLine",
+    responses=error_responses(404, 503),
+)
+async def get_next_partner_line(turn_id: uuid.UUID, db: DbSession, user: CurrentUser) -> PartnerNext:
+    """After a partner's line (or the reply to a learner turn): whether the other partner of a group
+    scene answers it (ADR 049). Poll while ``thinking``; ``turn`` names their line."""
+    return await turns.next_partner_line(db, user, turn_id)
 
 
 @router.get(
@@ -297,6 +310,7 @@ async def regenerate_reaction(
         history_chars=settings.conversation_history_chars,
         max_attempts=settings.job_max_attempts,
         adult_content=settings.adult_content,
+        exchanges=settings.partner_exchanges,
     )
     return SceneActResult(scene=await scenes.session_scene(db, user, session_id), reaction_turn_id=reaction)
 

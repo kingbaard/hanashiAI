@@ -537,6 +537,11 @@
   background: var(--accent-subtle);
 }
 
+/* The second partner's own lines (ADR 049): another tint, so who said what is clear at a glance. */
+.turn-assistant.turn-second {
+  background: var(--surface-muted);
+}
+
 /* Muted text on a tint: a little closer to the text colour, to stay readable. */
 .turn .muted,
 .turn-speaker {
@@ -1338,4 +1343,43 @@ button.narration-delete:focus-visible {
   button.narration-delete {
     opacity: 1;
   }
+}
+
+/* The second partner in a group scene (ADR 048), under the first. */
+/* Two partners (ADR 048): which one the sidebar shows. */
+.stage-pick {
+  display: inline-flex;
+  gap: 2px;
+  margin-bottom: 8px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.stage-pick button {
+  min-height: 32px;
+  padding: 2px 14px;
+  border-radius: 999px;
+}
+
+.stage-pick button[aria-pressed="true"] {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+/* The second partner's robot gets other colours, so it is clear who is shown. */
+.stage-second .stage-scene .robot {
+  filter: hue-rotate(140deg);
+}
+
+/* The second partner's voice (ADR 048), under the partner's. */
+.friend-voice {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.friend-voice .field {
+  flex: 1;
 }

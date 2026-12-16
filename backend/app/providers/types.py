@@ -70,6 +70,11 @@ class ConversationTurn(_Frozen):
     narration: str | None = None
     # ``narration`` is what the partner did while saying it (ADR 024).
     by_partner: bool = False
+    # Assistant, two partners (ADR 049): said by the second partner; ``to_learner``: said to the
+    # learner (a reply, an opening, a reaction to what they did), not to the other partner. False
+    # when unknown: a partner answering the other may speak to either.
+    by_second: bool = False
+    to_learner: bool = False
 
 
 class GrammarGoalHint(_Frozen):
@@ -98,8 +103,15 @@ class ConversationContext(_Frozen):
     persona: Persona | None = None
     # What the learner asked for (ADR 017).
     setup: SessionSetup | None = None
-    # Group scene (ADR 027): the learner's friend, voiced by the same model.
+    # Group scene (ADR 027): the other person there. Each speaks in turns of their own (ADR 049):
+    # ``persona`` is the one speaking now, ``companion`` the other; ``as_second`` when the one
+    # speaking is the second partner, not the session's partner.
     companion: Persona | None = None
+    as_second: bool = False
+    # Two partners (ADR 049): answering the other partner's line just before, or saying nothing;
+    # ``chime_to_learner``: that line was said to the learner.
+    chime: bool = False
+    chime_to_learner: bool = False
     # Something said anywhere in the session, also before ``history``, suggests that someone is
     # under 18 (ADR 021).
     minor_possible: bool = False
@@ -459,6 +471,10 @@ class SceneManagerInput(_Frozen):
     # with ``action``: sexual actions allowed (ADR 047): set by the server only for the close-friend
     # style when nothing in the session suggests anyone is under 18; never from the model or learner
     adult: bool = False
+    # A group scene (ADR 048): the second partner, as ``partner`` is described; and with ``poked``,
+    # which of the two the learner asked to do something (None: whoever fits).
+    companion: str | None = None
+    target: Literal["partner", "second"] | None = None
     idea: str | None = None  # with ``narration``: what happens, for the manager to fit and phrase
     ideas: tuple[str, ...] = ()  # with ``narration``: suggestions it may use, adapt or pass over
     moves: bool = False  # asks only about where the characters are (ADR 022, 023)

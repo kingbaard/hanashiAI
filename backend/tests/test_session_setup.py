@@ -175,6 +175,8 @@ async def test_setup_is_stored_shown_and_played(api: httpx.AsyncClient, job_ctx:
         "learner": None,
         "story": None,
         "group": None,
+        "friend": None,
+        "friend_name": None,
     }
     r = await _create(api, register="casual", setup=setup)
     assert r.status_code == 201, r.text

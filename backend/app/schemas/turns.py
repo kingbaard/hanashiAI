@@ -142,7 +142,20 @@ class Turn(BaseModel):
     audio: TurnAudio | None
     interruption: Interruption | None = Field(description="Assistant turns the learner spoke over.")
     retryable: bool
+    by_second: bool = Field(
+        default=False, description="Said by the second partner of a group scene (ADR 049), not the partner."
+    )
     created_at: datetime
+
+
+class PartnerNext(BaseModel):
+    """Whether the other partner answers a partner's line (ADR 049): ``thinking`` while they
+    decide, ``turn`` with their line (follow it like a reaction), ``none`` if they let it pass,
+    the learner spoke first, or there is one partner."""
+
+    state: Literal["thinking", "turn", "none"]
+    turn_id: uuid.UUID | None = None
+    poll_after_ms: int | None = None
 
 
 class TurnList(BaseModel):

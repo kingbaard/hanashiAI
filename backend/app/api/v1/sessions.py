@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Request, Response, status
 
@@ -181,6 +181,7 @@ async def choose_session_voice(
         body.voice,
         request.app.state.providers.tts_voices,
         max_attempts=request.app.state.settings.job_max_attempts,
+        friends=body.friend_voice,
     )
 
 
@@ -285,6 +286,8 @@ async def act_in_scene(
         max_attempts=settings.job_max_attempts,
         responded=response is not None,
         adult_content=settings.adult_content,
+        exchanges=settings.partner_exchanges,
+        said=body.action,
     )
     return SceneActResult(scene=response or scene, reaction_turn_id=reaction)
 
@@ -296,15 +299,21 @@ async def act_in_scene(
     responses=error_responses(403, 404, 409, 503),
 )
 async def poke_partner(
-    session_id: uuid.UUID, request: Request, db: DbSession, user: CurrentUser
+    session_id: uuid.UUID,
+    request: Request,
+    db: DbSession,
+    user: CurrentUser,
+    who: Literal["partner", "second"] | None = None,
 ) -> SceneActResult:
     """The learner's /poke (ADR 037): the partner does something that suits the moment, first anything
     they said they would do, shown as their action after the latest reply; then they may say
     something with it (``reaction_turn_id``). 409 ``nothing_to_direct`` before the partner has
-    replied, ``cannot_direct`` if nothing fitting was found; 503 ``direction_unavailable``."""
+    replied, ``cannot_direct`` if nothing fitting was found or ``who`` is ``second`` with one
+    partner; 503 ``direction_unavailable``. In a group scene ``who`` picks which of the two acts
+    (ADR 048); unset: whoever fits."""
     providers, settings = request.app.state.providers, request.app.state.settings
     scene = await scenes.poke(
-        db, user, session_id, providers.scene_manager, adult_content=settings.adult_content
+        db, user, session_id, providers.scene_manager, adult_content=settings.adult_content, who=who
     )
     reaction = await turns.react(
         db,
@@ -315,6 +324,7 @@ async def poke_partner(
         max_attempts=settings.job_max_attempts,
         poked=True,
         adult_content=settings.adult_content,
+        exchanges=settings.partner_exchanges,
     )
     return SceneActResult(scene=scene, reaction_turn_id=reaction)
 

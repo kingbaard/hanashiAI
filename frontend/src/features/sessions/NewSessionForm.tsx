@@ -41,6 +41,9 @@ export function NewSessionForm({ initialScenario }: { initialScenario?: string }
   const [objectives, setObjectives] = useState(false);
   const [partnerFirst, setPartnerFirst] = useState(false);
   const [group, setGroup] = useState(false);
+  // The second partner, as the learner describes them (ADR 048); empty: the app chooses.
+  const [friend, setFriend] = useState("");
+  const [friendName, setFriendName] = useState("");
   const [scene, setScene] = useState<Scene>(NO_SCENE);
   const [topic, setTopic] = useState("");
   const [me, setMe] = useState<Me>(loadMe);
@@ -69,7 +72,14 @@ export function NewSessionForm({ initialScenario }: { initialScenario?: string }
     const story = storytelling && topic.trim() ? topic.trim() : null;
     const own = withMe(toSetup(scene, asksAcquainted), me);
     const told = story ? { ...own, story } : own;
-    const setup = group ? { ...told, group: true } : told;
+    const setup = group
+      ? {
+          ...told,
+          group: true,
+          ...(friend.trim() && { friend: friend.trim() }),
+          ...(friendName.trim() && { friend_name: friendName.trim() }),
+        }
+      : told;
     saveMe(me);
     setStarting(true);
     setError(null);
@@ -218,12 +228,38 @@ export function NewSessionForm({ initialScenario }: { initialScenario?: string }
         <label className="check-field">
           <input type="checkbox" checked={group} onChange={(e) => setGroup(e.target.checked)} />
           <span>
-            Bring a friend <span className="muted">(experimental)</span>
+            Add a second partner <span className="muted">(experimental)</span>
             <span className="option-note">
-              A friend joins the conversation, played by the AI in a voice of their own.
+              Someone else joins the conversation, played by the AI in a voice of their own.
             </span>
           </span>
         </label>
+        {group && (
+          <div className="second-partner">
+            <label className="field">
+              <span>Who are they, and what are they like? (optional)</span>
+              <textarea
+                rows={3}
+                maxLength={1000}
+                value={friend}
+                placeholder="My older sister. Bossy, but always on my side."
+                onChange={(e) => setFriend(e.target.value)}
+              />
+            </label>
+            <label className="field">
+              <span>Their name (optional)</span>
+              <input
+                type="text"
+                lang="ja"
+                autoComplete="off"
+                maxLength={20}
+                value={friendName}
+                placeholder="花子"
+                onChange={(e) => setFriendName(e.target.value)}
+              />
+            </label>
+          </div>
+        )}
         {error && <p role="alert">{error}</p>}
         <button type="submit" className="primary large" disabled={starting || savingLevel}>
           {starting ? "Starting…" : "Start session"}

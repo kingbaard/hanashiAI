@@ -299,12 +299,30 @@ def persona_for(scenario: str, session_id: uuid.UUID, setup: SessionSetup | None
     return persona.model_copy(update=update)
 
 
-def companion_for(session_id: uuid.UUID, partner: Persona) -> Persona:
-    """The learner's friend in a group scene (ADR 027): from the free-conversation pool, never
-    with the partner's name."""
+def companion_for(session_id: uuid.UUID, partner: Persona, setup: SessionSetup | None = None) -> Persona:
+    """The second partner in a group scene (ADR 027): from the free-conversation pool, never
+    with the partner's name; or the one the learner described and named (ADR 048)."""
     pool = [p for p in _POOLS["free_conversation"] if p.name != partner.name]
     rng = random.Random(session_id.int ^ 0xF12E7D)  # noqa: S311 - variety, not security
-    return rng.choice(pool).model_copy(update={"seed": rng.randrange(1 << 16)})
+    friend = rng.choice(pool).model_copy(update={"seed": rng.randrange(1 << 16)})
+    if setup is None:
+        return friend
+    update: dict[str, str | None] = {}
+    if setup.friend:
+        surnames = [s for s in _SURNAMES if s[0] != partner.name] or list(_SURNAMES)
+        name, reading = surnames[friend.seed % len(surnames)]
+        update = {
+            "gender": None,
+            "age": None,
+            "id": "described-friend",
+            "described": setup.friend,
+            "about": setup.friend,
+            "name": name,
+            "reading": reading,
+        }
+    if setup.friend_name:
+        update |= {"name": setup.friend_name, "reading": ""}
+    return friend.model_copy(update=update)
 
 
 def _from_pool(scenario: str, session_id: uuid.UUID) -> Persona:

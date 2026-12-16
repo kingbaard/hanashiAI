@@ -159,3 +159,29 @@ async def drain(
             idle += 1
             await asyncio.sleep(0.01)
     return processed
+
+
+# Stand-in wording for the off-by-default ADULT_CONTENT setting (ADR 021, 047). The real wording is
+# kept out of the repository (``app/prompts/local_wording.py``); tests check only where it goes.
+TEST_CLOSE_FRIEND_WORDING = "- (test) close-friend wording for the adult setting."
+TEST_TOUCH_WORDING = "(test) touch wording for the adult setting."
+
+
+@pytest.fixture(autouse=True)
+def _local_wording(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[None]:
+    import json
+
+    from app.prompts.local_wording import local_wording
+
+    path = tmp_path_factory.getbasetemp() / "adult_content.test.json"
+    if not path.exists():
+        path.write_text(
+            json.dumps({"close_friend": TEST_CLOSE_FRIEND_WORDING, "touch": TEST_TOUCH_WORDING}),
+            encoding="utf-8",
+        )
+    monkeypatch.setenv("ADULT_CONTENT_FILE", str(path))
+    local_wording.cache_clear()
+    yield
+    local_wording.cache_clear()

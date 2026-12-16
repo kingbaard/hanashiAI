@@ -305,10 +305,27 @@ describe("NewSessionForm", () => {
     });
     render(<NewSessionForm />);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("checkbox", { name: /Bring a friend/ }));
+    await user.click(await screen.findByRole("checkbox", { name: /Add a second partner/ }));
     await user.click(screen.getByRole("button", { name: "Start session" }));
     const body = calls.find((c) => c.method === "POST")?.body as { setup?: unknown };
     expect(body.setup).toEqual({ group: true });
+  });
+
+  it("lets the learner describe and name the second partner (ADR 048)", async () => {
+    window.localStorage.clear();
+    const calls = mockApi({
+      "GET /api/v1/scenarios": () => ({ status: 200, body: SCENARIOS }),
+      "POST /api/v1/sessions": () => ({ status: 201, body: session() }),
+    });
+    render(<NewSessionForm />);
+    const user = userEvent.setup();
+    expect(screen.queryByRole("textbox", { name: /Who are they/ })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("checkbox", { name: /Add a second partner/ }));
+    await user.type(screen.getByRole("textbox", { name: /Who are they/ }), "My older sister.");
+    await user.type(screen.getByRole("textbox", { name: /Their name \(optional\)/ }), "花子");
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    const body = calls.find((c) => c.method === "POST")?.body as { setup?: unknown };
+    expect(body.setup).toEqual({ group: true, friend: "My older sister.", friend_name: "花子" });
   });
 
   it("lets the partner speak first (ADR 018)", async () => {

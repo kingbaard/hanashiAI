@@ -56,6 +56,23 @@ def match_voice(voices: Sequence[Voice], *, gender: Gender | None, age: Age | No
     return closest[seed % len(closest)]
 
 
+def friend_voice(
+    voices: Sequence[Voice],
+    partner_voice: str,
+    chosen: str | None,
+    *,
+    gender: Gender | None,
+    age: Age | None,
+    seed: int,
+) -> str:
+    """The second partner's voice in a group scene (ADR 027, 048): the one the learner chose, if
+    still offered; else matched to them among the voices other than the partner's."""
+    if chosen and any(v.id == chosen for v in voices):
+        return chosen
+    others = [v for v in voices if v.id != partner_voice]
+    return match_voice(others, gender=gender, age=age, seed=seed).id if others else partner_voice
+
+
 def usable_voice(voices: Sequence[Voice], chosen: str | None, default: str) -> str:
     """The session's voice, unless the TTS provider no longer offers it."""
     return chosen if chosen and any(v.id == chosen for v in voices) else default

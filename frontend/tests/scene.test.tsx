@@ -1,3 +1,4 @@
+import axe from "axe-core";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SessionWorkspace } from "@/features/sessions/SessionWorkspace";
@@ -352,6 +353,54 @@ describe("slash commands (ADR 029)", () => {
     expect(await within(list).findByText("あ、裏だね！")).toBeInTheDocument();
   });
 
+  it("shows the other partner's answer as a line of their own (ADR 049)", async () => {
+    const own = reply({ id: "r1", sequence_no: 3, in_reply_to_turn_id: null, text: "うまい！" });
+    const theirs = reply({
+      id: "r2",
+      sequence_no: 4,
+      in_reply_to_turn_id: null,
+      text: "でしょ？",
+      by_second: true,
+    });
+    const both = scene({
+      partner: { relationship: "friend", name: "健太", reading: null, about: "Office worker" },
+      companion: { relationship: "friend", name: "花子", reading: null, about: "My sister." },
+    });
+    const { calls, user, box } = await typed(
+      {
+        [`POST /api/v1/sessions/${ID}/scene/act`]: () => ({
+          status: 200,
+          body: { scene: both, reaction_turn_id: "r1" },
+        }),
+        [`GET /api/v1/turns/r1/events`]: () => ({
+          status: 200,
+          body: { turn: own, reply: own, chunks: [], done: true, poll_after_ms: null },
+        }),
+        [`GET /api/v1/turns/r1/next`]: () => ({
+          status: 200,
+          body: { state: "turn", turn_id: "r2", poll_after_ms: null },
+        }),
+        [`GET /api/v1/turns/r2/events`]: () => ({
+          status: 200,
+          body: { turn: theirs, reply: theirs, chunks: [], done: true, poll_after_ms: null },
+        }),
+        [`GET /api/v1/turns/r2/next`]: () => ({
+          status: 200,
+          body: { state: "none", turn_id: null, poll_after_ms: null },
+        }),
+      },
+      both,
+    );
+    await user.type(box, "/do I taste the soup{Enter}");
+    const list = await screen.findByRole("list", { name: "Conversation turns" });
+    const answer = (await within(list).findByText("でしょ？")).closest("li")!;
+    expect(answer).toHaveClass("turn-second");
+    expect(within(answer).getByText("花子")).toBeInTheDocument();
+    const first = within(list).getByText("うまい！").closest("li")!;
+    expect(within(first).getByText("健太")).toBeInTheDocument();
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/turns/r2/next"))).toBe(true));
+  });
+
   it("nudges the partner: shows what they did and plays what they say with it", async () => {
     const line = {
       kind: "character",
@@ -501,5 +550,53 @@ describe("deleting a narrated line (ADR 045)", () => {
       kind: "character",
       text: "遥はコーヒーを飲みます。",
     });
+  });
+});
+
+describe("a second partner (ADR 048)", () => {
+  it("is shown under the first, by name", async () => {
+    setup(
+      scene({
+        partner: {
+          relationship: "friend",
+          name: "健太",
+          reading: "けんた",
+          about: "Office worker",
+        },
+        companion: {
+          relationship: "friend",
+          name: "花子",
+          reading: null,
+          about: "My older sister.",
+        },
+      }),
+    );
+    const { container } = render(<SessionWorkspace sessionId={ID} />);
+    const user = userEvent.setup();
+    const pick = await screen.findByRole("group", { name: "Show partner" });
+    const first = within(pick).getByRole("button", { name: "健太" });
+    const second = within(pick).getByRole("button", { name: "花子" });
+    expect(first).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("heading", { name: /Your partner:\s*健太/ })).toBeInTheDocument();
+    expect(screen.getByText("Office worker")).toBeInTheDocument();
+    expect(screen.queryByText("My older sister.")).toBeNull();
+    expect((await axe.run(container)).violations).toEqual([]);
+
+    await user.click(second);
+    expect(second).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByRole("heading", { name: /Your second partner:\s*花子/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("My older sister.")).toBeInTheDocument();
+    expect(screen.queryByText("Office worker")).toBeNull();
+    await user.click(first);
+    expect(screen.getByText("Office worker")).toBeInTheDocument();
+  });
+
+  it("shows no switch with one partner", async () => {
+    setup(scene({ companion: null }));
+    render(<SessionWorkspace sessionId={ID} />);
+    await screen.findByRole("heading", { level: 2, name: /partner/i });
+    expect(screen.queryByRole("group", { name: "Show partner" })).toBeNull();
   });
 });

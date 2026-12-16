@@ -20,7 +20,7 @@ describe("VoiceStage", () => {
   const play = () => vi.mocked(window.HTMLMediaElement.prototype.play);
   beforeEach(() => play().mockClear());
 
-  async function open(polls = 0, chooseStatus = 200) {
+  async function open(polls = 0, chooseStatus = 200, friend: unknown = null) {
     let asked = 0;
     const calls = mockApi({
       "GET /api/v1/scenarios": () => ({ status: 200, body: SCENARIOS }),
@@ -38,6 +38,7 @@ describe("VoiceStage", () => {
             suggested: ready ? "42" : null,
             chosen: null,
             items: ITEMS,
+            friend,
           },
         };
       },
@@ -63,6 +64,18 @@ describe("VoiceStage", () => {
     await user.click(begin());
     expect(chosen()).toEqual({ voice: "42" });
     expect(await screen.findByRole("button", { name: "Type instead" })).toBeInTheDocument();
+  });
+
+  it("lets the learner choose the second partner's voice too (ADR 048)", async () => {
+    const friend = { name: "美咲", suggested: "14", chosen: null };
+    const { chosen, container, user } = await open(0, 200, friend);
+    const pick = await screen.findByRole("combobox", { name: /And 美咲\?/ });
+    expect(pick).toHaveValue("14"); // matched to them, not the partner's
+    expect((await axe.run(container)).violations).toEqual([]);
+    await user.selectOptions(pick, "42");
+    expect(play()).toHaveBeenCalled();
+    await user.click(begin());
+    expect(chosen()).toEqual({ voice: "42", friend_voice: "42" });
   });
 
   it("waits for a described partner's voice before showing the list", async () => {

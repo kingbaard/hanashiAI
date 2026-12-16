@@ -141,6 +141,9 @@ class Settings(BaseSettings):
     # something the partner does (ADR 024); 0 = never.
     scene_narration_min_replies: int = Field(default=3, ge=0, le=50)
     scene_action_min_replies: int = Field(default=2, ge=0, le=50)
+    # Two partners (ADR 049): how many lines they may say to each other, one after another, before
+    # it is the learner's turn again; each may also choose to say nothing. 0 = they never do.
+    partner_exchanges: int = Field(default=2, ge=0, le=4)
     # Sexual subjects with the close-friend style, and sexual partner actions (ADR 021, 047). Off by
     # default: then no style plays along with anything sexual. Never on if anyone may be under 18.
     adult_content: bool = False

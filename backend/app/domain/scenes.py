@@ -613,13 +613,29 @@ def direction_tools() -> list[dict[str, Any]]:
     ]
 
 
-def action_tools() -> list[dict[str, Any]]:
-    """The tools of the separate request about what the partner does (ADR 024)."""
+WHO_ACTS = ("partner", "second")
+
+
+def action_tools(second: bool = False) -> list[dict[str, Any]]:
+    """The tools of the separate request about what the partner does (ADR 024). With ``second``
+    (a group scene, ADR 048), ``act`` also says which of the two does it."""
+    who = (
+        {
+            "who": {
+                "type": "string",
+                "enum": list(WHO_ACTS),
+                "description": "partner: partner_character does it; second: second_character does it.",
+            }
+        }
+        if second
+        else {}
+    )
     return [
         _fn(
             "act",
             "Show what the partner visibly does while saying the reply.",
             {
+                **who,
                 "text": {
                     "type": "string",
                     "description": "The action: one short Japanese sentence without a subject.",
@@ -628,7 +644,7 @@ def action_tools() -> list[dict[str, Any]]:
                 **LUCK_PROPERTIES,
                 **FOLLOWS_PROPERTY,
             },
-            ["text", "en"],
+            ["who", "text", "en"] if second else ["text", "en"],
         ),
         _fn("no_action", "The partner only talks.", {}, []),
     ]
@@ -716,6 +732,7 @@ def _apply_one(
     actor: str | None,
     repeat_ok: bool = False,
     asked: bool = False,
+    second_actor: str | None = None,
 ) -> tuple[SceneState, AppliedCall]:
     args = call.arguments
 
@@ -737,7 +754,8 @@ def _apply_one(
     if call.name in ("narrate", "act"):
         text = str(args.get("text") or "").strip()
         if text and call.name == "act":
-            text = _action_text(text, actor)
+            # In a group scene the second partner may be the one acting (ADR 048).
+            text = _action_text(text, second_actor if second_actor and args.get("who") == "second" else actor)
         if (narration == "character") != (call.name == "act"):
             return rejected("not asked for")
         # One line of the job's own per reply; the learner may ask for more (/scene, /do, /poke).
@@ -841,6 +859,7 @@ def apply_calls(
     actor: str | None = None,
     repeat_ok: bool = False,
     asked: bool = False,
+    second_actor: str | None = None,
 ) -> tuple[SceneState, list[AppliedCall]]:
     """Apply the manager's calls for one exchange, checking each against the scene. Invalid calls
     are rejected and recorded, never applied. An offer to end or to go somewhere belongs to the
@@ -854,7 +873,7 @@ def apply_calls(
             applied.append(AppliedCall(call.name, call.arguments, ok=False, note="too many calls"))
             continue
         current, result = _apply_one(
-            current, call, reply_turn_id, objectives, narration, actor, repeat_ok, asked
+            current, call, reply_turn_id, objectives, narration, actor, repeat_ok, asked, second_actor
         )
         applied.append(result)
     return current, applied

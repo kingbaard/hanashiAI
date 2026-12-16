@@ -11,6 +11,7 @@ from __future__ import annotations
 import secrets
 import uuid
 from collections.abc import Sequence
+from typing import Literal
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,7 +22,7 @@ from app.domain import scenes as scene_rules
 from app.domain.ages import may_involve_minor
 from app.domain.happenings import NarrationKind
 from app.domain.objectives import Objective
-from app.domain.personas import Persona, persona_for, relationship, says_own_name
+from app.domain.personas import Persona, companion_for, persona_for, relationship, says_own_name
 from app.domain.scenes import (
     Narration,
     Place,
@@ -36,6 +37,7 @@ from app.domain.scenes import (
 from app.domain.setup import SessionSetup, load_setup
 from app.domain.styles import STYLES_BY_ID
 from app.jobs.queue import enqueue
+from app.prompts.local_wording import local_wording
 from app.providers.errors import ProviderError
 from app.providers.fake import PROVIDER as FAKE_PROVIDER
 from app.providers.protocols import SceneManager
@@ -299,6 +301,29 @@ async def objectives_out(
     )
 
 
+def second_partner(
+    session: ConversationSession, setup: SessionSetup | None, persona: Persona
+) -> tuple[str | None, str | None]:
+    """The second partner of a group scene for the scene manager (ADR 048): described as the
+    partner is, and the name a line about them starts with. (None, None) with one partner."""
+    if setup is None or not setup.with_friend:
+        return None, None
+    friend = companion_for(session.id, persona, setup)
+    return f"{friend.name}, {friend.described or friend.who}", friend.name
+
+
+def companion_out(session: ConversationSession) -> PartnerOut | None:
+    """The second partner in a group scene (ADR 027, 048): the learner brought them, so their name
+    is known from the start."""
+    setup = load_setup(session.setup)
+    if setup is None or not setup.with_friend:
+        return None
+    friend = companion_for(session.id, persona_for(session.scenario, session.id, setup), setup)
+    return PartnerOut(
+        relationship="friend", name=friend.name, reading=friend.reading or None, about=friend.about
+    )
+
+
 async def partner_out(db: AsyncSession, session: ConversationSession) -> PartnerOut:
     """What the learner knows about the partner. Read from the conversation itself, so a name in
     a part they did not hear, or in a reply they replaced (ADR 016), is not known."""
@@ -479,12 +504,12 @@ async def adult_actions(
     places suggests anyone is under 18, as for the partner's replies (``domain/ages.py``). Once a
     minor is suggested it stays off: every transcript revision and reply is checked."""
     style = STYLES_BY_ID.get(session.speaking_style)
-    if style is None or style.adult_instruction is None:
+    if style is None or style.adult_instruction is None or "touch" not in local_wording():
         return False
     setting = state.setting
     places = [p for p in (setting.learner, setting.partner) if p] if setting else []
     texts = [
-        *([setup.situation, setup.partner, setup.learner] if setup else []),
+        *([setup.situation, setup.partner, setup.learner, setup.friend] if setup else []),
         persona.who,
         persona.described,
         *(text for p in places for text in (p.ja, p.en)),
@@ -499,6 +524,7 @@ def _poke_problem(
     actor: str | None,
     *,
     required: bool = True,
+    second_actor: str | None = None,
 ) -> str | None:
     """Why the partner's action would not be shown (a repeat, speech, the learner's doing), so it
     can be asked for once more with the reason; None if it would. ``required``: doing nothing is
@@ -506,12 +532,27 @@ def _poke_problem(
     if not any(c.name == "act" for c in calls):
         return "call act: the partner must do something now." if required else None
     _, applied = scene_rules.apply_calls(
-        state, calls, reply_turn_id=reply_id, narration="character", actor=actor, asked=True
+        state,
+        calls,
+        reply_turn_id=reply_id,
+        narration="character",
+        actor=actor,
+        asked=True,
+        second_actor=second_actor,
     )
     if any(a.ok and a.name == "act" for a in applied):
         return None
     notes = "; ".join(a.note for a in applied if not a.ok)
     return f"that action cannot be shown ({notes}); do something different."
+
+
+def _as_asked(
+    calls: tuple[ToolCall, ...], target: Literal["partner", "second"] | None
+) -> tuple[ToolCall, ...]:
+    """The one the learner poked acts, whatever the model said (ADR 048)."""
+    if target is None:
+        return calls
+    return tuple(ToolCall(c.name, {**c.arguments, "who": target}) if c.name == "act" else c for c in calls)
 
 
 async def poke(
@@ -521,11 +562,14 @@ async def poke(
     manager: SceneManager,
     *,
     adult_content: bool = False,
+    who: Literal["partner", "second"] | None = None,
 ) -> SessionScene:
     """The learner's /poke (ADR 037): the partner does something that suits the moment, first
     anything they said they would do; it is shown as their action after the latest reply. Luck in it
     comes from the server's draws (ADR 034). 409 ``cannot_direct`` if nothing fitting is found."""
-    scene = await _partner_acts(db, owner, session_id, manager, responding=False, adult_content=adult_content)
+    scene = await _partner_acts(
+        db, owner, session_id, manager, responding=False, adult_content=adult_content, who=who
+    )
     if scene is None:  # not reached: a poke must act, and raises if it cannot
         raise CannotDirect("your partner found nothing to do just now")
     return scene
@@ -558,10 +602,15 @@ async def _partner_acts(
     *,
     responding: bool,
     adult_content: bool = False,
+    who: Literal["partner", "second"] | None = None,
 ) -> SessionScene | None:
     from app.services.sessions import _load
 
     session, reply, row, setup, persona, turns = await _scene_start(db, owner, session_id)
+    companion, second_actor = second_partner(session, setup, persona)
+    if who == "second" and companion is None:
+        raise CannotDirect("there is only one partner in this conversation")
+    target = who if companion else None
     chance = draw_chance()
     context = SceneManagerInput(
         session_id=str(session.id),
@@ -569,7 +618,11 @@ async def _partner_acts(
         target_register=session.register,
         state=SceneState.model_validate(row.state),
         # A poke must act; a response may be nothing (no_action).
-        tools=tuple(scene_rules.action_tools() if responding else scene_rules.action_tools()[:1]),
+        tools=tuple(
+            scene_rules.action_tools(second=companion is not None)
+            if responding
+            else scene_rules.action_tools(second=companion is not None)[:1]
+        ),
         turns=tuple(turns),
         skill_level=session.skill_level,
         situation=setup.situation if setup else None,
@@ -580,19 +633,21 @@ async def _partner_acts(
         poked=not responding,
         responding=responding,
         chance=chance,
+        companion=companion,
+        target=target,
     )
     reply_id = reply.id
     actor = await partner_subject(db, session)
     await db.commit()  # nothing held while the model writes
     try:
         output = await manager.manage(context)
-        calls, problem = settle_luck(output.calls, chance)
+        calls, problem = settle_luck(_as_asked(output.calls, target), chance)
         problem = problem or _poke_problem(
-            context.state, calls, str(reply.id), actor, required=not responding
+            context.state, calls, str(reply.id), actor, required=not responding, second_actor=second_actor
         )
         if problem:  # once more, told why; then give up rather than guess
             output = await manager.manage(context.model_copy(update={"refused": problem}))
-            calls, problem = settle_luck(output.calls, chance)
+            calls, problem = settle_luck(_as_asked(output.calls, target), chance)
             if problem:
                 raise DirectionUnavailable("no outcome could be decided; try again")
     except ProviderError as exc:
@@ -611,7 +666,13 @@ async def _partner_acts(
         row = fresh
         state = SceneState.model_validate(row.state)
         new, applied = scene_rules.apply_calls(
-            state, calls, reply_turn_id=str(reply_id), narration="character", actor=actor, asked=True
+            state,
+            calls,
+            reply_turn_id=str(reply_id),
+            narration="character",
+            actor=actor,
+            asked=True,
+            second_actor=second_actor,
         )
         if not any(a.ok and a.name == "act" for a in applied):
             notes = "; ".join(a.note for a in applied if not a.ok) or "nothing came of it"
@@ -686,6 +747,7 @@ async def _direct(
         skill_level=session.skill_level,
         situation=setup.situation if setup else None,
         partner=f"{persona.name}, {persona.described or persona.who}",
+        companion=second_partner(session, setup, persona)[0],
         direction=wish,
         acting=acting,
         chance=(chance or draw_chance()) if acting else None,
@@ -815,6 +877,7 @@ async def session_scene(db: AsyncSession, owner: User, session_id: uuid.UUID) ->
         return SessionScene(
             session_id=session.id,
             partner=partner,
+            companion=companion_out(session),
             version=None,
             source_turn_id=None,
             restaurant=None,
@@ -831,6 +894,7 @@ async def session_scene(db: AsyncSession, owner: User, session_id: uuid.UUID) ->
     return SessionScene(
         session_id=session.id,
         partner=partner,
+        companion=companion_out(session),
         version=row.version,
         source_turn_id=row.source_turn_id,
         restaurant=_restaurant_out(state.restaurant) if state.restaurant else None,

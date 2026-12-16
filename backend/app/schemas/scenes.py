@@ -191,6 +191,11 @@ class SessionScene(BaseModel):
 
     session_id: uuid.UUID
     partner: PartnerOut
+    companion: PartnerOut | None = Field(
+        default=None,
+        description="The second partner in a group scene (ADR 027, 048), known by name from the start; "
+        "null in a scene with one partner.",
+    )
     version: int | None
     source_turn_id: uuid.UUID | None = Field(
         description="The AI reply this version was recorded after; null for the starting scene."

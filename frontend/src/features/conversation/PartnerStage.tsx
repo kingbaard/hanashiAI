@@ -34,6 +34,7 @@ export function PartnerStage({
   feeling,
   avatar,
   partner,
+  companion,
   setting,
   situation,
   furigana = true,
@@ -45,6 +46,8 @@ export function PartnerStage({
   avatar: boolean;
   /** What the learner knows about them; a stranger's name only once they have said it. */
   partner?: SessionPartner;
+  /** The second partner in a group scene (ADR 027, 048): known by name from the start. */
+  companion?: SessionPartner | null;
   /** Where the two are (ADR 022): null if not known yet, undefined to leave it out. */
   setting?: SessionScene["setting"];
   /** The scene the learner described (ADR 017). */
@@ -55,27 +58,57 @@ export function PartnerStage({
   const id = useId();
   // On a narrow screen the scene folds away so the conversation has room; wide screens show it.
   const [open, setOpen] = useState(false);
+  // With two partners (ADR 048) the learner chooses whose name, words and robot are shown.
+  const [viewing, setViewing] = useState<"partner" | "second">("partner");
+  const second = !!companion?.name && viewing === "second";
+  const shown = second ? companion : partner;
   const details = setting !== undefined || !!situation || !!children;
   return (
-    <div className={`stage${open ? " stage-open" : ""}`} data-scenario={scenario}>
+    <div
+      className={`stage${open ? " stage-open" : ""}${second ? " stage-second" : ""}`}
+      data-scenario={scenario}
+    >
       <div className="stage-scene">
         {/* Where the partner is, once known (ADR 022); else the scenario's own art. */}
         <PlaceArt place={setting?.partner} scenario={scenario} />
-        {avatar && <RobotAvatar mood={mood} feeling={feeling} />}
+        {/* The feeling (ADR 030) is the first partner's alone; the second shows only the mood. */}
+        {avatar && <RobotAvatar mood={mood} feeling={second ? undefined : feeling} />}
       </div>
       <div className="stage-who">
+        {companion?.name && (
+          <div className="stage-pick" role="group" aria-label="Show partner">
+            <button
+              type="button"
+              className="quiet"
+              aria-pressed={!second}
+              onClick={() => setViewing("partner")}
+            >
+              <span lang="ja">{partner?.name || "Your partner"}</span>
+            </button>
+            <button
+              type="button"
+              className="quiet"
+              aria-pressed={second}
+              onClick={() => setViewing("second")}
+            >
+              <span lang="ja">{companion.name}</span>
+            </button>
+          </div>
+        )}
         <h2 className="stage-name" aria-live="polite">
-          {partner?.name ? (
+          {shown?.name ? (
             <>
-              <span className="visually-hidden">Your partner: </span>
+              <span className="visually-hidden">
+                {second ? "Your second partner: " : "Your partner: "}
+              </span>
               <span lang="ja">
-                {furigana && partner.reading ? (
+                {furigana && shown.reading ? (
                   <ruby>
-                    {partner.name}
-                    <rt>{partner.reading}</rt>
+                    {shown.name}
+                    <rt>{shown.reading}</rt>
                   </ruby>
                 ) : (
-                  partner.name
+                  shown.name
                 )}
               </span>
             </>
@@ -83,9 +116,13 @@ export function PartnerStage({
             "Your partner"
           )}
         </h2>
-        {partner && !partner.name && <p className="stage-unnamed muted">Name not known yet</p>}
+        {!second && partner && !partner.name && (
+          <p className="stage-unnamed muted">Name not known yet</p>
+        )}
         <p className="stage-about muted">
-          {partner?.about ?? ROLES[scenario] ?? ROLES.free_conversation}
+          {second
+            ? companion?.about
+            : (partner?.about ?? ROLES[scenario] ?? ROLES.free_conversation)}
         </p>
         {/* The status line by the microphone is the one screen readers hear. */}
         <p className={`stage-status stage-${mood}`} aria-hidden="true">

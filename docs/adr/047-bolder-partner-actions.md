@@ -44,3 +44,11 @@ menu.
 - Tests: `tests/test_bolder_actions.py` (prompts per kind; the switch by setting, by style and after a
   minor is mentioned, on /poke and in the scene job) and `tests/test_speaking_styles.py` (the default
   is off; with it off no style plays along). They use fakes; only the replay shows what the model does.
+
+## Revision 2026-12-16: wording kept out of the repository
+
+The wording the setting adds (to the close-friend style and to the partner's actions) is no longer
+in the code. It is read from a local JSON file that git ignores (`ADULT_CONTENT_FILE`, default
+`backend/app/prompts/adult_content.local.json`; `app/prompts/local_wording.py`). Without that file
+the setting acts as off, whatever `ADULT_CONTENT` says, so a fresh clone behaves like the default.
+Tests use stand-in wording.
