@@ -1,0 +1,45 @@
+digraph hanashi {
+  graph [rankdir=TB, fontname="Noto Sans CJK JP", fontsize=11, nodesep=0.5, ranksep=0.7, pad=0.2, splines=spline];
+  node  [fontname="Noto Sans CJK JP", fontsize=10, shape=box, style="rounded,filled", fillcolor="#ffffff", color="#555555"];
+  edge  [fontname="Noto Sans CJK JP", fontsize=9, color="#555555"];
+
+  browser [label="Learner's browser\nNext.js UI", fillcolor="#eef3fb"];
+  api [label="FastAPI API\nturns, transcripts, /do, /poke\nOrigin check, owner scoping", fillcolor="#eef3fb"];
+  pg [label="PostgreSQL\nturns · transcript revisions · scene states\nanalysis runs · jobs (durable queue)\nmemory_items (vectors as REAL[])", shape=cylinder, fillcolor="#f4f4f4"];
+
+  subgraph cluster_worker {
+    label="Worker: job runner with voice / scene / analysis lanes, leases, retries, circuit breakers"; labeljust=l; labelloc=b; style="rounded,dashed"; color="#888888"; fontsize=10;
+    {rank=same; conv; scene; anal; summ; mem;}
+    conv  [label="Agent 1 · Conversation partner(s)\nspeaks as a persona; no tools\none or two, each its own prompt", fillcolor="#fdf1e3"];
+    scene [label=<Agent 2 · Scene manager<br/>tool calls only (order, narrate, act…)<br/><font color="#c0392b">③ apply_calls: invalid calls<br/>rejected, never applied</font>>, fillcolor="#fdf1e3"];
+    anal  [label="Agent 3 · Reply analyzer\nstructured JSON feedback\n+ deterministic verifier\n+ citation check (ADR 050)", fillcolor="#fdf1e3"];
+    summ  [label="Agent 4 · Summariser / titler\nsession recap; counts from\nverified findings, not the model", fillcolor="#fdf1e3"];
+    mem   [label="Memory (ADR 041)\nembed after reply; recall before reply\n→ quoted lines in Agent 1's prompt", fillcolor="#e9f6ec"];
+  }
+
+  llm  [label="llama-server :8095 (GPU)\nGemma 4 12B + LoRA adapters\nOpenAI-compatible", shape=component, fillcolor="#f7eefa"];
+  emb  [label="llama-server :8097 (CPU)\nmultilingual-e5-small\n/v1/embeddings", shape=component, fillcolor="#f7eefa"];
+  jm   [label="JMdict SQLite + SudachiPy\n(local dictionary, retrieval)", shape=cylinder, fillcolor="#f4f4f4"];
+  speech [label="Whisper ASR · VOICEVOX TTS\n(local speech servers)", shape=component, fillcolor="#f7eefa"];
+
+  {rank=same; llm; emb; jm; speech;}
+  {rank=same; browser; api; pg;}
+  browser -> api [label="HTTPS (Caddy) · SSE"];
+  api -> pg [label="direct (SQL)"];
+  pg -> conv [label="job: conversation_reply"];
+  conv -> llm [label="① HTTP stream\nfails: timeout / outage;\nthe one path the learner waits on", color="#c0392b", fontcolor="#c0392b"];
+  conv -> speech [label="HTTP"];
+  pg -> scene [label="job: manage_scene"];
+  scene -> llm [label="② HTTP tool calls\nfails: invented item,\nunfair odds", color="#c0392b", fontcolor="#c0392b"];
+  scene -> pg [label="③", color="#c0392b", fontcolor="#c0392b", style=dashed];
+  pg -> conv [label="scene state, threads", style=dashed];
+  conv -> conv [label="⑥ the other partner's line,\nmarked by whom it was for\nfails: takes it as theirs", color="#c0392b", fontcolor="#c0392b"];
+  pg -> anal [label="job: analyze_reply (revision n)"];
+  anal -> jm [label="④ direct lookup; hash checked\nfails: poisoned sense cited\n(now: must support the claim)", color="#c0392b", fontcolor="#c0392b"];
+  anal -> llm [label="HTTP JSON schema"];
+  anal -> pg [label="run stored only if\nrevision still current", style=dashed];
+  pg -> summ [label="job: summarize / title"];
+  summ -> llm [label="HTTP"];
+  mem -> emb [label="⑤ HTTP, breaker, 1 s limit\nfails: server down; stale or\ninstruction-like memory", color="#c0392b", fontcolor="#c0392b"];
+  pg -> mem [label="memory_items (owner-scoped)"];
+}
