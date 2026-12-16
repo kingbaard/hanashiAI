@@ -201,3 +201,75 @@ describe("going on from an edited earlier turn (ADR 044)", () => {
     expect(calls.some((c) => c.method === "POST")).toBe(false);
   });
 });
+
+describe("the partner's reaction to an action (ADR 045)", () => {
+  const REACTION = "77777777-7777-4777-8777-777777777777";
+  const reaction = reply({
+    id: REACTION,
+    sequence_no: 3,
+    in_reply_to_turn_id: null,
+    answered_text: null,
+    text: "あ、裏だね！",
+  });
+
+  it("can be deleted", async () => {
+    const calls = show([learner(), old, reaction], {
+      [`DELETE /api/v1/turns/${REACTION}`]: () => ({ status: 204, body: undefined }),
+    });
+    await screen.findByText("あ、裏だね！");
+    const user = userEvent.setup();
+    await user.click(button("Delete")!);
+    expect(screen.getByRole("group", { name: "Delete this reaction?" })).toBeInTheDocument();
+    await user.click(button("Delete")!);
+    await waitFor(() => expect(screen.queryByText("あ、裏だね！")).not.toBeInTheDocument());
+    expect(screen.getByText("はい、どうぞ。")).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === "DELETE")).toHaveLength(1);
+  });
+
+  it("can be made again (ADR 046)", async () => {
+    const NEWER = "88888888-8888-4888-8888-888888888888";
+    const fresh = reply({
+      id: NEWER,
+      sequence_no: 3,
+      in_reply_to_turn_id: null,
+      answered_text: null,
+      text: "表だったらよかったのに！",
+    });
+    const calls = show([learner(), old, reaction], {
+      [`POST /api/v1/turns/${REACTION}/reaction/regenerate`]: () => ({
+        status: 200,
+        body: { scene: { narrations: [] }, reaction_turn_id: NEWER },
+      }),
+      [`GET /api/v1/turns/${NEWER}/events`]: () => ({
+        status: 200,
+        body: { turn: fresh, reply: null, chunks: [], done: true, poll_after_ms: null },
+      }),
+    });
+    await screen.findByText("あ、裏だね！");
+    await userEvent.click(button("New reply")!);
+    expect(await screen.findByText("表だったらよかったのに！")).toBeInTheDocument();
+    expect(screen.queryByText("あ、裏だね！")).not.toBeInTheDocument();
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
+  });
+
+  it("says so when the partner waits this time", async () => {
+    show([learner(), old, reaction], {
+      [`POST /api/v1/turns/${REACTION}/reaction/regenerate`]: () => ({
+        status: 200,
+        body: { scene: { narrations: [] }, reaction_turn_id: null },
+      }),
+    });
+    await screen.findByText("あ、裏だね！");
+    await userEvent.click(button("New reply")!);
+    expect(await screen.findByText("Waits for you this time.")).toBeInTheDocument();
+    expect(screen.queryByText("あ、裏だね！")).not.toBeInTheDocument();
+  });
+
+  it("is not offered on the partner's opening line", async () => {
+    show([
+      reply({ id: REACTION, sequence_no: 1, in_reply_to_turn_id: null, text: "いらっしゃい！" }),
+    ]);
+    await screen.findByText("いらっしゃい！");
+    expect(button("Delete")).not.toBeInTheDocument();
+  });
+});

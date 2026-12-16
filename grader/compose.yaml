@@ -18,6 +18,7 @@ x-grader-env: &grader-env
   CONVERSATION_BLEND_ADAPTERS: "true"
   CONVERSATION_LEVEL_ADAPTERS: '{"beginner":"level-beginner-v3"}'
   CONVERSATION_STYLE_MODELS: '{"kansai":"style-kansai-v1","tsugaru":"style-tsugaru-v1"}'
+  ADULT_CONTENT: "false"  # ADR 047: the default, stated for the grader
   ANALYSIS_PROVIDER: openai_compatible
   ANALYSIS_BASE_URL: http://llm:8080/v1
   ANALYSIS_MODEL: gemma4-12b

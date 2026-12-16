@@ -103,6 +103,8 @@ class ConversationContext(_Frozen):
     # Something said anywhere in the session, also before ``history``, suggests that someone is
     # under 18 (ADR 021).
     minor_possible: bool = False
+    # The deployment allows sexual subjects (``ADULT_CONTENT``, ADR 047); off unless a caller says so.
+    adult_content: bool = False
     # Grammar points the learner wants to use and has not yet (ADR 035).
     grammar_goals: tuple[GrammarGoalHint, ...] = ()
     # After the learner's /do (ADR 034): no learner text; the partner may react or wait.
@@ -454,6 +456,9 @@ class SceneManagerInput(_Frozen):
     refused: str | None = None  # with ``acting`` or ``action``: why the previous outcome was not accepted
     poked: bool = False  # with ``action``: the learner's /poke, so the partner must do something (ADR 037)
     responding: bool = False  # with ``action``: what the partner does about the learner's /do (ADR 039)
+    # with ``action``: sexual actions allowed (ADR 047): set by the server only for the close-friend
+    # style when nothing in the session suggests anyone is under 18; never from the model or learner
+    adult: bool = False
     idea: str | None = None  # with ``narration``: what happens, for the manager to fit and phrase
     ideas: tuple[str, ...] = ()  # with ``narration``: suggestions it may use, adapt or pass over
     moves: bool = False  # asks only about where the characters are (ADR 022, 023)

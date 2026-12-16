@@ -111,8 +111,10 @@ async def test_a_style_whose_adapter_was_removed_fails_instead_of_using_the_base
     assert events["turn"]["error"]["code"] == "configuration_error"
 
 
-def _context(style: str) -> ConversationContext:
+def _context(style: str, *, adult_content: bool = True) -> ConversationContext:
+    """With adult content allowed by the deployment (ADR 047), unless said otherwise."""
     return ConversationContext(
+        adult_content=adult_content,
         scenario="free_conversation",
         target_register="casual",
         skill_level="beginner",
@@ -176,6 +178,22 @@ async def test_an_age_outside_the_history_is_not_forgotten(
             context = await build_context(db, session, learner, history_turns=0)
         assert context.minor_possible is expected
         await drain(ctx, "voice")
+
+
+def test_with_adult_content_off_no_style_plays_along() -> None:
+    from app.prompts.conversation import _NOT_SEXUAL_LINE
+
+    assert Settings.model_fields["adult_content"].default is False  # off unless the deployment says so
+    assert ConversationContext.model_fields["adult_content"].default is False
+    for style in ("standard", "close_friend", "business"):
+        prompt = system_prompt(_context(style, adult_content=False))
+        assert _NOT_SEXUAL_LINE in prompt and "Everyone here is an adult" not in prompt
+    # The age rule still comes first.
+    young = _context("close_friend", adult_content=False).model_copy(update={"learner_text": "高校生だよ"})
+    assert "out of the question" in system_prompt(young)
+    # On: only the close friend's adult part, and no brush-off line.
+    assert "Everyone here is an adult" in system_prompt(_context("close_friend"))
+    assert _NOT_SEXUAL_LINE not in system_prompt(_context("standard"))
 
 
 def test_prompts_carry_the_style() -> None:

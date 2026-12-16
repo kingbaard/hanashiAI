@@ -1,7 +1,7 @@
 import { useId } from "react";
 import type { Register, SessionSetup } from "@/lib/api/client";
 
-const MAX_DESCRIPTION = 300;
+const MAX_SCENE = 1000; // the situation and the partner (SessionSetup)
 const MAX_NAME = 20;
 
 /** The learner's own scene as typed (ADR 017). `acquainted` is null until they choose. */
@@ -107,8 +107,8 @@ export function SceneFields({
         <label className="field">
           <span>What is the situation?</span>
           <textarea
-            rows={2}
-            maxLength={MAX_DESCRIPTION}
+            rows={4}
+            maxLength={MAX_SCENE}
             value={scene.situation}
             placeholder={
               free ? "We are planning a surprise party for a friend." : "It is my birthday today."
@@ -116,11 +116,12 @@ export function SceneFields({
             onChange={(e) => set({ situation: e.target.value })}
           />
         </label>
+        <Count text={scene.situation} max={MAX_SCENE} />
         <label className="field">
           <span>Who is your partner, and what are they like?</span>
           <textarea
-            rows={2}
-            maxLength={MAX_DESCRIPTION}
+            rows={4}
+            maxLength={MAX_SCENE}
             value={scene.partner}
             placeholder={
               free ? "A blunt old fisherman who loves bad jokes." : "Very tired, and in a hurry."
@@ -128,6 +129,7 @@ export function SceneFields({
             onChange={(e) => set({ partner: e.target.value })}
           />
         </label>
+        <Count text={scene.partner} max={MAX_SCENE} />
         <div className="scene-row">
           <label className="field">
             <span>Their name</span>
@@ -174,5 +176,16 @@ export function SceneFields({
         )}
       </div>
     </details>
+  );
+}
+
+/** How much of a long field is used, shown once it is past half; the field stops at `max`. */
+function Count({ text, max }: { text: string; max: number }) {
+  if (text.length < max / 2) return null;
+  return (
+    <span className={`field-count${text.length >= max ? " full" : ""}`} aria-live="polite">
+      {text.length} / {max}
+      {text.length >= max && " (full)"}
+    </span>
   );
 }

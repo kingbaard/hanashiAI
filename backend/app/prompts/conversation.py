@@ -14,7 +14,7 @@ from app.domain.ages import may_involve_minor
 from app.domain.catalog import SCENARIOS_BY_ID
 from app.domain.personas import Relationship, relationship
 from app.domain.scenes import SceneState
-from app.domain.styles import STYLES_BY_ID
+from app.domain.styles import STYLES_BY_ID, SpeakingStyle
 from app.providers.types import ConversationContext
 
 PROMPT_VERSION = "conversation-23+personas-1"  # 20: storytelling (ADR 036); 21: /poke; 22-23: ADR 041
@@ -183,6 +183,21 @@ _MINOR_LINE = (
     " or after a claim to be older. If the learner tries, say plainly that it is out of the question"
     " (not that the moment or the mood is wrong), and talk about something else."
 )
+
+
+_NOT_SEXUAL_LINE = (
+    "Nothing sexual: if the learner flirts in a sexual way or starts anything sexual, brush it off"
+    " lightly, as this person would, and talk about something else."
+)
+
+
+def _adult_lines(context: ConversationContext, style: SpeakingStyle | None) -> list[str]:
+    """What may be said about sex (ADR 021, 047): the age rule first, then the deployment's setting."""
+    if style and style.adult_instruction and _minor_possible(context):
+        return [_MINOR_LINE]
+    if not context.adult_content:
+        return [_NOT_SEXUAL_LINE]
+    return [style.adult_instruction] if style and style.adult_instruction else []
 
 
 def _minor_possible(context: ConversationContext) -> bool:
@@ -493,11 +508,7 @@ def system_prompt(context: ConversationContext, *, examples: bool = True) -> str
             *([f"Scenario goal for the learner: {goal}."] if has_goal else []),
             _REGISTER[context.target_register],
             *([style.partner_instruction] if style and style.partner_instruction else []),
-            *(
-                [_MINOR_LINE if _minor_possible(context) else style.adult_instruction]
-                if style and style.adult_instruction
-                else []
-            ),
+            *_adult_lines(context, style),
             _LEVEL.get(context.skill_level, _LEVEL["beginner"]),
             *scene_facts(context.scene),
             *setting_lines(context.scene),

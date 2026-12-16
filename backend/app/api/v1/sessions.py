@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Request, Response, status
 
@@ -196,6 +196,26 @@ async def get_session_scene(session_id: uuid.UUID, db: DbSession, user: CurrentU
     return await scenes.session_scene(db, user, session_id)
 
 
+@router.delete(
+    "/{session_id}/scene/narrations",
+    response_model=SessionScene,
+    operation_id="deleteNarration",
+    responses=error_responses(403, 404),
+)
+async def delete_narration(
+    session_id: uuid.UUID,
+    after_turn_id: uuid.UUID,
+    kind: Literal["character", "event"],
+    db: DbSession,
+    user: CurrentUser,
+) -> SessionScene:
+    """Delete a line about what the partner did (``character``) or what happened (``event``)
+    after the reply ``after_turn_id`` (ADR 045). It is gone from the scene for the learner and the
+    partner, with any consequence it started. Lines about moves and the learner's own actions are
+    not deletable. Deleting a line that is not there changes nothing. Returns the scene."""
+    return await scenes.delete_narration(db, user, session_id, after_turn_id=after_turn_id, kind=kind)
+
+
 @router.post(
     "/{session_id}/scene/move",
     response_model=SessionScene,
@@ -243,7 +263,13 @@ async def act_in_scene(
     providers, settings = request.app.state.providers, request.app.state.settings
     scene, responds = await scenes.act(db, user, session_id, body.action.strip(), providers.scene_manager)
     # If it concerns the partner they may act on it at once, such as calling the police (ADR 039).
-    response = await scenes.respond(db, user, session_id, providers.scene_manager) if responds else None
+    response = (
+        await scenes.respond(
+            db, user, session_id, providers.scene_manager, adult_content=settings.adult_content
+        )
+        if responds
+        else None
+    )
     reaction = await turns.react(
         db,
         scene.session_id,
@@ -252,6 +278,7 @@ async def act_in_scene(
         history_chars=settings.conversation_history_chars,
         max_attempts=settings.job_max_attempts,
         responded=response is not None,
+        adult_content=settings.adult_content,
     )
     return SceneActResult(scene=response or scene, reaction_turn_id=reaction)
 
@@ -270,7 +297,9 @@ async def poke_partner(
     something with it (``reaction_turn_id``). 409 ``nothing_to_direct`` before the partner has
     replied, ``cannot_direct`` if nothing fitting was found; 503 ``direction_unavailable``."""
     providers, settings = request.app.state.providers, request.app.state.settings
-    scene = await scenes.poke(db, user, session_id, providers.scene_manager)
+    scene = await scenes.poke(
+        db, user, session_id, providers.scene_manager, adult_content=settings.adult_content
+    )
     reaction = await turns.react(
         db,
         scene.session_id,
@@ -279,6 +308,7 @@ async def poke_partner(
         history_chars=settings.conversation_history_chars,
         max_attempts=settings.job_max_attempts,
         poked=True,
+        adult_content=settings.adult_content,
     )
     return SceneActResult(scene=scene, reaction_turn_id=reaction)
 

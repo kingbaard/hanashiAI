@@ -14,7 +14,7 @@ import {
   type ReactNode,
 } from "react";
 import { ArrowDown, Keyboard, MessageSquareText, RefreshCw, SlidersHorizontal } from "lucide-react";
-import { ReplyActions } from "./ReplyActions";
+import { DeleteLine, ReplyActions } from "./ReplyActions";
 import Link from "next/link";
 import { Popover } from "@/components/ui/Popover";
 import { RubyText } from "@/components/ui/RubyText";
@@ -593,6 +593,18 @@ export function ConversationPanel({
     lastTurn.audio?.status !== "pending"
       ? lastTurn
       : null;
+  // The partner's reaction to an action (ADR 035): a partner turn that answers no line of the
+  // learner's and is not the opening line. It can be deleted, not answered again (ADR 045).
+  const lastReaction =
+    active &&
+    !pending &&
+    lastTurn?.speaker === "assistant" &&
+    lastTurn.status === "completed" &&
+    !lastTurn.in_reply_to_turn_id &&
+    lastTurn.sequence_no > 1 &&
+    lastTurn.audio?.status !== "pending"
+      ? lastTurn
+      : null;
   const repliedTo = lastReplyTurn
     ? turns?.find((t) => t.id === lastReplyTurn.in_reply_to_turn_id)
     : undefined;
@@ -874,6 +886,71 @@ export function ConversationPanel({
     }
   }
 
+  /** Deletes a line about what the partner did or what happened (ADR 045). */
+  async function deleteLine(line: Narration) {
+    if (line.kind !== "character" && line.kind !== "event") return;
+    setSubmitError(null);
+    const { data, error } = await api
+      .DELETE("/api/v1/sessions/{session_id}/scene/narrations", {
+        params: {
+          path: { session_id: sessionId },
+          query: { after_turn_id: line.after_turn_id, kind: line.kind },
+        },
+      })
+      .catch(() => ({ data: undefined, error: undefined }));
+    if (data) {
+      workspace?.onScene?.(data);
+      setAnnouncement("The line was deleted.");
+    } else {
+      setSubmitError(errorMessage(error, "Could not delete the line. Try again."));
+    }
+  }
+
+  /** A new reaction instead of the latest, made the same way (ADR 046). The partner may choose to
+   * wait this time; then there is none, and the learner goes on. */
+  async function regenerateReaction(reaction: Turn) {
+    setSending(true);
+    setSubmitError(null);
+    const { data, error } = await api
+      .POST("/api/v1/turns/{turn_id}/reaction/regenerate", {
+        params: { path: { turn_id: reaction.id } },
+      })
+      .catch(() => ({ data: undefined, error: undefined }));
+    setSending(false);
+    if (data) {
+      if (player.currentReply === reaction.id) player.stop();
+      setAutoplayId(null);
+      setTurns((current) => current?.filter((t) => t.id !== reaction.id) ?? null);
+      workspace?.onScene?.(data.scene);
+      toEnd();
+      if (data.reaction_turn_id) follow(data.reaction_turn_id, true);
+      else {
+        setAnnouncement("Your partner chose to wait for you this time.");
+        setOutcome({ kind: "text", title: "Your partner", text: "Waits for you this time." });
+      }
+    } else {
+      setSubmitError(errorMessage(error, "Could not get a new reaction. Try again."));
+    }
+  }
+
+  /** Deletes the partner's latest reaction to an action (ADR 045). Already gone counts as done. */
+  async function deleteReaction(reaction: Turn) {
+    setSending(true);
+    setSubmitError(null);
+    const { response, error } = await api
+      .DELETE("/api/v1/turns/{turn_id}", { params: { path: { turn_id: reaction.id } } })
+      .catch(() => ({ response: undefined, error: undefined }));
+    setSending(false);
+    if (response?.ok || response?.status === 404) {
+      if (player.currentReply === reaction.id) player.stop();
+      setAutoplayId(null);
+      setTurns((current) => current?.filter((t) => t.id !== reaction.id) ?? null);
+      setAnnouncement("Your partner's reaction was deleted.");
+    } else {
+      setSubmitError(errorMessage(error, "Could not delete the reaction. Try again."));
+    }
+  }
+
   /** Deletes the partner's latest reply; the learner's turn stays, unanswered (ADR 043). */
   async function deleteReply(reply: Turn) {
     if (!reply.in_reply_to_turn_id) return;
@@ -1088,14 +1165,21 @@ export function ConversationPanel({
                       }
                       onTranscript={onTranscript}
                       replyActions={
-                        lastReplyTurn?.id === t.id &&
-                        repliedTo && (
+                        (lastReplyTurn?.id === t.id && repliedTo && (
                           <ReplyActions
                             busy={sending || handsFree.state === "hearing"}
                             onNewReply={() => void regenerate(repliedTo, t.id)}
                             onDelete={() => void deleteReply(t)}
                           />
-                        )
+                        )) ||
+                        (lastReaction?.id === t.id && (
+                          <ReplyActions
+                            what="reaction"
+                            busy={sending || handsFree.state === "hearing"}
+                            onNewReply={() => void regenerateReaction(t)}
+                            onDelete={() => void deleteReaction(t)}
+                          />
+                        ))
                       }
                       furigana={furigana}
                       workspace={workspace}
@@ -1115,6 +1199,9 @@ export function ConversationPanel({
                               <RubyText ruby={n.ruby} furigana={furigana} />
                             )}
                           </span>
+                          {(n.kind === "character" || n.kind === "event") && (
+                            <DeleteLine onDelete={() => void deleteLine(n)} />
+                          )}
                         </li>
                       ))}
                   </Fragment>

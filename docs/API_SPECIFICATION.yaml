@@ -581,6 +581,36 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sessions/{session_id}/scene/narrations:
+    delete:
+      tags: [sessions]
+      summary: Delete a line about the partner or an event
+      description: |
+        ADR 045. Deletes the line about what the partner did (`character`) or what happened
+        (`event`) after the reply `after_turn_id`, from every scene version, with any consequence
+        it started (ADR 039). The learner and the partner no longer see it. Lines about moves and
+        the learner's own actions are not deletable. Deleting a line that is not there changes
+        nothing. Returns the scene.
+      operationId: deleteNarration
+      parameters:
+        - {$ref: '#/components/parameters/SessionId'}
+        - name: after_turn_id
+          in: query
+          required: true
+          schema: {type: string, format: uuid}
+        - name: kind
+          in: query
+          required: true
+          schema: {type: string, enum: [character, event]}
+      responses:
+        '200':
+          description: The scene without the line
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SessionScene'}
+        '403': {$ref: '#/components/responses/OriginNotAllowed'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
   /api/v1/sessions/{session_id}/scene/move:
     post:
       tags:
@@ -1234,6 +1264,48 @@ paths:
         '409': {$ref: '#/components/responses/InvalidTransition'}
         '422': {$ref: '#/components/responses/ValidationFailed'}
         '503': {$ref: '#/components/responses/NotReady'}
+  /api/v1/turns/{turn_id}:
+    delete:
+      tags: [turns]
+      summary: Delete the partner's latest reaction
+      description: |
+        ADR 035, 045. Deletes the partner's reaction to a learner action, with its audio. Only
+        reactions (other replies: `deleteReply`), only the session's last turn, in an active
+        session. 409 codes: `not_regenerable` (not a reaction, or not the last turn),
+        `turn_in_progress` (its audio is not done), `session_not_active`. 404 if already gone.
+      operationId: deleteReaction
+      parameters:
+        - {$ref: '#/components/parameters/TurnId'}
+      responses:
+        '204':
+          description: Deleted
+        '403': {$ref: '#/components/responses/OriginNotAllowed'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/InvalidTransition'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+  /api/v1/turns/{turn_id}/reaction/regenerate:
+    post:
+      tags: [turns]
+      summary: Another reaction from the partner
+      description: |
+        ADR 046. Replaces the partner's latest reaction with a new one, made the same way: after
+        the learner's /do, the partner acting on it, or a /poke. The old one is deleted first; the
+        partner may again choose to wait (asked twice), and then `reaction_turn_id` is null.
+        Conditions and 409 codes as for `deleteReaction`; 404 if already gone. Follow the new
+        reaction as after /do.
+      operationId: regenerateReaction
+      parameters:
+        - {$ref: '#/components/parameters/TurnId'}
+      responses:
+        '200':
+          description: The scene, and the new reaction if the partner spoke
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SceneActResult'}
+        '403': {$ref: '#/components/responses/OriginNotAllowed'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/InvalidTransition'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
   /api/v1/turns/{turn_id}/reply:
     delete:
       tags: [turns]
@@ -3825,14 +3897,14 @@ components:
         situation:
           anyOf:
           - type: string
-            maxLength: 300
+            maxLength: 1000
           - type: 'null'
           title: Situation
           description: What is going on, in any language.
         partner:
           anyOf:
           - type: string
-            maxLength: 300
+            maxLength: 1000
           - type: 'null'
           title: Partner
           description: Who the partner is and what they are like, in any language.

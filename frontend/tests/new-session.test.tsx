@@ -221,6 +221,20 @@ describe("NewSessionForm", () => {
       });
     });
 
+    it("takes long descriptions and shows how much is used", async () => {
+      const { sent, user } = await open();
+      const situation = screen.getByLabelText("What is the situation?");
+      expect(situation).toHaveAttribute("maxLength", "1000");
+      expect(screen.getByLabelText(/Who is your partner/)).toHaveAttribute("maxLength", "1000");
+      expect(screen.queryByText(/\/ 1000/)).not.toBeInTheDocument(); // only past half
+      const long = "夜行列車の中。".repeat(100); // 700 characters
+      await user.click(situation);
+      await user.paste(long);
+      expect(screen.getByText("700 / 1000")).toBeInTheDocument();
+      await user.click(start());
+      expect((sent() as { situation: string }).situation).toBe(long);
+    });
+
     it("sends who the learner is, and remembers it for the next session (ADR 026)", async () => {
       window.localStorage.clear();
       const first = await open();

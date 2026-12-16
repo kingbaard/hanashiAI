@@ -60,3 +60,17 @@ With both, the same park case gave a water bottle, tea or a camera from a bag, i
 - Tests: `tests/test_poke.py` (prompts, wiring, a second poke, refusal after one retry, the Origin
   check) and `tests/scene.test.tsx` (the command in the panel). These use fakes. Only the live check
   above shows what the model does.
+
+## Revision 2026-12-15: the mood first (poke-prompt-2)
+
+- In flirting, teasing and embarrassed moments the partner often answered a /poke by sipping tea or
+  coffee or taking out a phone, which broke the scene. The prompt asked for "something to do with
+  their hands", gave 「お茶を入れます。」 as its example, and said nothing about the mood.
+- The prompt now reads the mood first: in a charged moment the partner does what the feeling makes
+  them do (turns away, hides their face, pulls back, grips what they hold) and no everyday habit;
+  in a calm moment, as before.
+- Checked by replaying 5 real moments where this happened, plus 2 calm moments, 10 times each on
+  Gemma 4 12B (`sip_probe.py`, not in the repo). Drinking or another idle habit in the 3 charged
+  moments: 26 of 30 before, 1 of 30 after. The calm moments still got small tasks and snacks. The
+  partner-action prompt after each reply (ADR 024) was checked the same way and gave no drinking in
+  50 runs, so it is unchanged.

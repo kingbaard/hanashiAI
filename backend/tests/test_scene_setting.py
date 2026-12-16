@@ -93,6 +93,7 @@ def _partner_prompt(state: SceneState | None, style: str = "standard") -> str:
             learner_text_source="confirmed",
             speaking_style=style,
             scene=state,
+            adult_content=True,
         )
     )
 

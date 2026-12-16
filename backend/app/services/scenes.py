@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import ConversationSession, SceneStateRow, SessionObjectivesRow, User
 from app.db.models import Turn as TurnRow
 from app.domain import scenes as scene_rules
+from app.domain.ages import may_involve_minor
 from app.domain.happenings import NarrationKind
 from app.domain.objectives import Objective
 from app.domain.personas import Persona, persona_for, relationship, says_own_name
@@ -33,6 +34,7 @@ from app.domain.scenes import (
     new_scene,
 )
 from app.domain.setup import SessionSetup, load_setup
+from app.domain.styles import STYLES_BY_ID
 from app.jobs.queue import enqueue
 from app.providers.errors import ProviderError
 from app.providers.fake import PROVIDER as FAKE_PROVIDER
@@ -57,7 +59,7 @@ from app.schemas.scenes import (
 )
 from app.services import grammar_goals
 from app.services.errors import DomainError
-from app.services.turns import SessionNotActive, current_revision, heard_text
+from app.services.turns import SessionNotActive, _minor_mentioned, current_revision, heard_text
 from app.text.tokens import words
 
 KIND_MANAGE_SCENE = "manage_scene"
@@ -465,6 +467,31 @@ async def _scene_start(
     return session, reply, row, setup, persona, turns
 
 
+async def adult_actions(
+    db: AsyncSession,
+    session: ConversationSession,
+    setup: SessionSetup | None,
+    persona: Persona,
+    state: SceneState,
+) -> bool:
+    """Whether the partner's actions may be sexual (ADR 047): only in a style that allows adult talk
+    (the close friend, ADR 021) and only if nothing in the session, its setup, the partner or the
+    places suggests anyone is under 18, as for the partner's replies (``domain/ages.py``). Once a
+    minor is suggested it stays off: every transcript revision and reply is checked."""
+    style = STYLES_BY_ID.get(session.speaking_style)
+    if style is None or style.adult_instruction is None:
+        return False
+    setting = state.setting
+    places = [p for p in (setting.learner, setting.partner) if p] if setting else []
+    texts = [
+        *([setup.situation, setup.partner, setup.learner] if setup else []),
+        persona.who,
+        persona.described,
+        *(text for p in places for text in (p.ja, p.en)),
+    ]
+    return not may_involve_minor(texts) and not await _minor_mentioned(db, session.id)
+
+
 def _poke_problem(
     state: SceneState,
     calls: tuple[ToolCall, ...],
@@ -487,30 +514,50 @@ def _poke_problem(
     return f"that action cannot be shown ({notes}); do something different."
 
 
-async def poke(db: AsyncSession, owner: User, session_id: uuid.UUID, manager: SceneManager) -> SessionScene:
+async def poke(
+    db: AsyncSession,
+    owner: User,
+    session_id: uuid.UUID,
+    manager: SceneManager,
+    *,
+    adult_content: bool = False,
+) -> SessionScene:
     """The learner's /poke (ADR 037): the partner does something that suits the moment, first
     anything they said they would do; it is shown as their action after the latest reply. Luck in it
     comes from the server's draws (ADR 034). 409 ``cannot_direct`` if nothing fitting is found."""
-    scene = await _partner_acts(db, owner, session_id, manager, responding=False)
+    scene = await _partner_acts(db, owner, session_id, manager, responding=False, adult_content=adult_content)
     if scene is None:  # not reached: a poke must act, and raises if it cannot
         raise CannotDirect("your partner found nothing to do just now")
     return scene
 
 
 async def respond(
-    db: AsyncSession, owner: User, session_id: uuid.UUID, manager: SceneManager
+    db: AsyncSession,
+    owner: User,
+    session_id: uuid.UUID,
+    manager: SceneManager,
+    *,
+    adult_content: bool = False,
 ) -> SessionScene | None:
     """After a /do the referee said concerns the partner (ADR 039): they do something about it at
     once, such as calling the police or asking the learner to leave, shown as their action. None if
     they do nothing visible or it cannot be decided: the /do stands either way."""
     try:
-        return await _partner_acts(db, owner, session_id, manager, responding=True)
+        return await _partner_acts(
+            db, owner, session_id, manager, responding=True, adult_content=adult_content
+        )
     except (CannotDirect, DirectionUnavailable):
         return None
 
 
 async def _partner_acts(
-    db: AsyncSession, owner: User, session_id: uuid.UUID, manager: SceneManager, *, responding: bool
+    db: AsyncSession,
+    owner: User,
+    session_id: uuid.UUID,
+    manager: SceneManager,
+    *,
+    responding: bool,
+    adult_content: bool = False,
 ) -> SessionScene | None:
     from app.services.sessions import _load
 
@@ -528,6 +575,8 @@ async def _partner_acts(
         situation=setup.situation if setup else None,
         partner=f"{persona.name}, {persona.described or persona.who}",
         action=True,
+        adult=adult_content
+        and await adult_actions(db, session, setup, persona, SceneState.model_validate(row.state)),
         poked=not responding,
         responding=responding,
         chance=chance,
@@ -709,6 +758,46 @@ async def _direct(
         a.ok and a.name == "narrate" and a.arguments.get("partner_responds") is True for a in applied
     )
     return await session_scene(db, owner, session_id), responds
+
+
+async def delete_narration(
+    db: AsyncSession,
+    owner: User,
+    session_id: uuid.UUID,
+    *,
+    after_turn_id: uuid.UUID,
+    kind: NarrationKind,
+) -> SessionScene:
+    """Delete the learner-chosen line about what the partner did or what happened (ADR 045).
+
+    Removed from every scene version of the session, so a later regenerated or deleted reply,
+    which brings an earlier version back, cannot bring it back either. A consequence still to come
+    that the line started (ADR 039) goes with it, unless another line after that reply remains.
+    Lines about moves and the learner's own actions are not deleted (the route allows only
+    ``character`` and ``event``): the move or the action would stay. Deleting a line that is not
+    there changes nothing, so a repeated request is safe.
+    """
+    from app.services.sessions import _load
+
+    session = await _load(db, owner, session_id, for_update=True)  # ordered against the scene job
+    key = str(after_turn_id)
+    try:
+        rows = await db.scalars(select(SceneStateRow).where(SceneStateRow.session_id == session.id))
+        for row in rows:
+            state = SceneState.model_validate(row.state)
+            kept = tuple(n for n in state.narrations if not (n.after_turn_id == key and n.kind == kind))
+            if len(kept) == len(state.narrations):
+                continue
+            others = any(n.after_turn_id == key for n in kept)
+            threads = state.threads if others else tuple(t for t in state.threads if t.after_turn_id != key)
+            row.state = state.model_copy(update={"narrations": kept, "threads": threads}).model_dump(
+                mode="json"
+            )
+        await db.commit()
+    except BaseException:
+        await db.rollback()
+        raise
+    return await session_scene(db, owner, session.id)
 
 
 async def session_scene(db: AsyncSession, owner: User, session_id: uuid.UUID) -> SessionScene:

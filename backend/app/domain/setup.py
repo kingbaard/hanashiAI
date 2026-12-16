@@ -14,6 +14,9 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 MAX_DESCRIPTION_CHARS = 300
+# The situation and the partner may be longer (2026-12-15): 1,000 characters each still fits the
+# largest prompt that includes them (reply feedback) in an 8,192-token context.
+MAX_SCENE_CHARS = 1000
 MAX_NAME_CHARS = 20
 
 
@@ -23,11 +26,11 @@ class SessionSetup(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     situation: str | None = Field(
-        default=None, max_length=MAX_DESCRIPTION_CHARS, description="What is going on, in any language."
+        default=None, max_length=MAX_SCENE_CHARS, description="What is going on, in any language."
     )
     partner: str | None = Field(
         default=None,
-        max_length=MAX_DESCRIPTION_CHARS,
+        max_length=MAX_SCENE_CHARS,
         description="Who the partner is and what they are like, in any language.",
     )
     partner_name: str | None = Field(default=None, max_length=MAX_NAME_CHARS)

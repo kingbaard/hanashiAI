@@ -556,6 +556,7 @@ class ConversationReplyHandler:
                 learner,
                 history_turns=ctx.settings.conversation_history_turns,
                 history_chars=ctx.settings.conversation_history_chars,
+                adult_content=ctx.settings.adult_content,
             )
             # Lock the session so sequence numbers are assigned one at a time.
             await db.execute(
@@ -647,7 +648,9 @@ class OpenConversationHandler:
             if turn is None or session is None or turn.status == "completed":
                 return
             turn.status = "processing"
-            context = await build_context(db, session, turn, history_turns=0)
+            context = await build_context(
+                db, session, turn, history_turns=0, adult_content=ctx.settings.adult_content
+            )
             session_id = session.id
             await db.commit()
 
@@ -1348,6 +1351,10 @@ class ManageSceneHandler:
                 skill_level=session.skill_level,
                 situation=setup.situation if setup else None,
                 partner=f"{persona.name}, {persona.described or persona.who}",
+                # Sexual actions only where adult talk is allowed (ADR 047); only partner actions use it.
+                adult=narration == "character"
+                and ctx.settings.adult_content
+                and await scenes.adult_actions(db, session, setup, persona, state),
             )
 
         # How the partner feels (ADR 030) is asked at the same time; it only changes the robot's face.

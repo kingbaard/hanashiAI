@@ -210,6 +210,10 @@ class Turn(_Timestamps, Base):
         ),
         CheckConstraint("stage IS NULL OR stage IN ('transcribing', 'replying')", name="stage"),
         CheckConstraint(
+            "reaction_cause IS NULL OR (reaction AND reaction_cause IN ('action', 'response', 'poke'))",
+            name="reaction_cause",
+        ),
+        CheckConstraint(
             "error_stage IS NULL OR error_stage IN ('asr', 'conversation', 'tts')", name="error_stage"
         ),
         CheckConstraint(
@@ -242,6 +246,9 @@ class Turn(_Timestamps, Base):
     request_fingerprint: Mapped[str | None] = mapped_column(String(64))
     # A partner line of its own after the learner's /do, answering no learner turn (ADR 034).
     reaction: Mapped[bool] = mapped_column(Boolean, server_default=false(), nullable=False)
+    # What it answered, to make it again the same way (ADR 046): the learner's /do ("action"), the
+    # partner acting on it ("response", ADR 039) or a /poke ("poke", ADR 037). None before 0027.
+    reaction_cause: Mapped[str | None] = mapped_column(String(16))
     in_reply_to_turn_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("turns.id", ondelete="CASCADE"), unique=True
     )

@@ -545,8 +545,9 @@ adapter is off in this style. Not yet reviewed by a Japanese speaker.
 
 ### Close friend speaking style (2026-12-10, ADR 021)
 
-Available without an adapter: prompt `conversation-12`, opinions on any subject
-unless anyone may be under 18. Not yet reviewed by a Japanese speaker.
+Available without an adapter: prompt `conversation-12`, opinions on any subject. Adult subjects only if
+the deployment turns on `ADULT_CONTENT` (off by default, ADR 047) and never if anyone may be under 18.
+Not yet reviewed by a Japanese speaker.
 
 ### Setting in the sidebar (2026-12-10, ADR 022)
 

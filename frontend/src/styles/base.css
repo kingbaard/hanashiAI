@@ -527,3 +527,14 @@ input[type="radio"] {
     transition: none !important;
   }
 }
+
+/* A long field's character count (SceneFields). */
+.field-count {
+  align-self: flex-end;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.field-count.full {
+  color: var(--danger);
+}

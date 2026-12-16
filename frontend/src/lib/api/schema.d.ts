@@ -364,6 +364,30 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/sessions/{session_id}/scene/narrations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Delete a line about the partner or an event
+     * @description ADR 045. Deletes the line about what the partner did (`character`) or what happened
+     *     (`event`) after the reply `after_turn_id`, from every scene version, with any consequence
+     *     it started (ADR 039). The learner and the partner no longer see it. Lines about moves and
+     *     the learner's own actions are not deletable. Deleting a line that is not there changes
+     *     nothing. Returns the scene.
+     */
+    delete: operations["deleteNarration"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/sessions/{session_id}/scene/move": {
     parameters: {
       query?: never;
@@ -678,6 +702,53 @@ export interface paths {
      *     `revision_conflict`, `turn_in_progress`, `session_not_active`.
      */
     post: operations["regenerateReply"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/turns/{turn_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Delete the partner's latest reaction
+     * @description ADR 035, 045. Deletes the partner's reaction to a learner action, with its audio. Only
+     *     reactions (other replies: `deleteReply`), only the session's last turn, in an active
+     *     session. 409 codes: `not_regenerable` (not a reaction, or not the last turn),
+     *     `turn_in_progress` (its audio is not done), `session_not_active`. 404 if already gone.
+     */
+    delete: operations["deleteReaction"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/turns/{turn_id}/reaction/regenerate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Another reaction from the partner
+     * @description ADR 046. Replaces the partner's latest reaction with a new one, made the same way: after
+     *     the learner's /do, the partner acting on it, or a /poke. The old one is deleted first; the
+     *     partner may again choose to wait (asked twice), and then `reaction_turn_id` is null.
+     *     Conditions and 409 codes as for `deleteReaction`; 404 if already gone. Follow the new
+     *     reaction as after /do.
+     */
+    post: operations["regenerateReaction"];
     delete?: never;
     options?: never;
     head?: never;
@@ -4190,6 +4261,34 @@ export interface operations {
       };
     };
   };
+  deleteNarration: {
+    parameters: {
+      query: {
+        after_turn_id: string;
+        kind: "character" | "event";
+      };
+      header?: never;
+      path: {
+        session_id: components["parameters"]["SessionId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The scene without the line */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SessionScene"];
+        };
+      };
+      403: components["responses"]["OriginNotAllowed"];
+      404: components["responses"]["NotFound"];
+      422: components["responses"]["ValidationFailed"];
+    };
+  };
   answerMoveOffer: {
     parameters: {
       query?: never;
@@ -4946,6 +5045,56 @@ export interface operations {
       409: components["responses"]["InvalidTransition"];
       422: components["responses"]["ValidationFailed"];
       503: components["responses"]["NotReady"];
+    };
+  };
+  deleteReaction: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        turn_id: components["parameters"]["TurnId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      403: components["responses"]["OriginNotAllowed"];
+      404: components["responses"]["NotFound"];
+      409: components["responses"]["InvalidTransition"];
+      422: components["responses"]["ValidationFailed"];
+    };
+  };
+  regenerateReaction: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        turn_id: components["parameters"]["TurnId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The scene, and the new reaction if the partner spoke */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SceneActResult"];
+        };
+      };
+      403: components["responses"]["OriginNotAllowed"];
+      404: components["responses"]["NotFound"];
+      409: components["responses"]["InvalidTransition"];
+      422: components["responses"]["ValidationFailed"];
     };
   };
   deleteReply: {

@@ -29,26 +29,27 @@ Phrases such as 難しい問題だね barely became rarer (33% to 27%); an opini
    goal ("daily life and interests" narrowed the talk). The beginner adapter is off.
 2. The partner has opinions and keeps them, but does not invent facts about news or real people, tell the
    learner how to vote, or put down groups of people.
-3. **Adult subjects are allowed with this style only**, treated frankly; the partner never starts
-   them.
-4. **Never with or about anyone who is or may be under 18 or at school.** `domain/ages.py` looks for ages
-   and school words in the scene, the partner, and everything said in the session (every transcript
-   revision). On a hit the permission is not put in the prompt; a refusal rule is. A later "I'm 20" does not undo it.
+3. **Adult subjects are a deployment setting, off by default** (`ADULT_CONTENT`, ADR 047). Off, no
+   style takes up anything sexual: the partner brushes it off and changes the subject. On, this style
+   may also treat adult subjects frankly; the partner never starts them.
+4. **Never with or about anyone who is or may be under 18 or at school**, whatever the setting.
+   `domain/ages.py` looks for ages and school words in the scene, the partner, and everything said in
+   the session (every transcript revision). On a hit a refusal rule is put in the prompt. A later
+   "I'm 20" does not undo it.
 5. Close friends know each other: "have never met" is rejected and not asked.
 
 ## Consequences
 
 - The check matches words. It also fires on harmless ones (子供, 学校), which makes the partner more reserved for
   that session, and it can miss an unusual wording; the rule is therefore also in the prompt.
-- There is no age verification. **Before anyone outside the project uses this, revisit items 3 and 4.**
-- The adult wording was added after the test above and was only tried in a few live conversations.
+- There is no age verification, which is one reason adult subjects are off by default.
 - No Japanese speaker has reviewed the replies.
 
 ## Revision 2026-12-15: adults are not taken for minors
 
 The check fired on "student" in a partner persona described as "a university student". This happened in
 13 of 67 local sessions, and that word caused every one of the 13. In each of them the close friend
-lost the adult part of its style for the whole session.
+was held to the under-18 rule for the whole session.
 
 **The change:** `_ADULT_ONLY` blanks phrases that only describe adults, or an adult's own past, before
 the check runs:

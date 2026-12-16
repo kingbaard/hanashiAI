@@ -445,6 +445,7 @@ async def react(
     poked: bool = False,
     history_chars: int | None = None,
     responded: bool = False,
+    adult_content: bool = False,
 ) -> uuid.UUID | None:
     """After the learner's /do (ADR 034), or what the partner did on a /poke (``poked``, ADR 037),
     the partner decides: say something now, or wait for the
@@ -468,7 +469,12 @@ async def react(
         return None
     probe = TurnRow(session_id=session_id, speaker="assistant", sequence_no=last + 1, reaction=True)
     context = await build_context(
-        db, session, probe, history_turns=history_turns, history_chars=history_chars
+        db,
+        session,
+        probe,
+        history_turns=history_turns,
+        history_chars=history_chars,
+        adult_content=adult_content,
     )
     if poked or responded:
         context = context.model_copy(update={"poked": poked, "responded": responded})
@@ -502,6 +508,7 @@ async def react(
         sequence_no=last + 1,
         status="completed",
         reaction=True,
+        reaction_cause="poke" if poked else "response" if responded else "action",
         ai_text=text,
         ai_provider=reply.provider,
         ai_model_id=reply.model_id,
@@ -857,6 +864,78 @@ async def delete_reply(
     return await turn_events(db, owner, turn.id)
 
 
+async def regenerate_reaction(
+    db: AsyncSession,
+    owner: User,
+    turn_id: uuid.UUID,
+    model: ConversationModel,
+    *,
+    store: AudioStore,
+    history_turns: int,
+    history_chars: int | None,
+    max_attempts: int,
+    adult_content: bool = False,
+) -> tuple[uuid.UUID, uuid.UUID | None]:
+    """Replace the partner's latest reaction with a new one, made the same way (ADR 046).
+
+    The old reaction goes first (as ``delete_reaction``), so the partner does not see it while
+    deciding again. The partner may again choose to wait; it is asked once more, then None: the
+    learner just goes on. A reaction already gone is a 404, so a repeated request does nothing.
+    Returns the session and the new reaction, if any.
+    """
+    session_id, cause = await delete_reaction(db, owner, turn_id, store=store)
+    for _ in range(2):
+        new = await react(
+            db,
+            session_id,
+            model,
+            history_turns=history_turns,
+            history_chars=history_chars,
+            max_attempts=max_attempts,
+            poked=cause == "poke",
+            responded=cause == "response",
+            adult_content=adult_content,
+        )
+        if new is not None:
+            return session_id, new
+    return session_id, None
+
+
+async def delete_reaction(
+    db: AsyncSession, owner: User, turn_id: uuid.UUID, *, store: AudioStore
+) -> tuple[uuid.UUID, str | None]:
+    """Delete the partner's latest reaction to a learner action (ADR 035, 045), with its audio.
+
+    Only the session's last turn, in an active session, once its audio is done. A reaction that is
+    already gone is a 404, which the client takes as done. Returns its session and what it
+    answered (``reaction_cause``; None before migration 0027, taken as a plain action).
+    """
+    found = await _owned_turn(db, owner, turn_id)
+    session = await _owned_session(db, owner, found.session_id, for_update=True)
+    turn = await db.get(TurnRow, found.id, with_for_update=True, populate_existing=True)
+    try:
+        if turn is None or turn.speaker != "assistant" or not turn.reaction:
+            raise NotRegenerable("only the partner's reaction to an action can be deleted here")
+        if session.status != "active":
+            raise SessionNotActive(f"session is {session.status}; resume it to continue")
+        last = await db.scalar(select(func.max(TurnRow.sequence_no)).where(TurnRow.session_id == session.id))
+        if turn.sequence_no != last:
+            raise NotRegenerable("only the latest reaction can be deleted")
+        if turn.ai_audio_status == "pending":
+            raise TurnInProgress("wait until the reaction is finished")
+        chunk_keys = await db.scalars(select(ReplyChunkRow.audio_key).where(ReplyChunkRow.turn_id == turn.id))
+        audio_keys = [k for k in (turn.ai_audio_key, *chunk_keys) if k]
+        session_id, cause = turn.session_id, turn.reaction_cause
+        await db.delete(turn)
+        await db.commit()
+    except BaseException:
+        await db.rollback()
+        raise
+    for key in audio_keys:
+        await store.delete(key)
+    return session_id, cause
+
+
 async def _session_busy(db: AsyncSession, session_id: uuid.UUID) -> bool:
     """Whether any turn of the session is still being transcribed or answered."""
     pending = await db.scalar(
@@ -1085,6 +1164,7 @@ async def build_context(
     *,
     history_turns: int,
     history_chars: int | None = None,
+    adult_content: bool = False,
 ) -> ConversationContext:
     """Bounded history (at most ``history_turns`` before this turn, and within ``history_chars``,
     see ``fit_history``) plus the current text.
@@ -1149,7 +1229,11 @@ async def build_context(
     )
     if is_opening(learner):
         start = _context(session, scene).model_copy(
-            update={"grammar_goals": await grammar_goals.hints(db, session), "thinking": thinks}
+            update={
+                "grammar_goals": await grammar_goals.hints(db, session),
+                "thinking": thinks,
+                "adult_content": adult_content,
+            }
         )
         if not learner.reaction:
             return start
@@ -1181,6 +1265,7 @@ async def build_context(
             "minor_possible": await _minor_mentioned(db, session.id),
             "grammar_goals": await grammar_goals.hints(db, session),
             "thinking": thinks,
+            "adult_content": adult_content,
         }
     )
 

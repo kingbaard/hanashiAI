@@ -40,8 +40,12 @@ def test_text_is_cleaned_and_limited() -> None:
     setup = SessionSetup(situation='  a\n\n"b"\x00 ', partner="   ")
     assert setup.situation == "a 'b'" and setup.partner is None
     assert SessionSetup(situation=" ").empty
-    with pytest.raises(ValueError):
-        SessionSetup(situation="あ" * 301)
+    # The situation and the partner may be long; who the learner is stays short.
+    long = SessionSetup(situation="あ" * 1000, partner="い" * 1000)
+    assert long.situation is not None and len(long.situation) == 1000
+    for too_long in ({"situation": "あ" * 1001}, {"partner": "い" * 1001}, {"learner": "う" * 301}):
+        with pytest.raises(ValueError):
+            SessionSetup(**too_long)
 
 
 def test_a_described_partner_replaces_the_persona() -> None:
@@ -199,7 +203,7 @@ async def test_setup_is_stored_shown_and_played(api: httpx.AsyncClient, job_ctx:
 async def test_empty_and_invalid_setups(api: httpx.AsyncClient) -> None:
     assert (await _create(api)).json()["setup"] is None
     assert (await _create(api, setup={"situation": "  "})).json()["setup"] is None
-    assert (await _create(api, setup={"situation": "x" * 301})).status_code == 422
+    assert (await _create(api, setup={"situation": "x" * 1001})).status_code == 422
     assert (await _create(api, setup={"mood": "happy"})).status_code == 422
     r = await _create(api, setup={"partner_name": "太郎", "acquainted": False})
     scene = (await api.get(f"/api/v1/sessions/{r.json()['id']}/scene")).json()

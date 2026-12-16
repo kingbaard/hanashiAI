@@ -30,3 +30,12 @@ learner could not say "we are old classmates" or ask for a grumpy neighbour.
 - In a restaurant the shop and menu are still drawn by the app and may not match the description.
 - A name the learner types is shown from the start, also for a stranger, and has no reading.
 - The partner evals (ADR 012) and analysis evals cover the app's own scenes only.
+
+## Revision (2026-12-15): longer situation and partner
+
+The situation and the partner may now be 1,000 characters each (were 300); who the learner is and the
+story topic stay at 300. The form stopped typing at 300 without saying so, which cut a learner's partner
+description mid-sentence; it now shows a count past half the limit. 1,000 was chosen to fit the context:
+with both fields full (Japanese, about 0.63 tokens a character), reply feedback, the largest prompt that
+includes them, measured 4,117 tokens; with the longest history (5,000 characters) and the longest
+output seen it stays under the server's 8,192. Twice as long could overflow it.

@@ -1319,3 +1319,23 @@ button.mic:hover:not(:disabled) {
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* Deleting a narrated line (ADR 045): quiet until the line is hovered or the button focused. */
+button.narration-delete {
+  min-height: 28px;
+  margin-left: -8px; /* closer to its line than the rule after it */
+  padding: 2px 6px;
+  opacity: 0;
+  vertical-align: middle;
+}
+
+.narration:hover button.narration-delete,
+button.narration-delete:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  button.narration-delete {
+    opacity: 1;
+  }
+}

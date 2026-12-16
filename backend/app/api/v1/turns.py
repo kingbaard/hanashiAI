@@ -16,6 +16,7 @@ from app.audio.store import AudioObjectNotFound
 from app.db.models import User
 from app.schemas.analysis import TurnAnalysis
 from app.schemas.dictionary import TurnTokens
+from app.schemas.scenes import SceneActResult
 from app.schemas.turns import (
     InterruptRequest,
     RegenerateRequest,
@@ -26,7 +27,7 @@ from app.schemas.turns import (
     TurnEvents,
     TurnList,
 )
-from app.services import analysis, text_annotations, transcripts, translations, turns
+from app.services import analysis, scenes, text_annotations, transcripts, translations, turns
 from app.services.errors import DomainError, NotFound
 
 router = APIRouter(tags=["turns"])
@@ -255,6 +256,49 @@ async def delete_reply(
     is not finished), ``session_not_active``. Returns the learner turn's events.
     """
     return await turns.delete_reply(db, user, turn_id, reply_id=reply_id, store=request.app.state.audio_store)
+
+
+@router.delete(
+    "/turns/{turn_id}",
+    status_code=204,
+    operation_id="deleteReaction",
+    responses=error_responses(403, 404, 409),
+)
+async def delete_reaction(turn_id: uuid.UUID, request: Request, db: DbSession, user: CurrentUser) -> None:
+    """Delete the partner's latest reaction to a learner action (ADR 035, 045), with its audio.
+
+    Only reactions (other replies: ``deleteReply``), only the session's last turn, in an active
+    session. 409 codes: ``not_regenerable`` (not a reaction, or not the last turn),
+    ``turn_in_progress`` (its audio is not done), ``session_not_active``. 404 if already gone."""
+    await turns.delete_reaction(db, user, turn_id, store=request.app.state.audio_store)
+
+
+@router.post(
+    "/turns/{turn_id}/reaction/regenerate",
+    response_model=SceneActResult,
+    operation_id="regenerateReaction",
+    responses=error_responses(403, 404, 409),
+)
+async def regenerate_reaction(
+    turn_id: uuid.UUID, request: Request, db: DbSession, user: CurrentUser
+) -> SceneActResult:
+    """Replace the partner's latest reaction with a new one, made the same way (ADR 046): after the
+    learner's /do, the partner acting on it, or a /poke. The old one is deleted first; the partner
+    may again choose to wait (asked twice), and then ``reaction_turn_id`` is null. Conditions and
+    409 codes as for ``deleteReaction``; 404 if already gone. Follow the new reaction as after /do."""
+    providers, settings = request.app.state.providers, request.app.state.settings
+    session_id, reaction = await turns.regenerate_reaction(
+        db,
+        user,
+        turn_id,
+        providers.conversation,
+        store=request.app.state.audio_store,
+        history_turns=settings.conversation_history_turns,
+        history_chars=settings.conversation_history_chars,
+        max_attempts=settings.job_max_attempts,
+        adult_content=settings.adult_content,
+    )
+    return SceneActResult(scene=await scenes.session_scene(db, user, session_id), reaction_turn_id=reaction)
 
 
 @router.post(
