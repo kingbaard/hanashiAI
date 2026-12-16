@@ -50,11 +50,16 @@ answering such a line, they are told so: a question in it is the learner's to an
 offered is offered to the learner, but they may still join in. Partners' lines to each other stay
 `[name]`, since they may speak to either.
 
-Replayed on Gemma 4 12B from a real session (`whom_probe.py`, 6 tries per moment), the drink went
-from 6/6 taken to 1/6. The chair question and 「変なこと考えてる？」 were no longer answered as the
+Replayed on Gemma 4 12B from a real session (a scratch probe, not kept; 6 tries per moment), the
+drink went from 6/6 taken to 1/6. The chair question and 「変なこと考えてる？」 were no longer answered as the
 partner's own. A first wording made them keep quiet after nearly every line to the learner (one
 moment 6/6 silent). The final wording drops "let it pass when it is the learner's turn" and says
 joining in is welcome; they joined in 17 of 30 times.
+
+A reproducible version is `docs/pa3/injections/partners_whom.py` (three offers to the learner,
+20 runs each, marks off and on; log and hand labels in `docs/pa3/evidence/injection4-*`): the
+second partner took the offer as hers in 13 of 60 runs without the marks and 1 of 60 with them,
+but also spoke less (42 to 29 of 60). Eval case E17 checks that the marks reach the other partner.
 
 ## Consequences
 

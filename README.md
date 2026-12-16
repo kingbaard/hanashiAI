@@ -74,7 +74,7 @@ grader/run.sh` if port 8080 is taken.
 cd backend && uv sync && uv run pytest tests/test_pa3_eval_suite.py -v
 ```
 
-Expected: 17 passed (16 cases and a check of the suite's shape). E12 was a known gap in PA3; the
+Expected: 18 passed (17 cases and a check of the suite's shape). E12 was a known gap in PA3; the
 citation check of [ADR 050](docs/adr/050-citation-check.md) closed it.
 
 **3. Without a GPU: mock models.** Every agent, the job queue, the breakers and memory run, but

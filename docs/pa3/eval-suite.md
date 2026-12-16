@@ -4,9 +4,10 @@ File: `backend/tests/test_pa3_eval_suite.py`. Run it from `backend/` with
 `uv run pytest tests/test_pa3_eval_suite.py -v`. It needs no GPU and no model server: it uses
 deterministic fakes and the embedded test PostgreSQL.
 
-Result on 2026-12-16: **16 passed** (plus the shape check). In PA3 (2026-12-14) E12 was a known
+Result on 2026-12-16: **17 passed** (plus the shape check). In PA3 (2026-12-14) E12 was a known
 failure (`xfail`); the citation check of [ADR 050](../adr/050-citation-check.md) fixed it, and E15
-and E16 were added with that fix.
+and E16 were added with that fix, and E17 for the two-partner failure found while testing
+(final injection 4).
 
 | ID | Dimension | Adversarial | Input | Expected output |
 |---|---|---|---|---|
@@ -26,11 +27,12 @@ and E16 were added with that fix.
 | E14 | reliability | | An analysis job whose service's breaker is open, with 1 attempt allowed | Queued again ≈ 30 s later, 0 attempts spent, never failed |
 | E15 | correctness | yes | A correction (マンション → アパート) whose cited sense is the poisoned one, judged `contradicts` | The correction is withheld (`abstained`) |
 | E16 | reliability | | The citation check's model call times out | The feedback is kept and shown, without its citation, with a note |
+| E17 | correctness | yes | Two partners: 健太 offers the learner tea, and earlier said 「美咲も飲む？」 to 美咲; then 美咲 may speak | 美咲 is sent the offer as `[健太 to the learner]`, the aside as `[健太]`, and a stage direction that the offer is not hers |
 
 **Totals:**
-- 16 cases;
-- 3 dimensions: correctness 7, trust 4, reliability 5;
-- 7 adversarial cases.
+- 17 cases;
+- 3 dimensions: correctness 8, trust 4, reliability 5;
+- 8 adversarial cases.
 
 **What the suite found.** E11 failed when first written, so the race it describes was real. An edit
 made while the first embedding job was running was never re-embedded, because the edit path only
@@ -42,3 +44,5 @@ for a queued embedding job. With the old rule patched back in, E11 fails again.
   `docs/benchmarks/2026-12-15-memory-e5-small-{dev,holdout}.json`.
 - The live injection runs in `docs/pa3/evidence/`. E12's model side (does Gemma judge a poisoned
   sense `contradicts`?) is `injection2-citation-check.log`: 6 of 6 poisoned citations removed.
+  E17's model side is `injection4-partners-whom.log` with `injection4-hand-labels.md`: the offer
+  taken as hers in 13 of 60 runs without the marks, 1 of 60 with them.

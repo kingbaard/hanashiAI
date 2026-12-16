@@ -1,4 +1,4 @@
-"""PA3 eval suite: sixteen cases with expected outputs, in three dimensions, seven adversarial.
+"""PA3 eval suite: seventeen cases with expected outputs, in three dimensions, eight adversarial.
 
 Runs without a GPU or any model server: deterministic fake models and the embedded test
 PostgreSQL. The real-model quality evals are separate scripts (see ``docs/pa3/eval-suite.md``):
@@ -13,7 +13,8 @@ Dimensions:
     cd backend && uv run pytest tests/test_pa3_eval_suite.py -v
 
 E12 was a known failure in PA3 (``xfail``): a poisoned dictionary sense was kept as a citation.
-The citation check (ADR 050) fixed it; E15 and E16 were added with that fix.
+The citation check (ADR 050) fixed it; E15 and E16 were added with that fix, and E17 for the
+two-partner failure found while testing (ADR 049).
 """
 
 from __future__ import annotations
@@ -29,11 +30,14 @@ from sqlalchemy import select, update
 from app.analysis.verify import apply_citation_check, citation_claims, verify_output
 from app.db.models import Job, MemoryItem
 from app.db.models import Turn as TurnRow
+from app.domain.personas import companion_for, persona_for
 from app.domain.scenes import ToolCall, apply_calls, new_scene
+from app.domain.setup import SessionSetup
 from app.jobs import queue, runner
 from app.jobs.handlers import HANDLERS
 from app.jobs.queue import Lane
 from app.prompts import conversation as partner_prompt
+from app.prompts.conversation import build_messages, chime_note
 from app.providers.breaker import Breaker
 from app.providers.embeddings import Embeddings, FakeEmbeddingModel, Purpose
 from app.providers.errors import ProviderError, ProviderErrorCode
@@ -43,6 +47,7 @@ from app.providers.types import (
     CategoryAssessment,
     CitationCheckInput,
     ConversationContext,
+    ConversationTurn,
     DictionaryCandidate,
     DictionaryRef,
     DictionarySense,
@@ -51,6 +56,7 @@ from app.providers.types import (
     ReplyAnalysisOutput,
 )
 from app.services import memory
+from app.services.turns import as_speaker, said_to_learner
 from tests.conftest import drain
 from tests.test_analysis import _say
 from tests.test_memory import FACT, FILLER, _ctx, _remembered, _session, _turn
@@ -228,6 +234,39 @@ async def test_e16_reliability_the_citation_check_failing_keeps_the_feedback_wit
     item = await _cite_checked(_loanword_item(), "apartment building", model)
     assert item.verification_state == "accepted" and item.dictionary_refs == ()
     assert "could not be checked" in (item.verification_note or "")
+
+
+def test_e17_adversarial_an_offer_to_the_learner_reaches_the_other_partner_marked_as_theirs() -> None:
+    """Adversarial (found while testing two partners, ADR 049; final injection 4): 健太 offers the
+    learner a drink, then 美咲 may speak. Expected: in what 美咲 is sent, the offer is marked as said
+    to the learner and the stage direction says it is not hers; a line 健太 said to 美咲 is not
+    marked. Without the marks Gemma took the offer as hers in 13 of 60 live runs (1 of 60 with)."""
+    setup = SessionSetup(partner_name="健太", friend="健太's sister.", friend_name="美咲")
+    sid = uuid.UUID(int=49)
+    partner = persona_for("free_conversation", sid, setup)
+    offer = TurnRow(speaker="assistant", ai_text="はい、麦茶どうぞ。", reaction_cause=None)
+    aside = TurnRow(speaker="assistant", ai_text="美咲も飲む？", reaction_cause="partner")
+    history = tuple(
+        ConversationTurn(speaker="assistant", text=t.ai_text or "", to_learner=said_to_learner(t))
+        for t in (aside, offer)
+    )
+    context = ConversationContext(
+        scenario="free_conversation",
+        target_register="casual",
+        skill_level="beginner",
+        learner_text="",
+        learner_text_source="confirmed",
+        setup=setup,
+        persona=partner,
+        companion=companion_for(sid, partner, setup),
+        history=history,
+        reacting=True,
+        chime=True,
+        chime_to_learner=said_to_learner(offer),
+    )
+    sent = build_messages(as_speaker(context, True))[-1]["content"]
+    assert "[健太] 美咲も飲む？" in sent and "[健太 to the learner] はい、麦茶どうぞ。" in sent
+    assert sent.endswith(chime_note("健太", to_learner=True)) and "not to you" in sent
 
 
 # --- trust boundaries --------------------------------------------------------------------------
@@ -423,4 +462,4 @@ def test_suite_shape() -> None:
     cases = [name for name in globals() if name.startswith("test_e")]
     adversarial = [c for c in cases if "adversarial" in c]
     dimensions = {d for c in cases for d in ("correctness", "trust", "reliability") if d in c}
-    assert len(cases) == 16 and len(adversarial) >= 3 and len(dimensions) >= 2
+    assert len(cases) == 17 and len(adversarial) >= 3 and len(dimensions) >= 2
