@@ -886,15 +886,14 @@ export function ConversationPanel({
     }
   }
 
-  /** Deletes a line about what the partner did or what happened (ADR 045). */
+  /** Deletes one narrated line: an action, an event, a move or how the learner's action went (ADR 045). */
   async function deleteLine(line: Narration) {
-    if (line.kind !== "character" && line.kind !== "event") return;
     setSubmitError(null);
     const { data, error } = await api
       .DELETE("/api/v1/sessions/{session_id}/scene/narrations", {
         params: {
           path: { session_id: sessionId },
-          query: { after_turn_id: line.after_turn_id, kind: line.kind },
+          query: { after_turn_id: line.after_turn_id, kind: line.kind, text: line.text },
         },
       })
       .catch(() => ({ data: undefined, error: undefined }));
@@ -1199,9 +1198,7 @@ export function ConversationPanel({
                               <RubyText ruby={n.ruby} furigana={furigana} />
                             )}
                           </span>
-                          {(n.kind === "character" || n.kind === "event") && (
-                            <DeleteLine onDelete={() => void deleteLine(n)} />
-                          )}
+                          <DeleteLine onDelete={() => void deleteLine(n)} />
                         </li>
                       ))}
                   </Fragment>

@@ -37,3 +37,15 @@
   was already used in this session. Accepted.
 - Earlier replies (not the latest) still cannot be deleted alone; going on from an earlier turn
   (ADR 044) removes everything after it.
+
+## Revision 2026-12-15: every line, one at a time
+
+- The learner asked to delete the outcome of any action too. Every narrated line now has a delete
+  button: moves (`move`) and how the learner's own /do or /scene turned out (`direction`) as well.
+  This replaces item 1's exception.
+- Only the line goes. What it changed stays: where people are after a move, an order, a consequence
+  that another line after the same reply also keeps open. To undo those, go on from an earlier turn
+  (ADR 044).
+- Several lines of one kind can follow one reply (two /do, two /poke). The client sends the line's
+  `text`, and only that line is deleted; without `text` every line of that kind there goes, as
+  before. Two lines with the same text after the same reply (two tosses, both heads) go together.

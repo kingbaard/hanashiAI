@@ -12,7 +12,7 @@ from sqlalchemy import select
 
 from app.db.models import SceneStateRow
 from app.db.models import Turn as TurnRow
-from app.domain.scenes import Narration, SceneState, Thread
+from app.domain.scenes import Narration, SceneState, Thread, ToolCall
 from tests.conftest import drain
 from tests.test_analysis import _session, with_providers
 from tests.test_commands import _providers
@@ -91,7 +91,7 @@ async def test_only_actions_and_events_from_this_learner_with_a_trusted_origin(
     first = await _exchange(api, job_ctx, sid, "こんにちは。")
     await _seed(job_ctx, sid, first, first)
     url = f"/api/v1/sessions/{sid}/scene/narrations"
-    assert (await api.delete(url, params={"after_turn_id": first, "kind": "move"})).status_code == 422
+    assert (await api.delete(url, params={"after_turn_id": first, "kind": "reply"})).status_code == 422
     assert (
         await api.delete(
             url,
@@ -102,6 +102,41 @@ async def test_only_actions_and_events_from_this_learner_with_a_trusted_origin(
     other = f"/api/v1/sessions/{uuid.uuid4()}/scene/narrations"
     assert (await api.delete(other, params={"after_turn_id": first, "kind": "character"})).status_code == 404
     assert [n.kind for n in (await _versions(job_ctx, sid))[-1].narrations] == ["character", "move"]
+
+
+async def test_moves_and_the_outcomes_of_actions_too_one_at_a_time(
+    api: httpx.AsyncClient, job_ctx: Any
+) -> None:
+    sid = await _session(api)
+    first = await _exchange(api, job_ctx, sid, "こんにちは。")
+    await _seed(job_ctx, sid, first, first)
+    url = f"/api/v1/sessions/{sid}/scene/narrations"
+    manager = _providers(api).scene_manager
+    for outcome in ("コインを投げると、表が出ました。", "もう一度投げると、裏が出ました。"):
+        manager.direction = ToolCall("narrate", {"text": outcome, "partner_responds": False})
+        try:
+            r = await api.post(f"/api/v1/sessions/{sid}/scene/act", json={"action": "I flip a coin"})
+        finally:
+            manager.direction = None
+        assert r.status_code == 200, r.text
+
+    def texts(scene: dict[str, Any]) -> list[str]:
+        return [str(n["text"]) for n in scene["narrations"]]
+
+    assert texts(r.json()["scene"])[-2:] == [
+        "コインを投げると、表が出ました。",
+        "もう一度投げると、裏が出ました。",
+    ]
+
+    # Only the chosen outcome goes, though both follow the same reply.
+    r = await api.delete(
+        url, params={"after_turn_id": first, "kind": "direction", "text": "コインを投げると、表が出ました。"}
+    )
+    assert r.status_code == 200, r.text
+    assert "コインを投げると、表が出ました。" not in texts(r.json())
+    assert "もう一度投げると、裏が出ました。" in texts(r.json())
+    r = await api.delete(url, params={"after_turn_id": first, "kind": "move", "text": "二人は外に出ます。"})
+    assert "二人は外に出ます。" not in texts(r.json()) and "遥はコーヒーを一口飲みます。" in texts(r.json())
 
 
 async def test_the_latest_reaction_can_be_deleted(api: httpx.AsyncClient, job_ctx: Any) -> None:

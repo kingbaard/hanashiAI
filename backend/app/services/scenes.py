@@ -767,15 +767,16 @@ async def delete_narration(
     *,
     after_turn_id: uuid.UUID,
     kind: NarrationKind,
+    text: str | None = None,
 ) -> SessionScene:
-    """Delete the learner-chosen line about what the partner did or what happened (ADR 045).
+    """Delete a narrated line the learner chose (ADR 045): ``kind`` after ``after_turn_id``, and
+    only the one with ``text`` if given (several actions may follow one reply).
 
     Removed from every scene version of the session, so a later regenerated or deleted reply,
     which brings an earlier version back, cannot bring it back either. A consequence still to come
     that the line started (ADR 039) goes with it, unless another line after that reply remains.
-    Lines about moves and the learner's own actions are not deleted (the route allows only
-    ``character`` and ``event``): the move or the action would stay. Deleting a line that is not
-    there changes nothing, so a repeated request is safe.
+    Only the line goes: what it changed (where people are, an order) stays. Deleting a line that is
+    not there changes nothing, so a repeated request is safe.
     """
     from app.services.sessions import _load
 
@@ -785,7 +786,11 @@ async def delete_narration(
         rows = await db.scalars(select(SceneStateRow).where(SceneStateRow.session_id == session.id))
         for row in rows:
             state = SceneState.model_validate(row.state)
-            kept = tuple(n for n in state.narrations if not (n.after_turn_id == key and n.kind == kind))
+            kept = tuple(
+                n
+                for n in state.narrations
+                if not (n.after_turn_id == key and n.kind == kind and text in (None, n.text))
+            )
             if len(kept) == len(state.narrations):
                 continue
             others = any(n.after_turn_id == key for n in kept)

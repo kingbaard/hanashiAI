@@ -584,13 +584,15 @@ paths:
   /api/v1/sessions/{session_id}/scene/narrations:
     delete:
       tags: [sessions]
-      summary: Delete a line about the partner or an event
+      summary: Delete a narrated line
       description: |
-        ADR 045. Deletes the line about what the partner did (`character`) or what happened
-        (`event`) after the reply `after_turn_id`, from every scene version, with any consequence
-        it started (ADR 039). The learner and the partner no longer see it. Lines about moves and
-        the learner's own actions are not deletable. Deleting a line that is not there changes
-        nothing. Returns the scene.
+        ADR 045. Deletes a line after the reply `after_turn_id`: what the partner did
+        (`character`), what happened (`event`), a move (`move`), or how the learner's own action
+        or wish turned out (`direction`). With `text`, only the line with that text; without,
+        every line of that kind there. Removed from every scene version, with any consequence it
+        started (ADR 039); what it changed (where people are, an order) stays. The learner and the
+        partner no longer see it. Deleting a line that is not there changes nothing. Returns the
+        scene.
       operationId: deleteNarration
       parameters:
         - {$ref: '#/components/parameters/SessionId'}
@@ -601,7 +603,14 @@ paths:
         - name: kind
           in: query
           required: true
-          schema: {type: string, enum: [character, event]}
+          schema: {type: string, enum: [character, event, move, direction]}
+        - name: text
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - {type: string, maxLength: 200}
+              - {type: 'null'}
       responses:
         '200':
           description: The scene without the line

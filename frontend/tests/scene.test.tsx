@@ -475,7 +475,7 @@ describe("deleting a narrated line (ADR 045)", () => {
     en: null,
   };
 
-  it("asks once, then removes the line; lines about moves have no button", async () => {
+  it("asks once, then removes only that line", async () => {
     const calls = setup(scene({ narrations: [did, moved] }), TURNS, {
       [`DELETE /api/v1/sessions/${ID}/scene/narrations`]: () => ({
         status: 200,
@@ -485,7 +485,7 @@ describe("deleting a narrated line (ADR 045)", () => {
     render(<SessionWorkspace sessionId={ID} />);
     await screen.findByText("遥はコーヒーを飲みます。");
     const buttons = screen.getAllByRole("button", { name: "Delete this line" });
-    expect(buttons).toHaveLength(1); // not on the move
+    expect(buttons).toHaveLength(2); // the partner's action and the move
     const user = userEvent.setup();
     await user.click(buttons[0]!);
     expect(screen.getByRole("button", { name: "Keep it" })).toHaveFocus();
@@ -496,6 +496,10 @@ describe("deleting a narrated line (ADR 045)", () => {
     const list = screen.getByRole("list", { name: "Conversation turns" });
     expect(within(list).getByText("二人は外に出ます。")).toBeInTheDocument();
     const deleted = calls.find((c) => c.method === "DELETE")!;
-    expect(Object.fromEntries(deleted.query)).toEqual({ after_turn_id: "a1", kind: "character" });
+    expect(Object.fromEntries(deleted.query)).toEqual({
+      after_turn_id: "a1",
+      kind: "character",
+      text: "遥はコーヒーを飲みます。",
+    });
   });
 });

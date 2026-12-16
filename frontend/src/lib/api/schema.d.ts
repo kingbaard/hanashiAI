@@ -375,12 +375,14 @@ export interface paths {
     put?: never;
     post?: never;
     /**
-     * Delete a line about the partner or an event
-     * @description ADR 045. Deletes the line about what the partner did (`character`) or what happened
-     *     (`event`) after the reply `after_turn_id`, from every scene version, with any consequence
-     *     it started (ADR 039). The learner and the partner no longer see it. Lines about moves and
-     *     the learner's own actions are not deletable. Deleting a line that is not there changes
-     *     nothing. Returns the scene.
+     * Delete a narrated line
+     * @description ADR 045. Deletes a line after the reply `after_turn_id`: what the partner did
+     *     (`character`), what happened (`event`), a move (`move`), or how the learner's own action
+     *     or wish turned out (`direction`). With `text`, only the line with that text; without,
+     *     every line of that kind there. Removed from every scene version, with any consequence it
+     *     started (ADR 039); what it changed (where people are, an order) stays. The learner and the
+     *     partner no longer see it. Deleting a line that is not there changes nothing. Returns the
+     *     scene.
      */
     delete: operations["deleteNarration"];
     options?: never;
@@ -4265,7 +4267,8 @@ export interface operations {
     parameters: {
       query: {
         after_turn_id: string;
-        kind: "character" | "event";
+        kind: "character" | "event" | "move" | "direction";
+        text?: string | null;
       };
       header?: never;
       path: {

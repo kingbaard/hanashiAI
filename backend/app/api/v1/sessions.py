@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import uuid
-from typing import Annotated, Literal
+from typing import Annotated
 
 from fastapi import APIRouter, Query, Request, Response, status
 
 from app.api.deps import CurrentUser, DbSession
 from app.api.errors import error_responses
+from app.domain.happenings import NarrationKind
 from app.providers.protocols import DictionaryProvider
 from app.schemas.export import SessionExport
 from app.schemas.insights import SessionAnalyses, SessionGrammar, SessionVocabulary
@@ -205,15 +206,20 @@ async def get_session_scene(session_id: uuid.UUID, db: DbSession, user: CurrentU
 async def delete_narration(
     session_id: uuid.UUID,
     after_turn_id: uuid.UUID,
-    kind: Literal["character", "event"],
+    kind: NarrationKind,
     db: DbSession,
     user: CurrentUser,
+    text: Annotated[str | None, Query(max_length=200)] = None,
 ) -> SessionScene:
-    """Delete a line about what the partner did (``character``) or what happened (``event``)
-    after the reply ``after_turn_id`` (ADR 045). It is gone from the scene for the learner and the
-    partner, with any consequence it started. Lines about moves and the learner's own actions are
-    not deletable. Deleting a line that is not there changes nothing. Returns the scene."""
-    return await scenes.delete_narration(db, user, session_id, after_turn_id=after_turn_id, kind=kind)
+    """Delete a narrated line after the reply ``after_turn_id`` (ADR 045): what the partner did
+    (``character``), what happened (``event``), a move (``move``), or how the learner's own action
+    or wish turned out (``direction``). With ``text``, only the line with that text; without, every
+    line of that kind there. It is gone from the scene for the learner and the partner, with any
+    consequence it started; what it changed (where people are, an order) stays. Deleting a line
+    that is not there changes nothing. Returns the scene."""
+    return await scenes.delete_narration(
+        db, user, session_id, after_turn_id=after_turn_id, kind=kind, text=text
+    )
 
 
 @router.post(
